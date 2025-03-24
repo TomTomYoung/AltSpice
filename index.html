@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SPICE回路ビジュアライザー</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      margin: 0;
+      padding: 20px;
+    }
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+    textarea {
+      width: 100%;
+      height: 120px;
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-family: monospace;
+      resize: vertical;
+    }
+    .button-container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 16px 0;
+    }
+    button {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .primary-button {
+      background-color: #3b82f6;
+      color: white;
+    }
+    .secondary-button {
+      background-color: #22c55e;
+      color: white;
+    }
+    .zoom-button {
+      background-color: #e5e7eb;
+      padding: 4px 8px;
+    }
+    .svg-container {
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      overflow: hidden;
+      background-color: white;
+    }
+    .placeholder {
+      height: 256px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #6b7280;
+    }
+    .error {
+      color: #ef4444;
+      margin-top: 8px;
+    }
+    .results {
+      margin-top: 16px;
+    }
+    .results h3 {
+      margin-bottom: 8px;
+    }
+    .info-box {
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background-color: #f9fafb;
+    }
+    .components-table {
+      width: 100%;
+      margin-top: 4px;
+      border-collapse: collapse;
+    }
+    .components-table th {
+      text-align: left;
+      padding: 4px;
+      background-color: #f3f4f6;
+    }
+    .components-table td {
+      padding: 4px;
+      border-top: 1px solid #e5e7eb;
+    }
+    .table-container {
+      max-height: 160px;
+      overflow-y: auto;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>SPICE回路ビジュアライザー</h2>
+    
+    <div>
+      <label for="spice-code">SPICEコード:</label>
+      <textarea id="spice-code">* サンプルSPICEコード
+V1 1 0 DC 5V
+R1 1 2 1k
+R2 2 0 2k
+C1 2 0 10u
+D1 3 2 1N4148
+Q1 4 3 0 2N3904
+.END</textarea>
+    </div>
+    
+    <div class="button-container">
+      <button id="parse-button" class="primary-button">解析と描画</button>
+      <button id="export-svg-button" class="secondary-button" disabled>SVG保存</button>
+      <button id="export-png-button" class="secondary-button" disabled>PNG保存</button>
+      
+      <div class="zoom-controls" style="display: flex; align-items: center; margin-left: 16px;">
+        <button id="zoom-out" class="zoom-button">-</button>
+        <span id="zoom-level" style="margin: 0 8px;">ズーム: 1.0x</span>
+        <button id="zoom-in" class="zoom-button">+</button>
+        <button id="reset-view" class="zoom-button" style="margin-left: 8px;">リセット</button>
+      </div>
+    </div>
+    
+    <div id="error" class="error" style="display: none;"></div>
+    
+    <div class="svg-container">
+      <div id="circuit-placeholder" class="placeholder">
+        SPICEコードを入力して「解析と描画」ボタンを押してください
+      </div>
+      <svg id="circuit-svg" width="500" height="400" style="display: none;"></svg>
+    </div>
+    
+    <div id="results" class="results" style="display: none;">
+      <h3>解析結果:</h3>
+      <div class="info-box">
+        <p>コンポーネント数: <span id="component-count">0</span></p>
+        <p>ノード数: <span id="node-count">0</span></p>
+        <div>
+          <h4 style="margin-bottom: 4px;">コンポーネント一覧:</h4>
+          <div class="table-container">
+            <table class="components-table">
+              <thead>
+                <tr>
+                  <th>名前</th>
+                  <th>種類</th>
+                  <th>接続</th>
+                  <th>値</th>
+                </tr>
+              </thead>
+              <tbody id="components-table-body">
+                <!-- コンポーネント情報がここに入る -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // グローバル変数
+    let components = [];
+    let nodes = {};
+    let nodePositions = {};
+    let zoom = 1;
+    let pan = { x: 0, y: 0 };
+    let isDragging = false;
+    let dragStart = { x: 0, y: 0 };
+    let svgElement = document.getElementById('circuit-svg');
+
+    // 要素参照
+    const spiceCodeTextarea = document.getElementById('spice-code');
+    const parseButton = document.getElementById('parse-button');
+    const exportSvgButton = document.getElementById('export-svg-button');
+    const exportPngButton = document.getElementById('export-png-button');
+    const zoomInButton = document.getElementById('zoom-in');
+    const zoomOutButton = document.getElementById('zoom-out');
+    const resetViewButton = document.getElementById('reset-view');
+    const zoomLevelDisplay = document.getElementById('zoom-level');
+    const errorDisplay = document.getElementById('error');
+    const circuitPlaceholder = document.getElementById('circuit-placeholder');
+    const resultsSection = document.getElementById('results');
+    const componentCountElement = document.getElementById('component-count');
+    const nodeCountElement = document.getElementById('node-count');
+    const componentsTableBody = document.getElementById('components-table-body');
+
+    // イベントリスナー
+    parseButton.addEventListener('click', parseSpiceCode);
+    exportSvgButton.addEventListener('click', exportSVG);
+    exportPngButton.addEventListener('click', exportPNG);
+    zoomInButton.addEventListener('click', () => updateZoom(Math.min(3, zoom + 0.1)));
+    zoomOutButton.addEventListener('click', () => updateZoom(Math.max(0.5, zoom - 0.1)));
+    resetViewButton.addEventListener('click', resetView);
+    svgElement.addEventListener('wheel', handleWheel);
+    svgElement.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+
+    // SPICE回路コードをパース
+    function parseSpiceCode() {
+      const spiceCode = spiceCodeTextarea.value;
+      errorDisplay.style.display = 'none';
+      components = [];
+      nodes = {};
+      
+      try {
+        const lines = spiceCode.split('\n');
+        
+        for (let line of lines) {
+          // コメントやドットコマンドをスキップ
+          if (line.trim().startsWith('*') || line.trim().startsWith('.') || line.trim() === '') continue;
+          
+          // コンポーネント行をパース
+          const parts = line.trim().split(/\s+/);
+          if (parts.length < 3) continue;
+          
+          const componentName = parts[0];
+          const type = componentName.charAt(0).toUpperCase();
+          
+          // 特殊なコンポーネントのノード処理
+          if (type === 'Q' || type === 'M') {
+            // トランジスタは3または4つのノードを持つ
+            if (parts.length < 4) {
+              throw new Error(`トランジスタ ${componentName} に十分なノードがありません`);
+            }
+            
+            const collector = parts[1];
+            const base = parts[2];
+            const emitter = parts[3];
+            const substrate = parts.length > 4 ? parts[4] : null;
+            const model = parts.length > 5 ? parts[5] : '';
+            
+            // ノードを追跡
+            [collector, base, emitter].forEach(node => {
+              if (!nodes[node]) nodes[node] = { id: node, connections: [] };
+              nodes[node].connections.push(componentName);
+            });
+            
+            if (substrate && substrate !== '0') {
+              if (!nodes[substrate]) nodes[substrate] = { id: substrate, connections: [] };
+              nodes[substrate].connections.push(componentName);
+            }
+            
+            // ベースノードを中心にコンポーネントを配置
+            components.push({
+              id: componentName,
+              type,
+              node1: base,      // ベースを主ノードとする
+              node2: collector, // コレクタを第2ノードとする
+              node3: emitter,   // エミッタを第3ノードとする
+              node4: substrate, // 基板を第4ノードとする
+              value: model
+            });
+          } else {
+            // 標準的な2ノードコンポーネント
+            const node1 = parts[1];
+            const node2 = parts[2];
+            let value = parts.length > 3 ? parts[3] : '';
+            
+            // ノードを追跡
+            if (!nodes[node1]) nodes[node1] = { id: node1, connections: [] };
+            if (!nodes[node2]) nodes[node2] = { id: node2, connections: [] };
+            
+            nodes[node1].connections.push(componentName);
+            nodes[node2].connections.push(componentName);
+            
+            // コンポーネントオブジェクトを作成
+            components.push({
+              id: componentName,
+              type,
+              node1,
+              node2,
+              value
+            });
+          }
+        }
+        
+        // ノード0（GND）が存在しなければ追加
+        if (!nodes['0']) {
+          nodes['0'] = { id: '0', connections: [] };
+        }
+        
+        // 結果を表示
+        generateCircuitLayout();
+        updateComponentsTable();
+        componentCountElement.textContent = components.length;
+        nodeCountElement.textContent = Object.keys(nodes).length;
+        
+        // 表示を切り替え
+        circuitPlaceholder.style.display = 'none';
+        svgElement.style.display = 'block';
+        resultsSection.style.display = 'block';
+        exportSvgButton.disabled = false;
+        exportPngButton.disabled = false;
+        
+      } catch (err) {
+        errorDisplay.textContent = 'SPICEコードの解析中にエラーが発生しました: ' + err.message;
+        errorDisplay.style.display = 'block';
+        console.error(err);
+      }
+    }
+
+    // コンポーネント一覧表を更新
+    function updateComponentsTable() {
+      componentsTableBody.innerHTML = '';
+      
+      components.forEach(comp => {
+        const row = document.createElement('tr');
+        
+        const nameCell = document.createElement('td');
+        nameCell.textContent = comp.id;
+        
+        const typeCell = document.createElement('td');
+        typeCell.textContent = comp.type;
+        
+        const connectionCell = document.createElement('td');
+        if (comp.type === 'Q') {
+          connectionCell.textContent = `B:${comp.node1}, C:${comp.node2}, E:${comp.node3}`;
+        } else {
+          connectionCell.textContent = `${comp.node1} → ${comp.node2}`;
+        }
+        
+        const valueCell = document.createElement('td');
+        valueCell.textContent = comp.value;
+        
+        row.appendChild(nameCell);
+        row.appendChild(typeCell);
+        row.appendChild(connectionCell);
+        row.appendChild(valueCell);
+        
+        componentsTableBody.appendChild(row);
+      });
+    }
+
+    // 力指向レイアウトアルゴリズムでノード位置を計算
+    function generateCircuitLayout() {
+      nodePositions = {};
+      const nodeCount = Object.keys(nodes).length;
+      const centerX = 250;
+      const centerY = 200;
+      const width = 500;
+      const height = 400;
+      
+      // 初期位置の設定（ランダムではなく分散させる）
+      Object.keys(nodes).forEach((nodeId, index) => {
+        // GNDノード（通常は0）は下部中央に固定
+        if (nodeId === '0') {
+          nodePositions[nodeId] = {
+            x: centerX,
+            y: height - 50,
+            fixed: true
+          };
+        } else {
+          const angle = (2 * Math.PI * index) / (nodeCount - 1);
+          const radius = 120;
+          nodePositions[nodeId] = {
+            x: centerX + radius * Math.cos(angle),
+            y: centerY + radius * Math.sin(angle),
+            fixed: false
+          };
+        }
+      });
+      
+      // 力指向レイアウトのシミュレーション
+      const iterations = 50;
+      const k = 100; // バネ定数
+      const repulsion = 8000; // 反発力定数
+      
+      for (let iter = 0; iter < iterations; iter++) {
+        // 各ノードに働く力を計算
+        const forces = {};
+        Object.keys(nodePositions).forEach(nodeId => {
+          forces[nodeId] = { fx: 0, fy: 0 };
+        });
+        
+        // ノード間の反発力
+        Object.keys(nodePositions).forEach(nodeId1 => {
+          Object.keys(nodePositions).forEach(nodeId2 => {
+            if (nodeId1 !== nodeId2) {
+              const pos1 = nodePositions[nodeId1];
+              const pos2 = nodePositions[nodeId2];
+              const dx = pos1.x - pos2.x;
+              const dy = pos1.y - pos2.y;
+              const distance = Math.sqrt(dx * dx + dy * dy) || 0.1;
+              const force = repulsion / (distance * distance);
+              const forceX = force * dx / distance;
+              const forceY = force * dy / distance;
+              
+              forces[nodeId1].fx += forceX;
+              forces[nodeId1].fy += forceY;
+            }
+          });
+        });
+        
+        // コンポーネントによる引力（バネ）
+        components.forEach(comp => {
+          const pos1 = nodePositions[comp.node1];
+          const pos2 = nodePositions[comp.node2];
+          if (pos1 && pos2) {
+            const dx = pos1.x - pos2.x;
+            const dy = pos1.y - pos2.y;
+            const distance = Math.sqrt(dx * dx + dy * dy) || 0.1;
+            const force = k * Math.log(distance / 100 + 1);
+            const forceX = force * dx / distance;
+            const forceY = force * dy / distance;
+            
+            if (!pos1.fixed) {
+              forces[comp.node1].fx -= forceX;
+              forces[comp.node1].fy -= forceY;
+            }
+            
+            if (!pos2.fixed) {
+              forces[comp.node2].fx += forceX;
+              forces[comp.node2].fy += forceY;
+            }
+          }
+        });
+        
+        // 境界に対する制約
+        const margin = 50;
+        Object.keys(nodePositions).forEach(nodeId => {
+          const pos = nodePositions[nodeId];
+          if (pos.fixed) return;
+          
+          if (pos.x < margin) forces[nodeId].fx += (margin - pos.x) * 0.1;
+          if (pos.x > width - margin) forces[nodeId].fx -= (pos.x - (width - margin)) * 0.1;
+          if (pos.y < margin) forces[nodeId].fy += (margin - pos.y) * 0.1;
+          if (pos.y > height - margin) forces[nodeId].fy -= (pos.y - (height - margin)) * 0.1;
+        });
+        
+        // 位置の更新
+        Object.keys(nodePositions).forEach(nodeId => {
+          if (nodePositions[nodeId].fixed) return;
+          
+          const dampingFactor = 0.9;
+          const force = forces[nodeId];
+          nodePositions[nodeId].x += force.fx * dampingFactor / (iter + 1);
+          nodePositions[nodeId].y += force.fy * dampingFactor / (iter + 1);
+        });
+      }
+      
+      // 回路を描画
+      drawCircuit();
+    }
+
+    // 回路図を描画
+    function drawCircuit() {
+      // SVG要素をクリア
+      svgElement.innerHTML = '';
+      
+      // 変換グループを作成 (ズームとパン用)
+      const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      group.setAttribute('transform', `translate(${pan.x},${pan.y}) scale(${zoom})`);
+      svgElement.appendChild(group);
+      
+      // 接続線を描画
+      components.forEach(comp => {
+        const pos1 = nodePositions[comp.node1];
+        const pos2 = nodePositions[comp.node2];
+        
+        if (!pos1 || !pos2) return;
+        
+        // コンポーネントの種類によって描画方法を変える
+        switch(comp.type) {
+          case 'R':
+            drawResistor(group, pos1, pos2, comp.id, comp.value);
+            break;
+          case 'C':
+            drawCapacitor(group, pos1, pos2, comp.id, comp.value);
+            break;
+          case 'L':
+            drawInductor(group, pos1, pos2, comp.id, comp.value);
+            break;
+          case 'V': {
+            const midX = (pos1.x + pos2.x) / 2;
+            const midY = (pos1.y + pos2.y) / 2;
+            drawVoltageSource(group, midX, midY, comp.id, comp.value);
+            
+            // 接続線
+            drawLine(group, pos1.x, pos1.y, midX, midY);
+            drawLine(group, pos2.x, pos2.y, midX, midY);
+            break;
+          }
+          case 'D':
+            drawDiode(group, pos1, pos2, comp.id, comp.value);
+            break;
+          case 'Q': {
+            // トランジスタの場合は3つのノードを処理
+            const pos3 = nodePositions[comp.node3]; // エミッタノード
+            if (!pos3) return;
+            
+            const centerX = (pos1.x + pos2.x + pos3.x) / 3;
+            const centerY = (pos1.y + pos2.y + pos3.y) / 3;
+            
+            // ノードから中心点への線を描画
+            drawLine(group, pos1.x, pos1.y, centerX, centerY); // ベース
+            drawLine(group, pos2.x, pos2.y, centerX, centerY-15); // コレクタ
+            drawLine(group, pos3.x, pos3.y, centerX, centerY+15); // エミッタ
+            
+            // トランジスタ本体
+            drawNPNTransistor(group, centerX, centerY, comp.id, comp.value);
+            break;
+          }
+          case 'M': {
+            // MOSFETの場合
+            const pos3 = nodePositions[comp.node3]; // ソースノード
+            if (!pos3) return;
+            
+            const centerX = (pos1.x + pos2.x + pos3.x) / 3;
+            const centerY = (pos1.y + pos2.y + pos3.y) / 3;
+            
+            // ノードから中心点への線を描画
+            drawLine(group, pos1.x, pos1.y, centerX-20, centerY); // ゲート
+            drawLine(group, pos2.x, pos2.y, centerX+15, centerY-15); // ドレイン
+            drawLine(group, pos3.x, pos3.y, centerX+15, centerY+15); // ソース
+            
+            // MOSFET本体
+            drawMOSFET(group, centerX, centerY, comp.id, comp.value);
+            break;
+          }
+          default:
+            // デフォルトは単純な線と名前
+            drawLine(group, pos1.x, pos1.y, pos2.x, pos2.y);
+            drawText(group, (pos1.x + pos2.x)/2, (pos1.y + pos2.y)/2 - 10, comp.id);
+            break;
+        }
+      });
+      
+      // ノードを描画
+      Object.entries(nodes).forEach(([nodeId, node]) => {
+        const pos = nodePositions[nodeId];
+        if (!pos) return;
+        
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', pos.x);
+        circle.setAttribute('cy', pos.y);
+        circle.setAttribute('r', 5);
+        circle.setAttribute('fill', nodeId === '0' ? 'black' : 'white');
+        circle.setAttribute('stroke', 'black');
+        circle.setAttribute('stroke-width', 1.5);
+        group.appendChild(circle);
+        
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('x', pos.x);
+        text.setAttribute('y', pos.y - 10);
+        text.setAttribute('font-size', 12);
+        text.setAttribute('text-anchor', 'middle');
+        text.textContent = nodeId;
+        group.appendChild(text);
+      });
+    }
+
+    // 単純な線を引く
+    function drawLine(parent, x1, y1, x2, y2) {
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', x1);
+      line.setAttribute('y1', y1);
+      line.setAttribute('x2', x2);
+      line.setAttribute('y2', y2);
+      line.setAttribute('stroke', 'black');
+      line.setAttribute('stroke-width', 1.5);
+      parent.appendChild(line);
+      return line;
+    }
+
+    // テキストを描画
+    function drawText(parent, x, y, text) {
+      const textElement = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      textElement.setAttribute('x', x);
+      textElement.setAttribute('y', y);
+      textElement.setAttribute('font-size', 12);
+      textElement.setAttribute('text-anchor', 'middle');
+      textElement.textContent = text;
+      parent.appendChild(textElement);
+      return textElement;
+    }
+
+    // 電源のSVGコンポーネント
+    function drawVoltageSource(parent, x, y, name, value) {
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('transform', `translate(${x1},${y1}) rotate(${angle})`);
+      parent.appendChild(g);
+      
+      // ダイオードの両端への接続線
+      drawLine(g, 0, 0, length/2-20, 0);
+      drawLine(g, length/2+20, 0, length, 0);
+      
+      // ダイオード本体（三角形とバー）
+      const polygon = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      polygon.setAttribute('points', `${length/2-5},-10 ${length/2-5},10 ${length/2+5},0`);
+      polygon.setAttribute('fill', 'white');
+      polygon.setAttribute('stroke', 'black');
+      polygon.setAttribute('stroke-width', 1.5);
+      g.appendChild(polygon);
+      
+      drawLine(g, length/2+5, -10, length/2+5, 10);
+      
+      // 名前と値
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('x', length/2);
+      text.setAttribute('y', -15);
+      text.setAttribute('font-size', 12);
+      text.setAttribute('text-anchor', 'middle');
+      text.setAttribute('transform', `rotate(${-angle})`);
+      text.textContent = `${name}: ${value}`;
+      g.appendChild(text);
+      
+      return g;
+    }
+
+    // インダクタのSVGコンポーネント
+    function drawInductor(parent, pos1, pos2, name, value) {
+      const x1 = pos1.x;
+      const y1 = pos1.y;
+      const x2 = pos2.x;
+      const y2 = pos2.y;
+      
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const length = Math.sqrt(dx*dx + dy*dy);
+      const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+      
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('transform', `translate(${x1},${y1}) rotate(${angle})`);
+      parent.appendChild(g);
+      
+      // インダクタの両端への接続線
+      drawLine(g, 0, 0, length/2-20, 0);
+      drawLine(g, length/2+20, 0, length, 0);
+      
+      // インダクタのコイル部分
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', 'M' + (length/2-20) + ',0 C' + (length/2-20) + ',-10 ' + (length/2-10) + ',-10 ' + (length/2-10) + ',0 S' + (length/2) + ',-10 ' + (length/2) + ',0 S' + (length/2+10) + ',-10 ' + (length/2+10) + ',0 S' + (length/2+20) + ',-10 ' + (length/2+20) + ',0');
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', 'black');
+      path.setAttribute('stroke-width', 1.5);
+      g.appendChild(path);
+      
+      // 名前と値
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('x', length/2);
+      text.setAttribute('y', -15);
+      text.setAttribute('font-size', 12);
+      text.setAttribute('text-anchor', 'middle');
+      text.setAttribute('transform', `rotate(${-angle})`);
+      text.textContent = `${name}: ${value}`;
+      g.appendChild(text);
+      
+      return g;
+    }
+
+    // NPNトランジスタのSVGコンポーネント
+    function drawNPNTransistor(parent, x, y, name, value) {
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('transform', `translate(${x},${y})`);
+      parent.appendChild(g);
+      
+      // トランジスタの外枠（点線の円）
+      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      circle.setAttribute('cx', 0);
+      circle.setAttribute('cy', 0);
+      circle.setAttribute('r', 20);
+      circle.setAttribute('fill', 'white');
+      circle.setAttribute('stroke', 'black');
+      circle.setAttribute('stroke-width', 0.5);
+      circle.setAttribute('stroke-dasharray', '2,2');
+      g.appendChild(circle);
+      
+      // トランジスタ本体の線
+      drawLine(g, 0, -20, 0, 20);
+      drawLine(g, 0, -10, 15, -20);
+      drawLine(g, 0, 10, 15, 20);
+      
+      // 矢印（エミッタ表示）
+      const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      arrow.setAttribute('points', '10,15 15,20 20,15');
+      arrow.setAttribute('fill', 'black');
+      g.appendChild(arrow);
+      
+      // 名前と値
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('x', 25);
+      text.setAttribute('y', 0);
+      text.setAttribute('font-size', 12);
+      text.setAttribute('text-anchor', 'start');
+      text.textContent = `${name}: ${value}`;
+      g.appendChild(text);
+      
+      return g;
+    }
+
+    // MOSFETのSVGコンポーネント
+    function drawMOSFET(parent, x, y, name, value) {
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('transform', `translate(${x},${y})`);
+      parent.appendChild(g);
+      
+      // MOSFETの外枠（点線の円）
+      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      circle.setAttribute('cx', 0);
+      circle.setAttribute('cy', 0);
+      circle.setAttribute('r', 20);
+      circle.setAttribute('fill', 'white');
+      circle.setAttribute('stroke', 'black');
+      circle.setAttribute('stroke-width', 0.5);
+      circle.setAttribute('stroke-dasharray', '2,2');
+      g.appendChild(circle);
+      
+      // MOSFET本体の線
+      drawLine(g, -20, 0, -5, 0);
+      drawLine(g, -5, -15, -5, 15);
+      
+      // ゲート線（点線）
+      const gateLine = drawLine(g, -5, 0, 5, 0);
+      gateLine.setAttribute('stroke-dasharray', '3,2');
+      
+      drawLine(g, 5, -15, 5, 15);
+      drawLine(g, 5, 0, 20, 0);
+      drawLine(g, 5, -15, 20, -15);
+      drawLine(g, 5, 15, 20, 15);
+      
+      // 名前と値
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('x', 25);
+      text.setAttribute('y', 0);
+      text.setAttribute('font-size', 12);
+      text.setAttribute('text-anchor', 'start');
+      text.textContent = `${name}: ${value}`;
+      g.appendChild(text);
+      
+      return g;
+    }
+
+    // ズーム処理
+    function handleWheel(e) {
+      e.preventDefault();
+      const delta = e.deltaY;
+      const newZoom = Math.max(0.5, Math.min(3, zoom - delta * 0.001));
+      updateZoom(newZoom);
+    }
+
+    // ズームレベルを更新
+    function updateZoom(newZoom) {
+      zoom = newZoom;
+      zoomLevelDisplay.textContent = `ズーム: ${zoom.toFixed(1)}x`;
+      drawCircuit();
+    }
+
+    // パン処理
+    function handleMouseDown(e) {
+      if (e.button === 0) { // 左クリックのみ
+        isDragging = true;
+        dragStart = { x: e.clientX, y: e.clientY };
+      }
+    }
+
+    function handleMouseMove(e) {
+      if (isDragging) {
+        const dx = e.clientX - dragStart.x;
+        const dy = e.clientY - dragStart.y;
+        pan = { x: pan.x + dx, y: pan.y + dy };
+        dragStart = { x: e.clientX, y: e.clientY };
+        drawCircuit();
+      }
+    }
+
+    function handleMouseUp() {
+      isDragging = false;
+    }
+
+    // 表示をリセット
+    function resetView() {
+      zoom = 1;
+      pan = { x: 0, y: 0 };
+      zoomLevelDisplay.textContent = `ズーム: ${zoom.toFixed(1)}x`;
+      drawCircuit();
+    }
+
+    // SVGをエクスポート
+    function exportSVG() {
+      if (svgElement) {
+        const svgData = new XMLSerializer().serializeToString(svgElement);
+        const blob = new Blob([svgData], {type: "image/svg+xml;charset=utf-8"});
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = "circuit.svg";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+    }
+
+    // PNGにエクスポート
+    function exportPNG() {
+      if (svgElement) {
+        const svgData = new XMLSerializer().serializeToString(svgElement);
+        const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(svgBlob);
+        
+        const canvas = document.createElement("canvas");
+        canvas.width = 500 * 2; // 高解像度
+        canvas.height = 400 * 2;
+        const ctx = canvas.getContext("2d");
+        
+        const img = new Image();
+        img.onload = () => {
+          ctx.fillStyle = "white";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          
+          const pngUrl = canvas.toDataURL("image/png");
+          const link = document.createElement('a');
+          link.href = pngUrl;
+          link.download = "circuit.png";
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+        };
+        
+        img.src = url;
+      }
+    }
+  </script>
+</body>
+</html>
