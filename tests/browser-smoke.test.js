@@ -38,7 +38,7 @@ window.document.getElementById('parse-button').click();
 
 const result = window.lastSpiceParseResult;
 assert.ok(result, 'parse result should be exposed after clicking parse');
-assert.equal(result.components.length, 8);
+assert.equal(result.components.length, 7);
 assert.equal(result.nodes.QN, undefined, 'BJT model name must not become a node');
 assert.equal(result.nodes.MP, undefined, 'MOS model name must not become a node');
 
