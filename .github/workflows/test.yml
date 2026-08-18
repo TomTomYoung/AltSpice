@@ -16,10 +16,14 @@ jobs:
         run: node tests/parser.test.js
       - name: Graph tests
         run: node tests/graph-utils.test.js
+      - name: Schematic layout tests
+        run: node tests/schematic-layout.test.js
+      - name: Schematic routing tests
+        run: node tests/schematic-routing.test.js
       - name: JavaScript syntax checks
         shell: bash
         run: |
-          for file in parser.js graph-utils.js components.js device-symbols.js manual-layout.js layout-engine.js app.js; do
+          for file in parser.js graph-utils.js schematic-layout.js schematic-routing.js components.js device-symbols.js manual-layout.js layout-engine.js app.js; do
             node --check "$file"
           done
       - name: Browser smoke test dependency
