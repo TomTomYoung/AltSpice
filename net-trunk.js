@@ -118,7 +118,21 @@
     };
   }
 
-  function scoreCandidate(candidate, nodePosition, obstacles, existingSegments, router, options) {
+  function estimatedBranchLength(candidate, terminals) {
+    return terminals.reduce((sum, terminal) => {
+      const projection = projectionPoint(candidate, terminal.anchor);
+      return sum + segmentLength(terminal.anchor, projection);
+    }, 0);
+  }
+
+  function orientationPenalty(candidate, terminals, options) {
+    const preferred = preferredOrientation(terminals);
+    if (candidate.orientation === preferred) return 0;
+    const spread = terminalSpread(terminals);
+    return Math.abs(spread.x - spread.y) * options.orientationPenaltyWeight;
+  }
+
+  function scoreCandidate(candidate, terminals, nodePosition, obstacles, existingSegments, router, options) {
     if (!router || typeof router.segmentClear !== 'function') return null;
     const normalizedObstacles = (obstacles || []).map(obstacle =>
       typeof router.normalizeRect === 'function'
@@ -133,18 +147,25 @@
     const nodeAxis = candidate.orientation === 'horizontal' ? nodePosition.y : nodePosition.x;
     const displacement = Math.abs(candidate.coordinate - nodeAxis);
     const length = segmentLength(candidate.start, candidate.end);
+    const branchLength = estimatedBranchLength(candidate, terminals);
+    const orientationCost = orientationPenalty(candidate, terminals, options);
     return {
       ...candidate,
       crossings,
       length,
-      score: length + displacement * options.displacementWeight + crossings * options.crossingPenalty
+      branchLength,
+      orientationCost,
+      score: length + branchLength +
+        displacement * options.displacementWeight +
+        orientationCost +
+        crossings * options.crossingPenalty
     };
   }
 
   function planOrientation(netId, terminals, nodePosition, obstacles, existingSegments, orientation, router, options) {
     const candidates = candidateCoordinates(terminals, nodePosition, orientation, options)
       .map(coordinate => makeCandidate(terminals, nodePosition, orientation, coordinate, options))
-      .map(candidate => scoreCandidate(candidate, nodePosition, obstacles, existingSegments, router, options))
+      .map(candidate => scoreCandidate(candidate, terminals, nodePosition, obstacles, existingSegments, router, options))
       .filter(Boolean)
       .sort((a, b) => a.score - b.score);
 
@@ -165,6 +186,8 @@
       start: best.start,
       end: best.end,
       length: best.length,
+      branchLength: best.branchLength,
+      orientationCost: best.orientationCost,
       crossings: best.crossings,
       score: best.score,
       branchPoints,
@@ -180,6 +203,7 @@
       laneCount: rawOptions.laneCount ?? 5,
       minLength: rawOptions.minLength ?? 60,
       displacementWeight: rawOptions.displacementWeight ?? 0.7,
+      orientationPenaltyWeight: rawOptions.orientationPenaltyWeight ?? 0.65,
       crossingPenalty: rawOptions.crossingPenalty ?? 900,
       hardAvoidExisting: rawOptions.hardAvoidExisting ?? true
     };
