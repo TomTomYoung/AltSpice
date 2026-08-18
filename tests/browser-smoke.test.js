@@ -6,8 +6,8 @@ const { JSDOM } = require('jsdom');
 const root = path.resolve(__dirname, '..');
 let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 
-// External CDN libraries are optional for the default force layout and should
-// not make the core smoke test depend on network access.
+// External CDN libraries are optional for the default schematic layout and
+// should not make the core smoke test depend on network access.
 html = html.replace(/<script\b[^>]*\bsrc=["'][^"']+["'][^>]*><\/script>/gi, '');
 
 const dom = new JSDOM(html, {
@@ -20,6 +20,8 @@ const { window } = dom;
 const scriptOrder = [
   'parser.js',
   'graph-utils.js',
+  'schematic-layout.js',
+  'schematic-routing.js',
   'components.js',
   'device-symbols.js',
   'manual-layout.js',
@@ -34,10 +36,13 @@ for (const filename of scriptOrder) {
 }
 
 window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
+assert.equal(window.document.getElementById('layout-type').value, 'schematic');
 window.document.getElementById('parse-button').click();
 
 const result = window.lastSpiceParseResult;
+const layout = window.lastSchematicLayout;
 assert.ok(result, 'parse result should be exposed after clicking parse');
+assert.ok(layout, 'schematic layout should be exposed after drawing');
 assert.equal(result.components.length, 7);
 assert.equal(result.nodes.QN, undefined, 'BJT model name must not become a node');
 assert.equal(result.nodes.MP, undefined, 'MOS model name must not become a node');
@@ -48,11 +53,17 @@ assert.equal(q1.subtype, 'NPN');
 assert.equal(m1.subtype, 'PMOS');
 assert.deepEqual(Object.keys(m1.pins).sort(), ['B', 'D', 'G', 'S']);
 
+assert.equal(layout.rails['1'].kind, 'power');
+assert.equal(layout.rails['0'].kind, 'ground');
+assert.ok(layout.rails['1'].y < layout.positions['2'].y);
+assert.ok(layout.rails['0'].y > layout.positions['2'].y);
+
 const svg = window.document.getElementById('circuit-svg');
 assert.equal(svg.style.display, 'block');
 assert.ok(svg.childNodes.length > 0, 'SVG should contain rendered content');
 assert.match(svg.textContent, /NPN/);
 assert.match(svg.textContent, /PMOS/);
+assert.match(svg.textContent, /0 \/ GND/);
 
 const rows = window.document.querySelectorAll('#components-table-body tr');
 assert.equal(rows.length, result.components.length);
