@@ -31,7 +31,8 @@ const scriptOrder = [
   'app.js',
   'obstacle-routing-integration.js',
   'net-trunk-integration.js',
-  'controlled-source-integration.js'
+  'controlled-source-integration.js',
+  'subcircuit-integration.js'
 ];
 
 for (const filename of scriptOrder) {
@@ -157,6 +158,52 @@ dependentWires.forEach(line => {
   assert.ok(
     Math.abs(x1 - x2) < 0.001 || Math.abs(y1 - y2) < 0.001,
     'dependent-source routed wires must remain orthogonal'
+  );
+});
+
+// Third pass: .SUBCKT definitions are structural scopes, while X is one
+// top-level multi-terminal block whose formal ports map to actual circuit nets.
+window.document.getElementById('spice-code').value = `* subcircuit structure
+.SUBCKT FILTER in mid out rval=10k
+R1 in mid {rval}
+C1 mid out 10n
+.ENDS FILTER
+V1 vin 0 DC 5
+XU1 vin vmid 0 FILTER rval=20k
+RLOAD vmid 0 1k
+.END`;
+window.document.getElementById('parse-button').click();
+
+const subcktResult = window.lastSpiceParseResult;
+const xu1 = subcktResult.components.find(component => component.id === 'XU1');
+assert.ok(subcktResult.subcircuits.filter, 'subcircuit definition should be preserved in parse result');
+assert.equal(subcktResult.subcircuits.filter.components.length, 2, 'subcircuit internals should stay scoped');
+assert.equal(subcktResult.components.length, 3, 'subcircuit body must not leak into top-level components');
+assert.equal(xu1.kind, 'subcircuit-instance');
+assert.equal(xu1.resolved, true);
+assert.deepEqual(xu1.pins, { in: 'vin', mid: 'vmid', out: '0' });
+assert.equal(subcktResult.nodes.FILTER, undefined, 'subcircuit name must not become a node');
+assert.equal(subcktResult.nodes.in, undefined, 'formal/local subcircuit nodes must not leak to top level');
+
+const subcktSymbols = window.document.querySelectorAll('.subcircuit-instance');
+assert.equal(subcktSymbols.length, 1, 'X instance should render as one structural block');
+assert.equal(subcktSymbols[0].getAttribute('data-subcircuit'), 'FILTER');
+assert.match(svg.textContent, /XU1/);
+assert.match(svg.textContent, /FILTER/);
+assert.match(svg.textContent, /in/);
+assert.match(svg.textContent, /mid/);
+assert.match(svg.textContent, /out/);
+
+const subcktWires = [...window.document.querySelectorAll('.schematic-wire')];
+assert.ok(subcktWires.length > 0);
+subcktWires.forEach(line => {
+  const x1 = Number(line.getAttribute('x1'));
+  const x2 = Number(line.getAttribute('x2'));
+  const y1 = Number(line.getAttribute('y1'));
+  const y2 = Number(line.getAttribute('y2'));
+  assert.ok(
+    Math.abs(x1 - x2) < 0.001 || Math.abs(y1 - y2) < 0.001,
+    'subcircuit routed wires must remain orthogonal'
   );
 });
 
