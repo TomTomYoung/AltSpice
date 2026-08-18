@@ -134,3 +134,116 @@ function drawCurrentSource(parent, x, y, name, value) {
   drawComponentLabel(g, x + 20, y + 4, name, value, null);
   return g;
 }
+
+function getDependentSourceAnchors(x, y, voltageControlled) {
+  const anchors = {
+    P: { x, y: y - 24 },
+    N: { x, y: y + 24 }
+  };
+
+  if (voltageControlled) {
+    anchors.CP = { x: x - 34, y: y - 10 };
+    anchors.CN = { x: x - 34, y: y + 10 };
+  }
+
+  return anchors;
+}
+
+function drawDependentDiamond(parent, x, y, name, value, subtype, controlSource) {
+  const g = createSvgElement('g', {
+    class: `dependent-source ${subtype === 'V' ? 'dependent-voltage-source' : 'dependent-current-source'}`,
+    'data-component': name
+  });
+  parent.appendChild(g);
+
+  const diamond = createSvgElement('polygon', {
+    points: `${x},${y - 20} ${x + 20},${y} ${x},${y + 20} ${x - 20},${y}`,
+    fill: 'white',
+    stroke: 'black',
+    'stroke-width': 1.5
+  });
+  g.appendChild(diamond);
+
+  // External terminals are intentionally not connected through the control
+  // input pair. The CP/CN stubs describe a voltage-control input, not a wire
+  // across the dependent source body.
+  drawLine(g, x, y - 24, x, y - 20);
+  drawLine(g, x, y + 20, x, y + 24);
+
+  if (subtype === 'V') {
+    const plus = createSvgElement('text', {
+      x,
+      y: y - 5,
+      'font-size': 13,
+      'font-weight': '600',
+      'text-anchor': 'middle'
+    });
+    plus.textContent = '+';
+    g.appendChild(plus);
+
+    const minus = createSvgElement('text', {
+      x,
+      y: y + 11,
+      'font-size': 15,
+      'font-weight': '600',
+      'text-anchor': 'middle'
+    });
+    minus.textContent = '−';
+    g.appendChild(minus);
+  } else {
+    drawLine(g, x, y + 8, x, y - 8);
+    drawArrowHead(g, x, y - 9, 0, -10);
+  }
+
+  drawComponentLabel(g, x + 28, y - 2, name, value, null);
+  if (controlSource) {
+    const control = createSvgElement('text', {
+      x: x + 28,
+      y: y + 14,
+      'font-size': 10,
+      'text-anchor': 'start'
+    });
+    control.textContent = `ctrl: ${controlSource}`;
+    g.appendChild(control);
+  }
+
+  return g;
+}
+
+function drawVoltageControlledInput(parent, x, y) {
+  const g = createSvgElement('g');
+  parent.appendChild(g);
+  drawLine(g, x - 34, y - 10, x - 24, y - 10);
+  drawLine(g, x - 34, y + 10, x - 24, y + 10);
+
+  const plus = createSvgElement('text', {
+    x: x - 20,
+    y: y - 6,
+    'font-size': 11,
+    'text-anchor': 'middle'
+  });
+  plus.textContent = '+';
+  g.appendChild(plus);
+
+  const minus = createSvgElement('text', {
+    x: x - 20,
+    y: y + 14,
+    'font-size': 12,
+    'text-anchor': 'middle'
+  });
+  minus.textContent = '−';
+  g.appendChild(minus);
+  return g;
+}
+
+function drawDependentVoltageSource(parent, x, y, name, value, voltageControlled, controlSource) {
+  const g = drawDependentDiamond(parent, x, y, name, value, 'V', controlSource);
+  if (voltageControlled) drawVoltageControlledInput(g, x, y);
+  return g;
+}
+
+function drawDependentCurrentSource(parent, x, y, name, value, voltageControlled, controlSource) {
+  const g = drawDependentDiamond(parent, x, y, name, value, 'I', controlSource);
+  if (voltageControlled) drawVoltageControlledInput(g, x, y);
+  return g;
+}
