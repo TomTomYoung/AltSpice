@@ -23,12 +23,14 @@ const scriptOrder = [
   'schematic-layout.js',
   'schematic-routing.js',
   'obstacle-router.js',
+  'net-trunk.js',
   'components.js',
   'device-symbols.js',
   'manual-layout.js',
   'layout-engine.js',
   'app.js',
-  'obstacle-routing-integration.js'
+  'obstacle-routing-integration.js',
+  'net-trunk-integration.js'
 ];
 
 for (const filename of scriptOrder) {
@@ -45,10 +47,12 @@ const result = window.lastSpiceParseResult;
 const layout = window.lastSchematicLayout;
 const geometry = window.lastSchematicGeometry;
 const routingStats = window.lastSchematicRoutingStats;
+const trunks = window.lastSchematicTrunks;
 assert.ok(result, 'parse result should be exposed after clicking parse');
 assert.ok(layout, 'schematic layout should be exposed after drawing');
 assert.ok(geometry, 'schematic obstacle geometry should be exposed after drawing');
 assert.ok(routingStats, 'routing statistics should be exposed after drawing');
+assert.ok(Array.isArray(trunks), 'net trunk plans should be exposed after drawing');
 assert.equal(result.components.length, 7);
 assert.equal(result.nodes.QN, undefined, 'BJT model name must not become a node');
 assert.equal(result.nodes.MP, undefined, 'MOS model name must not become a node');
@@ -56,6 +60,13 @@ assert.equal(geometry.componentIds.length, result.components.length);
 assert.equal(geometry.obstacles.length, result.components.length);
 assert.ok(routingStats.routes > 0);
 assert.ok(routingStats.routedSegments >= routingStats.routes);
+assert.ok(routingStats.netTrunks >= 1, 'multi-terminal signal nets should be trunked');
+assert.ok(routingStats.trunkBranches >= 3, 'trunked nets should receive branch connections');
+
+const net2Trunk = trunks.find(trunk => trunk.netId === '2');
+assert.ok(net2Trunk, 'sample net 2 should be represented by a shared trunk');
+assert.ok(net2Trunk.terminalCount >= 3);
+assert.equal(net2Trunk.crossings, 0, 'sample trunk should avoid other reserved trunks');
 
 const q1 = result.components.find(component => component.id === 'Q1');
 const m1 = result.components.find(component => component.id === 'M1');
@@ -88,6 +99,10 @@ wires.forEach(line => {
   );
   assert.ok(line.getAttribute('data-net') !== null);
 });
+
+const net2TrunkLines = window.document.querySelectorAll('.schematic-trunk[data-net="2"]');
+assert.equal(net2TrunkLines.length, 1, 'each trunked net should draw one shared trunk segment');
+assert.equal(net2TrunkLines[0].getAttribute('data-kind'), 'trunk');
 
 const rows = window.document.querySelectorAll('#components-table-body tr');
 assert.equal(rows.length, result.components.length);
