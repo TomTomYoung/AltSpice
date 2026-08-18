@@ -3,16 +3,17 @@
 let components = [];
 let nodes = {};
 let nodePositions = {};
+let schematicRails = {};
 let zoom = 1;
 let pan = { x: 0, y: 0 };
 let isDragging = false;
 let dragStart = { x: 0, y: 0 };
 let draggedNode = null;
-let currentLayoutType = 'force';
+let currentLayoutType = 'schematic';
 let currentLibraryType = 'd3';
 let svgElement = null;
 
-const DEFAULT_VIEWPORT = { width: 600, height: 400 };
+const DEFAULT_VIEWPORT = { width: 760, height: 520 };
 
 function setDefaultViewport() {
   svgElement.setAttribute('width', DEFAULT_VIEWPORT.width);
@@ -63,6 +64,7 @@ function parseSpiceCode() {
     components = [];
     nodes = {};
     nodePositions = {};
+    schematicRails = {};
     errorDisplay.textContent = 'SPICEコードの解析中にエラーが発生しました: ' + error.message;
     errorDisplay.style.display = 'block';
     console.error(error);
@@ -84,7 +86,6 @@ function updateComponentsTable() {
     typeCell.textContent = component.subtype
       ? `${component.type} (${component.subtype})`
       : component.type;
-
     connectionCell.textContent = Object.entries(component.pins || {})
       .map(([pin, nodeId]) => `${pin}:${nodeId}`)
       .join(', ');
@@ -102,8 +103,31 @@ function updateComponentsTable() {
   });
 }
 
+function generateSchematicLayout() {
+  if (!window.SpiceSchematic || typeof window.SpiceSchematic.computeLayout !== 'function') {
+    throw new Error('schematic layout engine is not loaded');
+  }
+
+  const layout = window.SpiceSchematic.computeLayout(components, nodes, {
+    minWidth: DEFAULT_VIEWPORT.width,
+    minHeight: DEFAULT_VIEWPORT.height
+  });
+
+  nodePositions = layout.positions;
+  schematicRails = layout.rails;
+  svgElement.setAttribute('width', layout.width);
+  svgElement.setAttribute('height', layout.height);
+  window.lastSchematicLayout = layout;
+  drawCircuit();
+}
+
 function generateLayout() {
+  if (currentLayoutType !== 'schematic') schematicRails = {};
+
   switch (currentLayoutType) {
+    case 'schematic':
+      generateSchematicLayout();
+      break;
     case 'force':
       setDefaultViewport();
       generateForceLayout();
@@ -121,8 +145,8 @@ function generateLayout() {
       generateLibraryLayout(currentLibraryType);
       break;
     default:
-      setDefaultViewport();
-      generateForceLayout();
+      currentLayoutType = 'schematic';
+      generateSchematicLayout();
   }
 }
 
@@ -143,9 +167,7 @@ function initializePositions() {
     };
   });
 
-  if (nodes['0']) {
-    nodePositions['0'] = { x: centerX, y: height - 45 };
-  }
+  if (nodes['0']) nodePositions['0'] = { x: centerX, y: height - 45 };
 }
 
 function resetPositions() {
@@ -215,7 +237,6 @@ function handleMouseMove(event) {
   }
 
   if (!isDragging) return;
-
   pan.x += event.clientX - dragStart.x;
   pan.y += event.clientY - dragStart.y;
   dragStart = { x: event.clientX, y: event.clientY };
@@ -229,7 +250,6 @@ function handleMouseUp() {
 
 function exportSVG() {
   if (!svgElement) return;
-
   const svgData = new XMLSerializer().serializeToString(svgElement);
   const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -261,7 +281,6 @@ function exportPNG() {
     context.fillStyle = 'white';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-
     const link = document.createElement('a');
     link.href = canvas.toDataURL('image/png');
     link.download = 'circuit.png';
@@ -308,6 +327,277 @@ function drawTwoTerminalSource(group, component, drawer) {
   drawer(group, midX, midY, component.id, component.value);
 }
 
+function drawPolyline(parent, points) {
+  if (!points || points.length < 2) return;
+  for (let index = 0; index < points.length - 1; index++) {
+    const start = points[index];
+    const end = points[index + 1];
+    drawLine(parent, start.x, start.y, end.x, end.y);
+  }
+}
+
+function drawJunctionDot(parent, point) {
+  if (!point) return;
+  const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  dot.setAttribute('cx', point.x);
+  dot.setAttribute('cy', point.y);
+  dot.setAttribute('r', 3);
+  dot.setAttribute('fill', 'black');
+  parent.appendChild(dot);
+}
+
+function drawSchematicWire(parent, nodeId, anchor, approach = 'auto') {
+  const routing = window.SpiceSchematicRouting;
+  if (!routing || !anchor) return;
+  const start = routing.connectionPoint(nodeId, anchor, nodePositions, schematicRails);
+  if (!start) return;
+  drawPolyline(parent, routing.orthogonalPoints(start, anchor, approach));
+  if (start.rail) drawJunctionDot(parent, start);
+}
+
+function drawSchematicRails(parent) {
+  Object.values(schematicRails).forEach(rail => {
+    const line = drawLine(parent, rail.x1, rail.y, rail.x2, rail.y);
+    line.setAttribute('stroke-width', rail.kind === 'ground' ? 2 : 1.8);
+
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('x', rail.x1 + 4);
+    label.setAttribute('y', rail.y - 8);
+    label.setAttribute('font-size', 12);
+    label.setAttribute('font-weight', '600');
+    label.textContent = rail.kind === 'ground' ? '0 / GND' : rail.nodeId;
+    parent.appendChild(label);
+  });
+}
+
+function drawSchematicTwoTerminal(parent, component, drawer) {
+  const placement = window.SpiceSchematicRouting.twoTerminalPlacement(
+    component,
+    nodePositions,
+    schematicRails,
+    components,
+    { halfLength: 45 }
+  );
+  if (!placement) return;
+
+  const approach = placement.orientation === 'horizontal' ? 'horizontal' : 'vertical';
+  drawPolyline(parent, window.SpiceSchematicRouting.orthogonalPoints(placement.nodePoint1, placement.terminal1, approach));
+  drawPolyline(parent, window.SpiceSchematicRouting.orthogonalPoints(placement.nodePoint2, placement.terminal2, approach));
+  if (placement.nodePoint1 && placement.nodePoint1.rail) drawJunctionDot(parent, placement.nodePoint1);
+  if (placement.nodePoint2 && placement.nodePoint2.rail) drawJunctionDot(parent, placement.nodePoint2);
+  drawer(parent, placement.terminal1, placement.terminal2, component.id, component.value);
+}
+
+function drawSchematicSource(parent, component, drawer) {
+  const placement = window.SpiceSchematicRouting.twoTerminalPlacement(
+    component,
+    nodePositions,
+    schematicRails,
+    components,
+    { orientation: 'vertical', halfLength: 16, parallelSpacing: 46 }
+  );
+  if (!placement) return;
+
+  drawPolyline(parent, window.SpiceSchematicRouting.orthogonalPoints(placement.nodePoint1, placement.terminal1, 'vertical'));
+  drawPolyline(parent, window.SpiceSchematicRouting.orthogonalPoints(placement.nodePoint2, placement.terminal2, 'vertical'));
+  if (placement.nodePoint1 && placement.nodePoint1.rail) drawJunctionDot(parent, placement.nodePoint1);
+  if (placement.nodePoint2 && placement.nodePoint2.rail) drawJunctionDot(parent, placement.nodePoint2);
+  drawer(parent, placement.center.x, placement.center.y, component.id, component.value);
+}
+
+function multiTerminalOffset(component) {
+  const candidates = components.filter(candidate => {
+    if (candidate.type !== component.type) return false;
+    const a = Object.values(candidate.pins || {}).map(String).sort().join('|');
+    const b = Object.values(component.pins || {}).map(String).sort().join('|');
+    return a === b;
+  });
+  const index = Math.max(0, candidates.indexOf(component));
+  return (index - (candidates.length - 1) / 2) * 62;
+}
+
+function drawSchematicBJT(parent, component) {
+  const center = window.SpiceSchematicRouting.multiTerminalCenter(component, nodePositions, schematicRails);
+  center.y += multiTerminalOffset(component);
+  const pins = component.pins || {};
+  const anchors = getBjtAnchors(center.x, center.y);
+  drawSchematicWire(parent, pins.B, anchors.B, 'horizontal');
+  drawSchematicWire(parent, pins.C, anchors.C, 'vertical');
+  drawSchematicWire(parent, pins.E, anchors.E, 'vertical');
+  if (pins.S) drawSchematicWire(parent, pins.S, anchors.S, 'vertical');
+  drawBJTTransistor(parent, center.x, center.y, component.id, component.value, component.subtype);
+}
+
+function drawSchematicMOS(parent, component) {
+  const center = window.SpiceSchematicRouting.multiTerminalCenter(component, nodePositions, schematicRails);
+  center.y += multiTerminalOffset(component);
+  const pins = component.pins || {};
+  const anchors = getMosfetAnchors(center.x, center.y);
+  drawSchematicWire(parent, pins.G, anchors.G, 'horizontal');
+  drawSchematicWire(parent, pins.D, anchors.D, 'vertical');
+  drawSchematicWire(parent, pins.S, anchors.S, 'vertical');
+  drawSchematicWire(parent, pins.B, anchors.B, 'horizontal');
+  drawMOSFETTransistor(parent, center.x, center.y, component.id, component.value, component.subtype);
+}
+
+function drawSchematicGeneric(parent, component) {
+  const placement = window.SpiceSchematicRouting.twoTerminalPlacement(
+    component,
+    nodePositions,
+    schematicRails,
+    components,
+    { halfLength: 34 }
+  );
+  if (!placement) return;
+  const approach = placement.orientation === 'horizontal' ? 'horizontal' : 'vertical';
+  drawPolyline(parent, window.SpiceSchematicRouting.orthogonalPoints(placement.nodePoint1, placement.terminal1, approach));
+  drawPolyline(parent, window.SpiceSchematicRouting.orthogonalPoints(placement.nodePoint2, placement.terminal2, approach));
+  drawLine(parent, placement.terminal1.x, placement.terminal1.y, placement.terminal2.x, placement.terminal2.y);
+  drawText(parent, placement.center.x, placement.center.y - 10, `${component.id}: ${component.value || ''}`);
+}
+
+function drawSchematicComponent(parent, component) {
+  switch (component.type) {
+    case 'R':
+      drawSchematicTwoTerminal(parent, component, drawResistor);
+      break;
+    case 'C':
+      drawSchematicTwoTerminal(parent, component, drawCapacitor);
+      break;
+    case 'L':
+      drawSchematicTwoTerminal(parent, component, drawInductor);
+      break;
+    case 'D':
+      drawSchematicTwoTerminal(parent, component, drawDiode);
+      break;
+    case 'V':
+      drawSchematicSource(parent, component, drawVoltageSource);
+      break;
+    case 'I':
+      drawSchematicSource(parent, component, drawCurrentSource);
+      break;
+    case 'Q':
+      drawSchematicBJT(parent, component);
+      break;
+    case 'M':
+      drawSchematicMOS(parent, component);
+      break;
+    default:
+      drawSchematicGeneric(parent, component);
+  }
+}
+
+function drawGraphComponent(parent, component) {
+  const pos1 = nodePositions[component.node1];
+  const pos2 = nodePositions[component.node2];
+
+  switch (component.type) {
+    case 'R':
+      if (pos1 && pos2) drawResistor(parent, pos1, pos2, component.id, component.value);
+      break;
+    case 'C':
+      if (pos1 && pos2) drawCapacitor(parent, pos1, pos2, component.id, component.value);
+      break;
+    case 'L':
+      if (pos1 && pos2) drawInductor(parent, pos1, pos2, component.id, component.value);
+      break;
+    case 'D':
+      if (pos1 && pos2) drawDiode(parent, pos1, pos2, component.id, component.value);
+      break;
+    case 'V':
+      drawTwoTerminalSource(parent, component, drawVoltageSource);
+      break;
+    case 'I':
+      drawTwoTerminalSource(parent, component, drawCurrentSource);
+      break;
+    case 'Q': {
+      const pinNodes = component.pins || {};
+      const center = averagePositions([
+        nodePositions[pinNodes.B],
+        nodePositions[pinNodes.C],
+        nodePositions[pinNodes.E]
+      ]);
+      if (!center) break;
+      const anchors = getBjtAnchors(center.x, center.y);
+      connectNodeToAnchor(parent, pinNodes.B, anchors.B);
+      connectNodeToAnchor(parent, pinNodes.C, anchors.C);
+      connectNodeToAnchor(parent, pinNodes.E, anchors.E);
+      if (pinNodes.S) connectNodeToAnchor(parent, pinNodes.S, anchors.S);
+      drawBJTTransistor(parent, center.x, center.y, component.id, component.value, component.subtype);
+      break;
+    }
+    case 'M': {
+      const pinNodes = component.pins || {};
+      const center = averagePositions([
+        nodePositions[pinNodes.G],
+        nodePositions[pinNodes.D],
+        nodePositions[pinNodes.S],
+        nodePositions[pinNodes.B]
+      ]);
+      if (!center) break;
+      const anchors = getMosfetAnchors(center.x, center.y);
+      connectNodeToAnchor(parent, pinNodes.G, anchors.G);
+      connectNodeToAnchor(parent, pinNodes.D, anchors.D);
+      connectNodeToAnchor(parent, pinNodes.S, anchors.S);
+      connectNodeToAnchor(parent, pinNodes.B, anchors.B);
+      drawMOSFETTransistor(parent, center.x, center.y, component.id, component.value, component.subtype);
+      break;
+    }
+    default:
+      if (pos1 && pos2) {
+        drawLine(parent, pos1.x, pos1.y, pos2.x, pos2.y);
+        drawText(parent, (pos1.x + pos2.x) / 2, (pos1.y + pos2.y) / 2 - 10, `${component.id}: ${component.value || ''}`);
+      }
+  }
+}
+
+function drawGrid(parent) {
+  if (currentLayoutType !== 'grid') return;
+  const gridSize = parseInt(document.getElementById('grid-size').value, 10);
+  const width = parseFloat(svgElement.getAttribute('width')) || DEFAULT_VIEWPORT.width;
+  const height = parseFloat(svgElement.getAttribute('height')) || DEFAULT_VIEWPORT.height;
+
+  for (let y = 0; y <= height; y += gridSize) {
+    const line = drawLine(parent, 0, y, width, y);
+    line.setAttribute('stroke', '#e5e7eb');
+    line.setAttribute('stroke-width', 1);
+  }
+  for (let x = 0; x <= width; x += gridSize) {
+    const line = drawLine(parent, x, 0, x, height);
+    line.setAttribute('stroke', '#e5e7eb');
+    line.setAttribute('stroke-width', 1);
+  }
+}
+
+function drawNodes(parent) {
+  Object.keys(nodes).forEach(nodeId => {
+    const pos = nodePositions[nodeId];
+    if (!pos) return;
+    if (currentLayoutType === 'schematic' && schematicRails[nodeId]) return;
+
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', pos.x);
+    circle.setAttribute('cy', pos.y);
+    circle.setAttribute('r', currentLayoutType === 'schematic' ? 4 : 5);
+    circle.setAttribute('fill', currentLayoutType === 'schematic' || nodeId === '0' ? 'black' : 'white');
+    circle.setAttribute('stroke', 'black');
+    circle.setAttribute('stroke-width', 1.5);
+    if (currentLayoutType === 'manual') {
+      circle.setAttribute('class', 'node-handle');
+      circle.setAttribute('data-node-id', nodeId);
+    }
+    parent.appendChild(circle);
+
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    text.setAttribute('x', pos.x);
+    text.setAttribute('y', pos.y - 10);
+    text.setAttribute('font-size', 12);
+    text.setAttribute('text-anchor', 'middle');
+    text.textContent = nodeId;
+    parent.appendChild(text);
+  });
+}
+
 function drawCircuit() {
   if (!svgElement) return;
   svgElement.innerHTML = '';
@@ -316,114 +606,15 @@ function drawCircuit() {
   group.setAttribute('transform', `translate(${pan.x},${pan.y}) scale(${zoom})`);
   svgElement.appendChild(group);
 
-  if (currentLayoutType === 'grid') {
-    const gridSize = parseInt(document.getElementById('grid-size').value, 10);
-    const width = parseFloat(svgElement.getAttribute('width')) || DEFAULT_VIEWPORT.width;
-    const height = parseFloat(svgElement.getAttribute('height')) || DEFAULT_VIEWPORT.height;
-
-    for (let y = 0; y <= height; y += gridSize) {
-      const line = drawLine(group, 0, y, width, y);
-      line.setAttribute('stroke', '#e5e7eb');
-      line.setAttribute('stroke-width', 1);
-    }
-    for (let x = 0; x <= width; x += gridSize) {
-      const line = drawLine(group, x, 0, x, height);
-      line.setAttribute('stroke', '#e5e7eb');
-      line.setAttribute('stroke-width', 1);
-    }
-  }
+  drawGrid(group);
+  if (currentLayoutType === 'schematic') drawSchematicRails(group);
 
   components.forEach(component => {
-    const pos1 = nodePositions[component.node1];
-    const pos2 = nodePositions[component.node2];
-
-    switch (component.type) {
-      case 'R':
-        if (pos1 && pos2) drawResistor(group, pos1, pos2, component.id, component.value);
-        break;
-      case 'C':
-        if (pos1 && pos2) drawCapacitor(group, pos1, pos2, component.id, component.value);
-        break;
-      case 'L':
-        if (pos1 && pos2) drawInductor(group, pos1, pos2, component.id, component.value);
-        break;
-      case 'D':
-        if (pos1 && pos2) drawDiode(group, pos1, pos2, component.id, component.value);
-        break;
-      case 'V':
-        drawTwoTerminalSource(group, component, drawVoltageSource);
-        break;
-      case 'I':
-        drawTwoTerminalSource(group, component, drawCurrentSource);
-        break;
-      case 'Q': {
-        const pinNodes = component.pins || {};
-        const center = averagePositions([
-          nodePositions[pinNodes.B],
-          nodePositions[pinNodes.C],
-          nodePositions[pinNodes.E]
-        ]);
-        if (!center) break;
-
-        const anchors = getBjtAnchors(center.x, center.y);
-        connectNodeToAnchor(group, pinNodes.B, anchors.B);
-        connectNodeToAnchor(group, pinNodes.C, anchors.C);
-        connectNodeToAnchor(group, pinNodes.E, anchors.E);
-        if (pinNodes.S) connectNodeToAnchor(group, pinNodes.S, anchors.S);
-        drawBJTTransistor(group, center.x, center.y, component.id, component.value, component.subtype);
-        break;
-      }
-      case 'M': {
-        const pinNodes = component.pins || {};
-        const center = averagePositions([
-          nodePositions[pinNodes.G],
-          nodePositions[pinNodes.D],
-          nodePositions[pinNodes.S],
-          nodePositions[pinNodes.B]
-        ]);
-        if (!center) break;
-
-        const anchors = getMosfetAnchors(center.x, center.y);
-        connectNodeToAnchor(group, pinNodes.G, anchors.G);
-        connectNodeToAnchor(group, pinNodes.D, anchors.D);
-        connectNodeToAnchor(group, pinNodes.S, anchors.S);
-        connectNodeToAnchor(group, pinNodes.B, anchors.B);
-        drawMOSFETTransistor(group, center.x, center.y, component.id, component.value, component.subtype);
-        break;
-      }
-      default:
-        if (pos1 && pos2) {
-          drawLine(group, pos1.x, pos1.y, pos2.x, pos2.y);
-          drawText(group, (pos1.x + pos2.x) / 2, (pos1.y + pos2.y) / 2 - 10, `${component.id}: ${component.value || ''}`);
-        }
-    }
+    if (currentLayoutType === 'schematic') drawSchematicComponent(group, component);
+    else drawGraphComponent(group, component);
   });
 
-  Object.keys(nodes).forEach(nodeId => {
-    const pos = nodePositions[nodeId];
-    if (!pos) return;
-
-    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    circle.setAttribute('cx', pos.x);
-    circle.setAttribute('cy', pos.y);
-    circle.setAttribute('r', 5);
-    circle.setAttribute('fill', nodeId === '0' ? 'black' : 'white');
-    circle.setAttribute('stroke', 'black');
-    circle.setAttribute('stroke-width', 1.5);
-    if (currentLayoutType === 'manual') {
-      circle.setAttribute('class', 'node-handle');
-      circle.setAttribute('data-node-id', nodeId);
-    }
-    group.appendChild(circle);
-
-    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('x', pos.x);
-    text.setAttribute('y', pos.y - 10);
-    text.setAttribute('font-size', 12);
-    text.setAttribute('text-anchor', 'middle');
-    text.textContent = nodeId;
-    group.appendChild(text);
-  });
+  drawNodes(group);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -443,6 +634,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const gridParamsDiv = document.getElementById('grid-params');
   const dragInstruction = document.getElementById('drag-instruction');
   const manualLayoutTools = document.getElementById('manual-layout-tools');
+
+  currentLayoutType = layoutTypeSelect.value;
+  currentLibraryType = libraryTypeSelect.value;
 
   parseButton.addEventListener('click', parseSpiceCode);
   exportSvgButton.addEventListener('click', exportSVG);
