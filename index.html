@@ -294,13 +294,19 @@ Q1 4 3 0 2N3904
   <script src="https://d3js.org/d3.v7.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/dagre/0.8.5/dagre.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/elkjs@0.8.2/lib/elk.bundled.js"></script>
-  
-  <!-- メインスクリプト -->
+
+  <!-- SPICE parser/model -->
+  <script src="parser.js"></script>
+
+  <!-- Legacy 4.0 drawing/layout implementation -->
   <script src="main.js"></script>
   <script src="components.js"></script>
   <script src="force-layout.js"></script>
   <script src="grid-layout.js"></script>
   <script src="manual-layout.js"></script>
   <script src="library-layout.js"></script>
+
+  <!-- Compatibility bridge while Legacy 4.0 layers are migrated -->
+  <script src="parser-integration.js"></script>
 </body>
 </html>
