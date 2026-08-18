@@ -22,11 +22,13 @@ const scriptOrder = [
   'graph-utils.js',
   'schematic-layout.js',
   'schematic-routing.js',
+  'obstacle-router.js',
   'components.js',
   'device-symbols.js',
   'manual-layout.js',
   'layout-engine.js',
-  'app.js'
+  'app.js',
+  'obstacle-routing-integration.js'
 ];
 
 for (const filename of scriptOrder) {
@@ -41,11 +43,19 @@ window.document.getElementById('parse-button').click();
 
 const result = window.lastSpiceParseResult;
 const layout = window.lastSchematicLayout;
+const geometry = window.lastSchematicGeometry;
+const routingStats = window.lastSchematicRoutingStats;
 assert.ok(result, 'parse result should be exposed after clicking parse');
 assert.ok(layout, 'schematic layout should be exposed after drawing');
+assert.ok(geometry, 'schematic obstacle geometry should be exposed after drawing');
+assert.ok(routingStats, 'routing statistics should be exposed after drawing');
 assert.equal(result.components.length, 7);
 assert.equal(result.nodes.QN, undefined, 'BJT model name must not become a node');
 assert.equal(result.nodes.MP, undefined, 'MOS model name must not become a node');
+assert.equal(geometry.componentIds.length, result.components.length);
+assert.equal(geometry.obstacles.length, result.components.length);
+assert.ok(routingStats.routes > 0);
+assert.ok(routingStats.routedSegments >= routingStats.routes);
 
 const q1 = result.components.find(component => component.id === 'Q1');
 const m1 = result.components.find(component => component.id === 'M1');
@@ -64,6 +74,20 @@ assert.ok(svg.childNodes.length > 0, 'SVG should contain rendered content');
 assert.match(svg.textContent, /NPN/);
 assert.match(svg.textContent, /PMOS/);
 assert.match(svg.textContent, /0 \/ GND/);
+
+const wires = [...window.document.querySelectorAll('.schematic-wire')];
+assert.ok(wires.length > 0, 'schematic mode should render routed wires');
+wires.forEach(line => {
+  const x1 = Number(line.getAttribute('x1'));
+  const x2 = Number(line.getAttribute('x2'));
+  const y1 = Number(line.getAttribute('y1'));
+  const y2 = Number(line.getAttribute('y2'));
+  assert.ok(
+    Math.abs(x1 - x2) < 0.001 || Math.abs(y1 - y2) < 0.001,
+    'routed schematic wire segments must remain orthogonal'
+  );
+  assert.ok(line.getAttribute('data-net') !== null);
+});
 
 const rows = window.document.querySelectorAll('#components-table-body tr');
 assert.equal(rows.length, result.components.length);
