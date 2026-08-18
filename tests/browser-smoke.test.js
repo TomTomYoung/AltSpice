@@ -181,7 +181,11 @@ assert.equal(subcktResult.subcircuits.filter.components.length, 2, 'subcircuit i
 assert.equal(subcktResult.components.length, 3, 'subcircuit body must not leak into top-level components');
 assert.equal(xu1.kind, 'subcircuit-instance');
 assert.equal(xu1.resolved, true);
-assert.deepEqual(xu1.pins, { in: 'vin', mid: 'vmid', out: '0' });
+assert.deepEqual(
+  Object.fromEntries(Object.entries(xu1.pins)),
+  { in: 'vin', mid: 'vmid', out: '0' },
+  'formal subcircuit ports should map to top-level actual nets'
+);
 assert.equal(subcktResult.nodes.FILTER, undefined, 'subcircuit name must not become a node');
 assert.equal(subcktResult.nodes.in, undefined, 'formal/local subcircuit nodes must not leak to top level');
 
