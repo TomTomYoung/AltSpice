@@ -46,13 +46,21 @@
     return String(pins['-'] !== undefined ? pins['-'] : component.node2 || '');
   }
 
+  function isDcPowerSource(component) {
+    if (!component || component.type !== 'V') return false;
+    if (sourceNegativeNode(component) !== '0') return false;
+    const expression = String(component.sourceExpression || component.value || '').trim();
+    if (!expression) return false;
+    if (/^(SIN|PULSE|PWL|SFFM|AM|EXP|AC)\b/i.test(expression)) return false;
+    return /^DC\b/i.test(expression) || /^[+-]?(?:\d|\.\d)/.test(expression);
+  }
+
   function classifyPowerNodes(components) {
     const result = [];
     (components || []).forEach(component => {
-      if (component.type !== 'V') return;
+      if (!isDcPowerSource(component)) return;
       const positive = sourcePositiveNode(component);
-      const negative = sourceNegativeNode(component);
-      if (positive && positive !== '0' && negative === '0') result.push(positive);
+      if (positive && positive !== '0') result.push(positive);
     });
     return unique(result);
   }
@@ -98,8 +106,6 @@
       });
     }
 
-    // Disconnected islands retain left-to-right structure instead of collapsing
-    // on top of the first connected component.
     let islandBase = Object.keys(levels).length > 0
       ? Math.max(...Object.values(levels)) + 1
       : 0;
@@ -215,6 +221,7 @@
   }
 
   root.SpiceSchematic = {
+    isDcPowerSource,
     classifyPowerNodes,
     assignLevels,
     computeLayout
