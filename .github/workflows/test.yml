@@ -1,0 +1,32 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Parser tests
+        run: node tests/parser.test.js
+      - name: Graph tests
+        run: node tests/graph-utils.test.js
+      - name: JavaScript syntax checks
+        shell: bash
+        run: |
+          for file in parser.js graph-utils.js components.js device-symbols.js manual-layout.js layout-engine.js app.js; do
+            node --check "$file"
+          done
+      - name: Ensure Legacy runtime is not loaded
+        shell: bash
+        run: |
+          ! grep -q 'src="main.js"' index.html
+          ! grep -q 'src="force-layout.js"' index.html
+          ! grep -q 'src="grid-layout.js"' index.html
+          ! grep -q 'src="library-layout.js"' index.html
+          ! grep -q 'src="parser-integration.js"' index.html
