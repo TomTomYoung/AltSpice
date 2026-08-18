@@ -139,7 +139,7 @@ M1 4 2 0 0 MP L=1u W=2u
           <option value="library">外部ライブラリ</option>
         </select>
       </div>
-      <div class="layout-note">回路図レイアウトは電源ネットを上、GNDを下、信号ネットを左→右に配置し、3端子以上のネットを幹線＋枝線へ統合しながら、部品回避と配線交差の低減を行います。</div>
+      <div class="layout-note">回路図レイアウトは電源ネットを上、GNDを下、信号ネットを左→右に配置し、3端子以上のネットを幹線＋枝線へ統合しながら、部品回避と配線交差の低減を行います。線形E/F/G/H制御電源にも対応します。</div>
 
       <div id="library-select" class="library-select">
         <label for="library-type">使用ライブラリ:</label>
@@ -234,5 +234,6 @@ M1 4 2 0 0 MP L=1u W=2u
   <script src="app.js"></script>
   <script src="obstacle-routing-integration.js"></script>
   <script src="net-trunk-integration.js"></script>
+  <script src="controlled-source-integration.js"></script>
 </body>
 </html>
