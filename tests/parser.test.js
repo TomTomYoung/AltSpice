@@ -52,10 +52,60 @@ function testContinuationLine() {
   assert.equal(result.components[0].value, 'PULSE(0 1 0 1n 1n 5n 10n)');
 }
 
+function testLinearVoltageControlledSources() {
+  const result = parseSpiceNetlist(`E1 out 0 ctrlp ctrln 10\nG1 iout 0 ctrlp ctrln 2m m=3`);
+  const e1 = result.components.find(component => component.id === 'E1');
+  const g1 = result.components.find(component => component.id === 'G1');
+
+  assert.equal(e1.kind, 'vcvs');
+  assert.deepEqual(e1.pins, { P: 'out', N: '0', CP: 'ctrlp', CN: 'ctrln' });
+  assert.equal(e1.gain, '10');
+  assert.equal(e1.control.type, 'voltage');
+  assert.equal(e1.node3, 'ctrlp');
+  assert.equal(e1.node4, 'ctrln');
+
+  assert.equal(g1.kind, 'vccs');
+  assert.deepEqual(g1.pins, { P: 'iout', N: '0', CP: 'ctrlp', CN: 'ctrln' });
+  assert.equal(g1.gain, '2m');
+  assert.deepEqual(g1.parameters, ['m=3']);
+}
+
+function testLinearCurrentControlledSources() {
+  const result = parseSpiceNetlist(`VSENS sense 0 0\nF1 out 0 VSENS 5 m=2\nH1 hout 0 VSENS 1k`);
+  const f1 = result.components.find(component => component.id === 'F1');
+  const h1 = result.components.find(component => component.id === 'H1');
+
+  assert.equal(f1.kind, 'cccs');
+  assert.deepEqual(f1.pins, { P: 'out', N: '0' });
+  assert.equal(f1.controlSource, 'VSENS');
+  assert.equal(f1.gain, '5');
+  assert.deepEqual(f1.parameters, ['m=2']);
+
+  assert.equal(h1.kind, 'ccvs');
+  assert.deepEqual(h1.pins, { P: 'hout', N: '0' });
+  assert.equal(h1.controlSource, 'VSENS');
+  assert.equal(h1.gain, '1k');
+  assert.equal(result.nodes.VSENS, undefined, 'controlling voltage source name must not become a node');
+}
+
+function testAdvancedDependentSourceDoesNotInventControlNodes() {
+  const result = parseSpiceNetlist(`Ebeh out 0 VALUE = {V(in) * 2}`);
+  const source = result.components[0];
+
+  assert.equal(source.kind, 'vcvs-behavioral');
+  assert.deepEqual(source.pins, { P: 'out', N: '0' });
+  assert.equal(source.supported, false);
+  assert.equal(result.nodes.VALUE, undefined);
+  assert.ok(result.warnings.some(warning => warning.code === 'DEPENDENT_SOURCE_ADVANCED_UNSUPPORTED'));
+}
+
 testLegacySample();
 testMosfetAndModelSubtype();
 testBjtOptionalSubstrateWithDeclaredModel();
 testBjtNoSubstrateWithArea();
 testContinuationLine();
+testLinearVoltageControlledSources();
+testLinearCurrentControlledSources();
+testAdvancedDependentSourceDoesNotInventControlNodes();
 
 console.log('parser tests: OK');
