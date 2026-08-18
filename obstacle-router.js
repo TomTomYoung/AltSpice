@@ -108,6 +108,26 @@
     return penalty;
   }
 
+  function wireSegmentKeepout(segment, halfWidth) {
+    const direction = segmentDirection(segment.start, segment.end);
+    if (direction === 'V') {
+      return {
+        id: `wire:${segment.ownerId || ''}:${segment.netId || ''}`,
+        x1: segment.start.x - halfWidth,
+        x2: segment.start.x + halfWidth,
+        y1: Math.min(segment.start.y, segment.end.y) - halfWidth,
+        y2: Math.max(segment.start.y, segment.end.y) + halfWidth
+      };
+    }
+    return {
+      id: `wire:${segment.ownerId || ''}:${segment.netId || ''}`,
+      x1: Math.min(segment.start.x, segment.end.x) - halfWidth,
+      x2: Math.max(segment.start.x, segment.end.x) + halfWidth,
+      y1: segment.start.y - halfWidth,
+      y2: segment.start.y + halfWidth
+    };
+  }
+
   function uniqueSorted(values) {
     return [...new Set(values.map(value => Number(value).toFixed(6)))].map(Number).sort((a, b) => a - b);
   }
@@ -272,7 +292,7 @@
         if (!segmentClear(points[i], points[i + 1], obstacles)) return false;
       }
       return true;
-    }) || [start, end];
+    }) || candidates[0];
   }
 
   function pathSegments(points, metadata = {}) {
@@ -297,6 +317,10 @@
     return count;
   }
 
+  function pathClearOfObstacles(points, obstacles) {
+    return pathSegments(points).every(segment => segmentClear(segment.start, segment.end, obstacles));
+  }
+
   function route(start, end, rawObstacles = [], existingSegments = [], rawOptions = {}) {
     const options = {
       clearance: rawOptions.clearance ?? 10,
@@ -315,12 +339,30 @@
       ? countWireCrossings([startPoint, endPoint], existingSegments)
       : Infinity;
 
-    let points = routeSearch(startPoint, endPoint, obstacles, existingSegments, options);
+    let points = null;
+    let usedHardWireAvoidance = false;
     let usedFallback = false;
+
+    if (existingSegments.length > 0) {
+      const keepoutWidth = Math.max(3, options.wireClearance / 2);
+      const wireKeepouts = existingSegments.map(segment => wireSegmentKeepout(segment, keepoutWidth));
+      const hardObstacles = [...obstacles, ...wireKeepouts];
+      const hardRoute = routeSearch(startPoint, endPoint, hardObstacles, [], options);
+      if (hardRoute && pathClearOfObstacles(hardRoute, hardObstacles)) {
+        points = hardRoute;
+        usedHardWireAvoidance = true;
+      }
+    }
+
+    if (!points) {
+      points = routeSearch(startPoint, endPoint, obstacles, existingSegments, options);
+    }
+
     if (!points) {
       points = fallbackOrthogonal(startPoint, endPoint, obstacles);
       usedFallback = true;
     }
+
     points = compressPath(points);
 
     return {
@@ -329,6 +371,7 @@
       crossings: countWireCrossings(points, existingSegments),
       directBlocked,
       directCrossings,
+      usedHardWireAvoidance,
       usedFallback
     };
   }
