@@ -30,7 +30,8 @@ const scriptOrder = [
   'layout-engine.js',
   'app.js',
   'obstacle-routing-integration.js',
-  'net-trunk-integration.js'
+  'net-trunk-integration.js',
+  'controlled-source-integration.js'
 ];
 
 for (const filename of scriptOrder) {
@@ -108,5 +109,55 @@ const rows = window.document.querySelectorAll('#components-table-body tr');
 assert.equal(rows.length, result.components.length);
 assert.equal(window.document.getElementById('component-count').textContent, String(result.components.length));
 assert.equal(window.document.getElementById('node-count').textContent, String(Object.keys(result.nodes).length));
+
+// Second pass: exercise canonical linear E/F/G/H parsing, geometry and SVG
+// rendering in the real browser runtime. F/H controlSource is metadata and must
+// never become a fake electrical node or routed net.
+window.document.getElementById('spice-code').value = `* dependent sources
+VCTRL ctrl 0 PULSE(0 1 0 1n 1n 5n 10n)
+E1 eout 0 ctrl 0 10
+G1 gout 0 ctrl 0 2m m=2
+F1 fout 0 VCTRL 5
+H1 hout 0 VCTRL 1k
+R1 eout 0 1k
+R2 gout 0 1k
+R3 fout 0 1k
+R4 hout 0 1k
+.END`;
+window.document.getElementById('parse-button').click();
+
+const dependentResult = window.lastSpiceParseResult;
+const e1 = dependentResult.components.find(component => component.id === 'E1');
+const f1 = dependentResult.components.find(component => component.id === 'F1');
+const g1 = dependentResult.components.find(component => component.id === 'G1');
+const h1 = dependentResult.components.find(component => component.id === 'H1');
+assert.equal(e1.kind, 'vcvs');
+assert.equal(g1.kind, 'vccs');
+assert.equal(f1.kind, 'cccs');
+assert.equal(h1.kind, 'ccvs');
+assert.deepEqual(Object.keys(e1.pins).sort(), ['CN', 'CP', 'N', 'P']);
+assert.deepEqual(Object.keys(g1.pins).sort(), ['CN', 'CP', 'N', 'P']);
+assert.equal(f1.controlSource, 'VCTRL');
+assert.equal(h1.controlSource, 'VCTRL');
+assert.equal(dependentResult.nodes.VCTRL, undefined, 'F/H controlling source name must not become a node');
+
+const dependentSymbols = window.document.querySelectorAll('.dependent-source');
+assert.equal(dependentSymbols.length, 4, 'E/F/G/H should each render a dependent-source diamond');
+assert.equal(window.document.querySelectorAll('.dependent-voltage-source').length, 2, 'E and H should use voltage-output diamonds');
+assert.equal(window.document.querySelectorAll('.dependent-current-source').length, 2, 'F and G should use current-output diamonds');
+assert.match(svg.textContent, /ctrl: VCTRL/);
+
+const dependentWires = [...window.document.querySelectorAll('.schematic-wire')];
+assert.ok(dependentWires.length > 0);
+dependentWires.forEach(line => {
+  const x1 = Number(line.getAttribute('x1'));
+  const x2 = Number(line.getAttribute('x2'));
+  const y1 = Number(line.getAttribute('y1'));
+  const y2 = Number(line.getAttribute('y2'));
+  assert.ok(
+    Math.abs(x1 - x2) < 0.001 || Math.abs(y1 - y2) < 0.001,
+    'dependent-source routed wires must remain orthogonal'
+  );
+});
 
 console.log('browser smoke test: OK');
