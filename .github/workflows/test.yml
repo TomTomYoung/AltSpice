@@ -27,7 +27,7 @@ jobs:
       - name: JavaScript syntax checks
         shell: bash
         run: |
-          for file in parser.js graph-utils.js schematic-layout.js schematic-routing.js obstacle-router.js net-trunk.js components.js device-symbols.js manual-layout.js layout-engine.js app.js obstacle-routing-integration.js net-trunk-integration.js controlled-source-integration.js; do
+          for file in parser.js graph-utils.js schematic-layout.js schematic-routing.js obstacle-router.js net-trunk.js components.js device-symbols.js manual-layout.js layout-engine.js app.js obstacle-routing-integration.js net-trunk-integration.js controlled-source-integration.js subcircuit-integration.js; do
             node --check "$file"
           done
       - name: Browser smoke test dependency
