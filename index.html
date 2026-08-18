@@ -139,7 +139,7 @@ M1 4 2 0 0 MP L=1u W=2u
           <option value="library">外部ライブラリ</option>
         </select>
       </div>
-      <div class="layout-note">回路図レイアウトは電源ネットを上、GNDを下、信号ネットを左→右に配置し、3端子以上のネットを幹線＋枝線へ統合しながら、部品回避と配線交差の低減を行います。線形E/F/G/H制御電源と構造化されたXサブ回路呼び出しにも対応します。</div>
+      <div class="layout-note">回路図レイアウトは電源ネットを上、GNDを下、信号ネットを左→右に配置し、3端子以上のネットを幹線＋枝線へ統合しながら、部品回避と配線交差の低減を行います。線形E/F/G/H制御電源、X/.SUBCKT、スコープ付き.PARAMの基本的な算術展開にも対応します。</div>
 
       <div id="library-select" class="library-select">
         <label for="library-type">使用ライブラリ:</label>
@@ -188,7 +188,7 @@ M1 4 2 0 0 MP L=1u W=2u
             <input type="range" id="grid-rows" min="3" max="12" value="6">
           </div>
           <div class="param-item">
-            <label for="grid-cols">列数: <span id="grid-cols-display">8</span></label>
+            <label for="grid-cols">列数: <span id="grid-cols-display">8px</span></label>
             <input type="range" id="grid-cols" min="3" max="12" value="8">
           </div>
         </div>
@@ -222,6 +222,8 @@ M1 4 2 0 0 MP L=1u W=2u
   <script src="https://cdn.jsdelivr.net/npm/elkjs@0.8.2/lib/elk.bundled.js"></script>
 
   <script src="parser.js"></script>
+  <script src="parameter-engine.js"></script>
+  <script src="parameter-integration.js"></script>
   <script src="graph-utils.js"></script>
   <script src="schematic-layout.js"></script>
   <script src="schematic-routing.js"></script>
