@@ -98,6 +98,74 @@
     };
   }
 
+  function isAdvancedVoltageControlledSourceToken(token) {
+    const upper = String(token || '').toUpperCase();
+    return upper === 'VALUE' || upper.startsWith('VALUE=') || upper === 'VOL' || upper.startsWith('VOL=') ||
+      upper === 'CUR' || upper.startsWith('CUR=') || upper === 'POLY' || upper.startsWith('POLY(') ||
+      upper === 'LAPLACE' || upper.startsWith('LAPLACE=') || upper.startsWith('TABLE');
+  }
+
+  function parseVoltageControlledSource(component, tokens, logicalLine, warnings) {
+    requireTokens(tokens, 4, logicalLine, component.type);
+    component.node1 = tokens[1];
+    component.node2 = tokens[2];
+
+    // ngspice also accepts behavioral/non-linear E/G forms. They do not have
+    // the canonical four-node linear shape, so keep their output terminals
+    // electrically correct and preserve the expression without inventing
+    // control nodes. A later behavioral-source pass can elaborate them.
+    if (isAdvancedVoltageControlledSourceToken(tokens[3])) {
+      component.kind = component.type === 'E' ? 'vcvs-behavioral' : 'vccs-behavioral';
+      component.pins = { P: tokens[1], N: tokens[2] };
+      component.value = tokens.slice(3).join(' ');
+      component.sourceExpression = component.value;
+      component.supported = false;
+      warnings.push({
+        lineNumber: logicalLine.lineNumber,
+        code: 'DEPENDENT_SOURCE_ADVANCED_UNSUPPORTED',
+        message: `${component.id} uses an advanced ${component.type} source form; only its output terminals are currently elaborated.`
+      });
+      return;
+    }
+
+    requireTokens(tokens, 6, logicalLine, component.type);
+    component.kind = component.type === 'E' ? 'vcvs' : 'vccs';
+    component.pins = {
+      P: tokens[1],
+      N: tokens[2],
+      CP: tokens[3],
+      CN: tokens[4]
+    };
+    component.node3 = tokens[3];
+    component.node4 = tokens[4];
+    component.gain = tokens[5];
+    component.value = tokens.slice(5).join(' ');
+    component.parameters = tokens.slice(6);
+    component.control = {
+      type: 'voltage',
+      positiveNode: tokens[3],
+      negativeNode: tokens[4]
+    };
+    component.supported = true;
+  }
+
+  function parseCurrentControlledSource(component, tokens, logicalLine) {
+    requireTokens(tokens, 5, logicalLine, component.type);
+    component.kind = component.type === 'F' ? 'cccs' : 'ccvs';
+    component.pins = { P: tokens[1], N: tokens[2] };
+    component.node1 = tokens[1];
+    component.node2 = tokens[2];
+    component.controlSource = tokens[3];
+    component.gain = tokens[4];
+    component.value = tokens.slice(4).join(' ');
+    component.parameters = tokens.slice(5);
+    component.control = {
+      type: 'current',
+      source: tokens[3]
+    };
+    component.supported = true;
+  }
+
   function parseComponent(logicalLine, models, warnings) {
     const tokens = tokenize(logicalLine.text);
     const component = baseComponent(tokens, logicalLine);
@@ -124,6 +192,18 @@
         component.node2 = tokens[2];
         component.sourceExpression = tokens.slice(3).join(' ');
         component.value = component.sourceExpression;
+        break;
+      }
+
+      case 'E':
+      case 'G': {
+        parseVoltageControlledSource(component, tokens, logicalLine, warnings);
+        break;
+      }
+
+      case 'F':
+      case 'H': {
+        parseCurrentControlledSource(component, tokens, logicalLine);
         break;
       }
 
@@ -267,13 +347,16 @@
       const component = parseComponent(logicalLine, models, warnings);
       components.push(component);
 
+      // Only explicit electrical pins become nodes. In particular, F/H
+      // controlSource names reference another element and must never become
+      // fake electrical nets.
       Object.entries(component.pins).forEach(([pinName, nodeId]) => {
         registerNode(nodes, nodeId, component.id, pinName);
       });
     });
 
     // Preserve Legacy 4.0 behavior of always exposing node 0, but do not create
-    // fake model-name nodes as the legacy parser did.
+    // fake model-name or control-source-name nodes.
     if (!nodes['0']) {
       nodes['0'] = { id: '0', connections: [], pins: [] };
     }
