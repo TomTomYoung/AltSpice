@@ -54,6 +54,10 @@
     return String(name || '').toLowerCase();
   }
 
+  function canonicalSubcircuitKey(name) {
+    return String(name || '').toLowerCase();
+  }
+
   function parseDirective(logicalLine) {
     const tokens = tokenize(logicalLine.text);
     const command = tokens[0].slice(1).toUpperCase();
@@ -67,6 +71,10 @@
     if (command === 'MODEL' && tokens.length >= 3) {
       directive.name = tokens[1];
       directive.modelType = tokens[2].replace(/\(.*/, '').toUpperCase();
+    }
+
+    if (command === 'PARAM') {
+      directive.expression = tokens.slice(1).join(' ');
     }
 
     return directive;
@@ -110,10 +118,6 @@
     component.node1 = tokens[1];
     component.node2 = tokens[2];
 
-    // ngspice also accepts behavioral/non-linear E/G forms. They do not have
-    // the canonical four-node linear shape, so keep their output terminals
-    // electrically correct and preserve the expression without inventing
-    // control nodes. A later behavioral-source pass can elaborate them.
     if (isAdvancedVoltageControlledSourceToken(tokens[3])) {
       component.kind = component.type === 'E' ? 'vcvs-behavioral' : 'vccs-behavioral';
       component.pins = { P: tokens[1], N: tokens[2] };
@@ -166,7 +170,70 @@
     component.supported = true;
   }
 
-  function parseComponent(logicalLine, models, warnings) {
+  function isParameterAssignmentStart(token) {
+    return /^[A-Za-z][A-Za-z0-9!#$%\[\]_]*=/.test(String(token || ''));
+  }
+
+  function parseSubcircuitInstance(component, tokens, logicalLine, warnings, context) {
+    requireTokens(tokens, 3, logicalLine, 'subcircuit instance');
+
+    let firstParameterIndex = -1;
+    for (let index = 2; index < tokens.length; index++) {
+      if (isParameterAssignmentStart(tokens[index])) {
+        firstParameterIndex = index;
+        break;
+      }
+    }
+
+    const subcircuitIndex = firstParameterIndex >= 0 ? firstParameterIndex - 1 : tokens.length - 1;
+    if (subcircuitIndex < 2) {
+      throw new SpiceParseError('subcircuit instance requires at least one node and a subcircuit name', logicalLine.lineNumber, logicalLine.text);
+    }
+
+    const actualNodes = tokens.slice(1, subcircuitIndex);
+    const subcircuitName = tokens[subcircuitIndex];
+    const definition = context && context.subcircuits
+      ? context.subcircuits[canonicalSubcircuitKey(subcircuitName)]
+      : null;
+
+    component.kind = 'subcircuit-instance';
+    component.subcircuit = subcircuitName;
+    component.value = subcircuitName;
+    component.parameters = tokens.slice(subcircuitIndex + 1);
+    component.pins = {};
+
+    actualNodes.forEach((nodeId, index) => {
+      const pinName = definition && definition.ports && definition.ports[index] !== undefined
+        ? definition.ports[index]
+        : String(index + 1);
+      component.pins[pinName] = nodeId;
+    });
+
+    component.portOrder = definition && definition.ports
+      ? definition.ports.slice()
+      : Object.keys(component.pins);
+    component.node1 = actualNodes[0] || null;
+    component.node2 = actualNodes[1] || null;
+    component.node3 = actualNodes[2] || null;
+    component.node4 = actualNodes[3] || null;
+    component.resolved = Boolean(definition);
+
+    if (!definition) {
+      warnings.push({
+        lineNumber: logicalLine.lineNumber,
+        code: 'SUBCKT_UNRESOLVED',
+        message: `Subcircuit instance ${component.id} references ${subcircuitName}, which is not visible in this scope.`
+      });
+    } else if (definition.ports.length !== actualNodes.length) {
+      warnings.push({
+        lineNumber: logicalLine.lineNumber,
+        code: 'SUBCKT_PORT_COUNT_MISMATCH',
+        message: `Subcircuit instance ${component.id} connects ${actualNodes.length} nodes to ${subcircuitName}, which declares ${definition.ports.length} ports.`
+      });
+    }
+  }
+
+  function parseComponent(logicalLine, models, warnings, context) {
     const tokens = tokenize(logicalLine.text);
     const component = baseComponent(tokens, logicalLine);
 
@@ -252,8 +319,6 @@
         component.value = model;
         component.parameters = tokens.slice(parameterStart);
         component.subtype = modelSubtype(models, model);
-
-        // Legacy renderer compatibility: node1 is base, node2 collector, node3 emitter.
         component.node1 = base;
         component.node2 = collector;
         component.node3 = emitter;
@@ -276,12 +341,15 @@
         component.value = model;
         component.parameters = tokens.slice(6);
         component.subtype = modelSubtype(models, model);
-
-        // Legacy renderer compatibility: node1 is gate, node2 drain, node3 source.
         component.node1 = gate;
         component.node2 = drain;
         component.node3 = source;
         component.node4 = bulk;
+        break;
+      }
+
+      case 'X': {
+        parseSubcircuitInstance(component, tokens, logicalLine, warnings, context || {});
         break;
       }
 
@@ -322,50 +390,176 @@
     nodes[id].pins.push({ componentId, pin: String(pinName) });
   }
 
-  function parseSpiceNetlist(text) {
-    const logicalLines = normalizeLogicalLines(text);
-    const directives = [];
-    const models = {};
-    const warnings = [];
+  function parseSubcircuitHeader(logicalLine) {
+    const tokens = tokenize(logicalLine.text);
+    requireTokens(tokens, 3, logicalLine, '.SUBCKT');
 
-    // First pass: collect directives and model declarations so multi-terminal
-    // elements can resolve model names without guessing token positions.
+    let parameterStart = tokens.length;
+    for (let index = 2; index < tokens.length; index++) {
+      if (isParameterAssignmentStart(tokens[index])) {
+        parameterStart = index;
+        break;
+      }
+    }
+
+    return {
+      name: tokens[1],
+      ports: tokens.slice(2, parameterStart),
+      parameterTokens: tokens.slice(parameterStart),
+      raw: logicalLine.text,
+      lineNumber: logicalLine.lineNumber
+    };
+  }
+
+  function createScope(name, header, parent) {
+    return {
+      name,
+      header: header || null,
+      ports: header ? header.ports.slice() : [],
+      parameterTokens: header ? header.parameterTokens.slice() : [],
+      lineNumber: header ? header.lineNumber : null,
+      parent: parent || null,
+      lines: [],
+      directives: [],
+      subcircuits: {},
+      components: [],
+      nodes: {},
+      models: {}
+    };
+  }
+
+  function buildScopeTree(logicalLines, warnings) {
+    const rootScope = createScope(null, null, null);
+    const stack = [rootScope];
+
     logicalLines.forEach(logicalLine => {
-      if (!logicalLine.text.startsWith('.')) return;
+      if (!logicalLine.text.startsWith('.')) {
+        stack[stack.length - 1].lines.push(logicalLine);
+        return;
+      }
+
       const directive = parseDirective(logicalLine);
-      directives.push(directive);
+      if (directive.command === 'SUBCKT') {
+        const header = parseSubcircuitHeader(logicalLine);
+        const parent = stack[stack.length - 1];
+        const key = canonicalSubcircuitKey(header.name);
+        const child = createScope(header.name, header, parent);
+        parent.subcircuits[key] = child;
+        stack.push(child);
+        return;
+      }
+
+      if (directive.command === 'ENDS') {
+        if (stack.length === 1) {
+          warnings.push({
+            lineNumber: logicalLine.lineNumber,
+            code: 'SUBCKT_ENDS_WITHOUT_SUBCKT',
+            message: '.ENDS has no matching .SUBCKT.'
+          });
+          return;
+        }
+        stack.pop();
+        return;
+      }
+
+      const current = stack[stack.length - 1];
+      current.lines.push(logicalLine);
+      current.directives.push(directive);
+    });
+
+    while (stack.length > 1) {
+      const unclosed = stack.pop();
+      warnings.push({
+        lineNumber: unclosed.lineNumber,
+        code: 'SUBCKT_UNCLOSED',
+        message: `Subcircuit ${unclosed.name} has no matching .ENDS.`
+      });
+    }
+
+    return rootScope;
+  }
+
+  function collectLocalModels(scope) {
+    const models = {};
+    scope.directives.forEach(directive => {
       if (directive.command === 'MODEL' && directive.name) {
         models[canonicalModelKey(directive.name)] = directive;
       }
     });
+    scope.models = models;
+    return models;
+  }
 
+  function parseScope(scope, warnings, inheritedModels, inheritedSubcircuits) {
+    const localModels = collectLocalModels(scope);
+    const visibleModels = { ...(inheritedModels || {}), ...localModels };
+    const visibleSubcircuits = { ...(inheritedSubcircuits || {}), ...scope.subcircuits };
     const components = [];
     const nodes = {};
 
-    logicalLines.forEach(logicalLine => {
+    scope.lines.forEach(logicalLine => {
       if (logicalLine.text.startsWith('.')) return;
-      const component = parseComponent(logicalLine, models, warnings);
+      const component = parseComponent(logicalLine, visibleModels, warnings, {
+        subcircuits: visibleSubcircuits
+      });
       components.push(component);
-
-      // Only explicit electrical pins become nodes. In particular, F/H
-      // controlSource names reference another element and must never become
-      // fake electrical nets.
       Object.entries(component.pins).forEach(([pinName, nodeId]) => {
         registerNode(nodes, nodeId, component.id, pinName);
       });
     });
 
-    // Preserve Legacy 4.0 behavior of always exposing node 0, but do not create
-    // fake model-name or control-source-name nodes.
     if (!nodes['0']) {
       nodes['0'] = { id: '0', connections: [], pins: [] };
     }
 
+    scope.components = components;
+    scope.nodes = nodes;
+
+    Object.values(scope.subcircuits).forEach(child => {
+      parseScope(child, warnings, visibleModels, visibleSubcircuits);
+    });
+  }
+
+  function publicSubcircuit(scope) {
+    const nested = {};
+    Object.entries(scope.subcircuits).forEach(([key, child]) => {
+      nested[key] = publicSubcircuit(child);
+    });
+
     return {
-      components,
-      nodes,
+      name: scope.name,
+      ports: scope.ports.slice(),
+      parameterTokens: scope.parameterTokens.slice(),
+      lineNumber: scope.lineNumber,
+      components: scope.components,
+      nodes: scope.nodes,
+      directives: scope.directives,
+      models: scope.models,
+      subcircuits: nested
+    };
+  }
+
+  function parseSpiceNetlist(text) {
+    const logicalLines = normalizeLogicalLines(text);
+    const warnings = [];
+    const directives = logicalLines
+      .filter(logicalLine => logicalLine.text.startsWith('.'))
+      .map(parseDirective);
+
+    const rootScope = buildScopeTree(logicalLines, warnings);
+    parseScope(rootScope, warnings, {}, {});
+
+    const subcircuits = {};
+    Object.entries(rootScope.subcircuits).forEach(([key, scope]) => {
+      subcircuits[key] = publicSubcircuit(scope);
+    });
+
+    return {
+      components: rootScope.components,
+      nodes: rootScope.nodes,
       directives,
-      models,
+      models: rootScope.models,
+      subcircuits,
       warnings,
       logicalLines
     };
