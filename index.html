@@ -139,7 +139,7 @@ M1 4 2 0 0 MP L=1u W=2u
           <option value="library">外部ライブラリ</option>
         </select>
       </div>
-      <div class="layout-note">回路図レイアウトは電源ネットを上、GNDを下、信号ネットを左→右に配置し、配線を直交化します。</div>
+      <div class="layout-note">回路図レイアウトは電源ネットを上、GNDを下、信号ネットを左→右に配置し、部品を避ける直交配線と配線交差の低減を行います。</div>
 
       <div id="library-select" class="library-select">
         <label for="library-type">使用ライブラリ:</label>
@@ -225,10 +225,12 @@ M1 4 2 0 0 MP L=1u W=2u
   <script src="graph-utils.js"></script>
   <script src="schematic-layout.js"></script>
   <script src="schematic-routing.js"></script>
+  <script src="obstacle-router.js"></script>
   <script src="components.js"></script>
   <script src="device-symbols.js"></script>
   <script src="manual-layout.js"></script>
   <script src="layout-engine.js"></script>
   <script src="app.js"></script>
+  <script src="obstacle-routing-integration.js"></script>
 </body>
 </html>
