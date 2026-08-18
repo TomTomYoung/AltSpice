@@ -22,6 +22,10 @@ jobs:
           for file in parser.js graph-utils.js components.js device-symbols.js manual-layout.js layout-engine.js app.js; do
             node --check "$file"
           done
+      - name: Browser smoke test dependency
+        run: npm install --no-save jsdom@24.1.3
+      - name: Browser runtime smoke test
+        run: node tests/browser-smoke.test.js
       - name: Ensure Legacy runtime is not loaded
         shell: bash
         run: |
