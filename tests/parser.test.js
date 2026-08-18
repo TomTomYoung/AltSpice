@@ -99,6 +99,72 @@ function testAdvancedDependentSourceDoesNotInventControlNodes() {
   assert.ok(result.warnings.some(warning => warning.code === 'DEPENDENT_SOURCE_ADVANCED_UNSUPPORTED'));
 }
 
+function testSubcircuitDefinitionAndInstance() {
+  const result = parseSpiceNetlist(`
+.SUBCKT DIV in mid out rval=10k
+RIN in mid {rval}
+ROUT mid out 5k
+.ENDS DIV
+V1 vin 0 DC 5
+X1 vin vmid 0 DIV rval=20k
+`);
+
+  assert.equal(result.components.length, 2, 'subcircuit body components must not leak into top level');
+  const x1 = result.components.find(component => component.id === 'X1');
+  assert.equal(x1.kind, 'subcircuit-instance');
+  assert.equal(x1.subcircuit, 'DIV');
+  assert.equal(x1.resolved, true);
+  assert.deepEqual(x1.pins, { in: 'vin', mid: 'vmid', out: '0' });
+  assert.deepEqual(x1.portOrder, ['in', 'mid', 'out']);
+  assert.deepEqual(x1.parameters, ['rval=20k']);
+  assert.equal(result.nodes.DIV, undefined, 'subcircuit name must not become a node');
+
+  const div = result.subcircuits.div;
+  assert.ok(div);
+  assert.deepEqual(div.ports, ['in', 'mid', 'out']);
+  assert.deepEqual(div.parameterTokens, ['rval=10k']);
+  assert.equal(div.components.length, 2);
+  assert.equal(div.components[0].id, 'RIN');
+  assert.ok(div.nodes.in);
+  assert.ok(div.nodes.mid);
+  assert.ok(div.nodes.out);
+  assert.equal(result.nodes.in, undefined, 'subcircuit-local/formal nodes must not leak into top-level node registry');
+}
+
+function testNestedSubcircuitAndLocalModelScope() {
+  const result = parseSpiceNetlist(`
+.SUBCKT OUTER a b
+.MODEL LOCALNPN NPN (BF=80)
+.SUBCKT INNER p q
+Q1 p p q LOCALNPN
+.ENDS INNER
+XINNER a b INNER
+.ENDS OUTER
+XTOP 1 0 OUTER
+`);
+
+  const outer = result.subcircuits.outer;
+  const inner = outer.subcircuits.inner;
+  assert.ok(inner);
+  assert.equal(result.models.localnpn, undefined, 'local model must not leak into top-level model scope');
+  assert.equal(outer.models.localnpn.modelType, 'NPN');
+  assert.equal(inner.components[0].subtype, 'NPN', 'nested subcircuit should inherit enclosing model scope');
+  assert.equal(outer.components[0].subcircuit, 'INNER');
+  assert.equal(outer.components[0].resolved, true);
+  assert.equal(result.components[0].subcircuit, 'OUTER');
+  assert.equal(result.components[0].resolved, true);
+}
+
+function testSubcircuitPortMismatchWarning() {
+  const result = parseSpiceNetlist(`
+.SUBCKT PAIR a b
+R1 a b 1k
+.ENDS
+X1 1 2 3 PAIR
+`);
+  assert.ok(result.warnings.some(warning => warning.code === 'SUBCKT_PORT_COUNT_MISMATCH'));
+}
+
 testLegacySample();
 testMosfetAndModelSubtype();
 testBjtOptionalSubstrateWithDeclaredModel();
@@ -107,5 +173,8 @@ testContinuationLine();
 testLinearVoltageControlledSources();
 testLinearCurrentControlledSources();
 testAdvancedDependentSourceDoesNotInventControlNodes();
+testSubcircuitDefinitionAndInstance();
+testNestedSubcircuitAndLocalModelScope();
+testSubcircuitPortMismatchWarning();
 
 console.log('parser tests: OK');
