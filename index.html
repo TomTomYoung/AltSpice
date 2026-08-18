@@ -50,6 +50,7 @@
     .layout-selection { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
     .layout-params, .library-select { display: none; margin-top: 10px; }
     .layout-params.active, .library-select.active { display: block; }
+    .layout-note { margin-top: 8px; color: #4b5563; font-size: 13px; }
     .params-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
@@ -61,14 +62,14 @@
       position: relative;
       margin-top: 16px;
       overflow: auto;
-      min-height: 402px;
+      min-height: 522px;
       border: 1px solid #cbd5e1;
       border-radius: 6px;
       background: white;
     }
     #circuit-svg { display: block; max-width: none; }
     .placeholder {
-      height: 400px;
+      height: 520px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -98,7 +99,7 @@
   <div class="container">
     <div class="header">
       <h2>SPICE回路ビジュアライザー</h2>
-      <p>SPICEネットリストを解析し、正規化した回路モデルからSVG回路図を生成します。</p>
+      <p>SPICEネットリストを解析し、電源・GND・信号フローを考慮したSVG回路図を生成します。</p>
     </div>
 
     <label for="spice-code">SPICEコード:</label>
@@ -131,12 +132,14 @@ M1 4 2 0 0 MP L=1u W=2u
       <div class="layout-selection">
         <label for="layout-type">レイアウト方式:</label>
         <select id="layout-type">
+          <option value="schematic" selected>回路図レイアウト（推奨）</option>
           <option value="force">力指向レイアウト</option>
           <option value="grid">グリッドレイアウト</option>
           <option value="manual">マニュアルレイアウト</option>
           <option value="library">外部ライブラリ</option>
         </select>
       </div>
+      <div class="layout-note">回路図レイアウトは電源ネットを上、GNDを下、信号ネットを左→右に配置し、配線を直交化します。</div>
 
       <div id="library-select" class="library-select">
         <label for="library-type">使用ライブラリ:</label>
@@ -155,7 +158,7 @@ M1 4 2 0 0 MP L=1u W=2u
         </div>
       </div>
 
-      <div id="force-params" class="layout-params active">
+      <div id="force-params" class="layout-params">
         <strong>力指向レイアウト</strong>
         <div class="params-grid">
           <div class="param-item">
@@ -196,7 +199,7 @@ M1 4 2 0 0 MP L=1u W=2u
 
     <div class="svg-container">
       <div id="circuit-placeholder" class="placeholder">SPICEコードを入力して「解析と描画」を押してください</div>
-      <svg id="circuit-svg" width="600" height="400" style="display:none;"></svg>
+      <svg id="circuit-svg" width="760" height="520" style="display:none;"></svg>
       <div id="drag-instruction" class="drag-instruction" style="display:none;">ノードをドラッグして位置を調整できます</div>
     </div>
 
@@ -220,6 +223,8 @@ M1 4 2 0 0 MP L=1u W=2u
 
   <script src="parser.js"></script>
   <script src="graph-utils.js"></script>
+  <script src="schematic-layout.js"></script>
+  <script src="schematic-routing.js"></script>
   <script src="components.js"></script>
   <script src="device-symbols.js"></script>
   <script src="manual-layout.js"></script>
