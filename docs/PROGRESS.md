@@ -4,36 +4,29 @@
 
 ## 1. 現在地
 
-リポジトリは現在、2つの状態を明確に分けて考える必要がある。
+PR #1 `Replace Legacy 4.0 with normalized schematic runtime` は 2026-09-08 に master へ統合済み。
 
-### master
+- 統合コミット: `77d13226a70aa38bd396023528cfe52ded5aebf8`
+- master の GitHub Actions: run #121、success。
+- `agent/parser-model-refactor` は統合済みの旧作業ブランチ。
+- Legacy 4.0 は `docs/legacy4.0.md` と Git 履歴で参照する。
 
-`master` は Legacy 4.0 の基準点である。
+今回の変更は `fix/rendering-audit`。このブランチの統合前は以下の修正を master 実装済みと扱わない。
 
-- Legacy 実装の最終コード基準: `fc4a87c5b1c1f7187246ac6286330ae9711f3ead` (`layout`)
-- Legacy 凍結文書追加: `4609a52d3cd9fbba4fc5caefb015548914f04b51` (`document legacy4.0 baseline`)
-- `docs/legacy4.0.md` に旧仕様と既知欠陥を保存済み。
+修正内容:
 
-### agent/parser-model-refactor
+- V/I/F/H 等の記号の極性・矢印を実端子方向へ合わせた。
+- ダイオードのリードと本体の間にあった隙間を修正した。
+- R/C/D/L のラベル回転中心を修正し、縦置きのラベルを部品の横に置く。
+- 多数の電源 rail を含めて SVG の高さを確保する。
+- 部品内に埋まる非 rail 接続ノードを描画専用座標へ退避する。
+- pin escape を追加し、主経路が owner 部品に隠れる問題を修正した。
+- ズーム・パン・ビューリセット時の再配線を停止した。
+- router のキューを安定 min-heap に変更し、行列索引と直線の早期判定を追加した。
+- 障害物制約に違反する fallback を橙色破線・画面警告・構造化診断で表示する。
+- 描画回帰テストを CI に追加した。
 
-現行開発は Draft PR #1 `Replace Legacy 4.0 with normalized schematic runtime` で進行している。
-
-文書作成前のコード HEAD:
-
-```text
-08df65be575f4bfabb75b1d4b5a30845b3170476
-fix grid column display label
-```
-
-PR #1 は文書作成時点で:
-
-- state: open
-- draft: true
-- mergeable: true
-- commits: 66（文書追加前）
-- changed runtime/test files: 29
-
-コード HEAD `08df65be...` に対する GitHub Actions `test` workflow run #112 は `success`。
+詳細、残る問題、検証限界は [RENDERING_AUDIT.md](./RENDERING_AUDIT.md) を参照。
 
 ## 2. 完了済み: parser/model 基盤
 
@@ -262,7 +255,7 @@ GitHub Actions は Node.js 22 で以下を実行する。
 - parameter-aware browser smoke test
 - Legacy runtime non-loading static check
 
-コード基準 HEAD `08df65be...` では workflow run #112 が成功。
+統合後 master `77d1322...` では workflow run #121 が成功。今回の変更はローカル Node.js 24.19.0 / jsdom 24.1.3 で既存テストに描画回帰を加えた計10ファイルを確認する。CI は Node.js 22。実ブラウザのローカル画面アクセスは環境の制限で実施できていない。
 
 主な regression coverage:
 
@@ -292,18 +285,20 @@ GitHub Actions は Node.js 22 で以下を実行する。
 
 ## 12. 現在残っている主要課題
 
-### P0: PR #1 を統合可能な状態として固定する
+### P0: 描画修正ブランチの確認
 
-コード機能は広範囲に入り CI は通っているが、PR はまだ Draft のまま。
+PR #1 の統合待ちは解消済み。次は `fix/rendering-audit` の CI と実ブラウザ確認を行う。
 
-次担当はまず:
+SVG の画像化による確認は行ったが、ブラウザ固有の SVG/PNG ダウンロード、ドラッグ、ホイール操作は別途確認が必要。
 
-1. 現行 docs と PR description の整合性確認
-2. 最新 branch HEAD の CI 再確認
-3. ブラウザ実機で主要サンプルを目視確認
-4. merge 前に scope を追加しすぎない
+### P1: 密集回路の配置と接続の視認性
 
-を行う。
+- component box 同士の非重複制約。
+- pin escape の outward direction を symbol metadata として明文化する。
+- rail を含む配線予約と交差判定。
+- label-aware placement / routing。
+
+単純な X の hub 埋没は修正済みだが、複数部品の重なりは残っている。再現例は監査文書を参照。
 
 ### P1: X subcircuit の expanded schematic view
 
@@ -384,8 +379,9 @@ parser/layout/renderer と simulation backend は密結合させない。
 
 ## 14. Issue/PR 管理状態
 
-文書整理時点で standalone GitHub Issues は存在しない。
+前回の文書整理では standalone GitHub Issues は存在しなかった（今回は全 Issue の棚卸しは行っていない）。
 
-作業情報は主に Draft PR #1 の description と commit history に集約されている。
+過去の作業情報は統合済み PR #1、今回の作業情報は描画修正ブランチと `RENDERING_AUDIT.md` にある。
 
 今後長期化する場合は、PR body だけに残件を積まず P1/P2 単位で Issue 化することを推奨する。
+

@@ -38,6 +38,8 @@ jobs:
         run: node tests/browser-smoke.test.js
       - name: Parameter browser smoke test
         run: node tests/parameter-browser.test.js
+      - name: Rendering regression tests
+        run: node tests/rendering-regression.test.js
       - name: Ensure Legacy runtime is not loaded
         shell: bash
         run: |
@@ -46,3 +48,4 @@ jobs:
           ! grep -q 'src="grid-layout.js"' index.html
           ! grep -q 'src="library-layout.js"' index.html
           ! grep -q 'src="parser-integration.js"' index.html
+

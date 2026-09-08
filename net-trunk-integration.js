@@ -168,7 +168,7 @@ function routeTerminalToNetwork(parent, netId, anchor, ownerId, fallbackPoint) {
   if (netId === undefined || netId === null || !anchor) return null;
   const id = String(netId);
   const trunkPoint = trunkPointFor(id, anchor);
-  const start = trunkPoint || fallbackPoint;
+  const start = trunkPoint || schematicHubPositions[id] || fallbackPoint;
   if (!start) return null;
 
   const result = routeSchematicConnection(parent, start, anchor, ownerId, id);
@@ -209,7 +209,8 @@ drawSchematicSource = function drawTrunkAwareSource(parent, component, drawer) {
 
   routeTerminalToNetwork(parent, component.node1, placement.terminal1, component.id, placement.nodePoint1);
   routeTerminalToNetwork(parent, component.node2, placement.terminal2, component.id, placement.nodePoint2);
-  drawer(parent, placement.center.x, placement.center.y, component.id, component.value);
+  drawer(parent, placement.center.x, placement.center.y, component.id, component.value,
+    sourceDirection(placement.terminal1, placement.terminal2));
 };
 
 drawSchematicBJT = function drawTrunkAwareBJT(parent, component) {
@@ -274,7 +275,7 @@ drawNodes = function drawTrunkAwareNodes(parent) {
       return;
     }
 
-    const pos = nodePositions[nodeId];
+    const pos = schematicHubPositions[nodeId] || nodePositions[nodeId];
     if (!pos) return;
     const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     circle.setAttribute('cx', pos.x);

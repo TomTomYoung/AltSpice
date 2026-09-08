@@ -2,29 +2,17 @@
 
 最終整理日: 2026-09-08
 
-対象ブランチ: `agent/parser-model-refactor`
+基準: `master` / `77d13226a70aa38bd396023528cfe52ded5aebf8`
 
-対象 PR: Draft PR #1 `Replace Legacy 4.0 with normalized schematic runtime`
-
-文書作成前のコード HEAD: `08df65be575f4bfabb75b1d4b5a30845b3170476`
+作業ブランチ: `fix/rendering-audit`
 
 ## 1. 最初に理解すること
 
-このプロジェクトは現在、Legacy 4.0 から normalized schematic runtime への置換途中である。
+PR #1 は 2026-09-08 に master へ統合済み。master は normalized runtime であり、Legacy 4.0 ではない。今後は最新 master を確認して作業する。
 
-`master` を見ただけでは現行実装を把握できない。現行コードは Draft PR #1 の `agent/parser-model-refactor` にある。
+今回の描画修正の統合前は `fix/rendering-audit` にだけ存在する修正がある。GitHub の PR 状態・差分・CI を確認し、同じ修正を重複実装しないこと。
 
-作業開始時は必ず以下を区別する。
-
-```text
-master
-  = Legacy 4.0 baseline
-
-agent/parser-model-refactor
-  = current normalized runtime
-```
-
-Legacy 仕様は `docs/legacy4.0.md`、現行仕様は `docs/SPECIFICATION.md`、進捗は `docs/PROGRESS.md` を読むこと。
+最初に [RENDERING_AUDIT.md](./RENDERING_AUDIT.md)、`SPECIFICATION.md`、`PROGRESS.md` を読む。Legacy の凍結仕様は `legacy4.0.md`。
 
 ## 2. 現在の設計意図
 
@@ -238,15 +226,13 @@ parameter integration の browser regression。
 
 ### 5.1 branch
 
-現行機能を継続するなら `agent/parser-model-refactor` を基準にする。
-
-`master` から新しく同じリファクタを始めない。
+最新 master と `fix/rendering-audit` の差分・PR 状態を確認する。統合済み `agent/parser-model-refactor` を現行の未統合ブランチと誤認しない。
 
 ### 5.2 まず確認するもの
 
 1. `docs/SPECIFICATION.md`
 2. `docs/PROGRESS.md`
-3. Draft PR #1 description
+3. 描画修正 PR の description と `RENDERING_AUDIT.md`
 4. PR HEAD の CI
 5. 変更対象モジュールの既存 test
 
@@ -265,6 +251,7 @@ node tests/net-trunk.test.js
 npm install --no-save jsdom@24.1.3
 node tests/browser-smoke.test.js
 node tests/parameter-browser.test.js
+node tests/rendering-regression.test.js
 ```
 
 syntax check:
@@ -287,22 +274,29 @@ Legacy runtime の再混入確認:
 
 ## 6. 直近の推奨優先順位
 
-## P0. Draft PR #1 の固定/統合判断
+## P0. 描画修正の実ブラウザ確認
 
-まず新機能を増やす前に、現在の大規模置換を stable checkpoint にする。
+PR #1 は統合済み。描画修正ブランチの最新 CI を確認したうえで以下を実ブラウザで確認する。
 
-確認項目:
+- 基本サンプル、上下反転 V/I、E/F/G/H、X/.PARAM。
+- SVG/PNG export。
+- manual drag、zoom/pan/reset。
+- 密集回路で橙色破線と警告が表示されること。
 
-- latest CI green
-- basic sample の実ブラウザ目視
-- E/F/G/H sample の目視
-- X/.SUBCKT sample の目視
-- .PARAM sample の目視
-- SVG/PNG export
-- drag/zoom/reset
-- dense circuit で致命的な overlap/crossing regression がないこと
+今回の環境ではローカル画面へのブラウザアクセスが拒否された。jsdom と SVG の画像化は済んでいるが、実ブラウザ確認を済んだことにしない。
 
-大規模 scope を追加して PR #1 をさらに長寿命化するより、一度 mergeable milestone として締める方が安全。
+## P1. 配置衝突と pin escape
+
+最優先は `RENDERING_AUDIT.md` の残件。部品同士が重なると routing 単独では解決できない。
+
+1. component box の非重複配置。
+2. 実装済みの最近傍境界による pin escape を、明示的な pin direction へ置き換える。
+3. main route の owner 回避と、escape lead が他部品へ侵入しないことを維持する。
+4. rail の予約・交差識別、ラベルの keepout。
+
+描画用 `schematicHubPositions` は配置基準 `nodePositions` と別物。表示ノード・その配線には同じ描画 hub 座標を使う。trunk があるネットは trunk projection を優先する。
+
+`obstructedRoutes === 0` は全体の電気的視認性の保証ではない。pin の approach、rail 未予約、共有端点の交差判定は別途点検する。
 
 ## P1. X expanded schematic view
 
@@ -508,7 +502,7 @@ parse result が正しいか
 
 ## 10. PR/コミット運用
 
-現 PR #1 は既に大規模である。
+PR #1 は統合済み。今回の変更は描画監査と修正にまとめている。
 
 今後は可能なら以下の単位に分ける。
 
@@ -525,8 +519,6 @@ parse result が正しいか
 
 ## 11. 次担当への最短指示
 
-次に着手する人は、まず Draft PR #1 の latest CI とブラウザ目視を確認し、PR #1 を stable milestone として締められるか判断すること。
+次に着手する人は、描画修正 PR の CI と実ブラウザ目視を確認する。次の実装候補は密集配置・pin escape の改善。その後に expanded X view、式互換性、追加 device families を独立した変更として進める。
 
-新機能を続ける場合の第一候補は expanded X view、第二候補は parameter/behavioral expression compatibility、第三候補は additional device families。
-
-いずれの場合も parser/model/layout/rendering の層分離と fake-node 防止を最優先する。
+parser/model/layout/rendering の層分離と fake-node 防止を維持する。シミュレーション機能は混ぜない。

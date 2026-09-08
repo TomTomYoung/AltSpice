@@ -81,7 +81,7 @@ schematicTerminalsFor = function schematicTerminalsForWithControlledSources(comp
   ].filter(Boolean);
 };
 
-function drawDependentSourceSymbol(parent, component, center, voltageControlled) {
+function drawDependentSourceSymbol(parent, component, center, voltageControlled, direction = { x: 0, y: 1 }) {
   if (dependentSourceIsVoltageOutput(component)) {
     return drawDependentVoltageSource(
       parent,
@@ -90,7 +90,8 @@ function drawDependentSourceSymbol(parent, component, center, voltageControlled)
       component.id,
       component.value,
       voltageControlled,
-      component.controlSource || null
+      component.controlSource || null,
+    direction
     );
   }
 
@@ -101,7 +102,8 @@ function drawDependentSourceSymbol(parent, component, center, voltageControlled)
     component.id,
     component.value,
     voltageControlled,
-    component.controlSource || null
+    component.controlSource || null,
+    direction
   );
 }
 
@@ -121,7 +123,8 @@ function drawTwoTerminalDependentSource(parent, component, geometry) {
   const placement = geometry.placement;
   routeTerminalToNetwork(parent, component.node1, placement.terminal1, component.id, placement.nodePoint1);
   routeTerminalToNetwork(parent, component.node2, placement.terminal2, component.id, placement.nodePoint2);
-  drawDependentSourceSymbol(parent, component, placement.center, false);
+  drawDependentSourceSymbol(parent, component, placement.center, false,
+    sourceDirection(placement.terminal1, placement.terminal2));
 }
 
 function drawControlledSchematicSource(parent, component) {
@@ -167,9 +170,9 @@ function drawControlledGraphSource(parent, component) {
     return;
   }
 
-  drawTwoTerminalSource(parent, component, (group, x, y) => {
-    drawDependentSourceSymbol(group, component, { x, y }, false);
-  });
+  drawTwoTerminalSource(parent, component, (group, x, y, name, value, direction) => {
+    drawDependentSourceSymbol(group, component, { x, y }, false, direction);
+  }, 24);
 }
 
 const drawGraphComponentWithoutControlledSources = drawGraphComponent;
@@ -180,3 +183,4 @@ drawGraphComponent = function drawGraphComponentWithControlledSources(parent, co
   }
   drawGraphComponentWithoutControlledSources(parent, component);
 };
+

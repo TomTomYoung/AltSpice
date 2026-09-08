@@ -180,17 +180,22 @@ function resetPositions() {
   generateLayout();
 }
 
+function updateViewTransform() {
+  const group = svgElement && svgElement.firstElementChild;
+  if (group) group.setAttribute('transform', `translate(${pan.x},${pan.y}) scale(${zoom})`);
+}
+
 function updateZoom(newZoom) {
   zoom = newZoom;
   document.getElementById('zoom-level').textContent = `ズーム: ${zoom.toFixed(1)}x`;
-  drawCircuit();
+  updateViewTransform();
 }
 
 function resetView() {
   zoom = 1;
   pan = { x: 0, y: 0 };
   document.getElementById('zoom-level').textContent = 'ズーム: 1.0x';
-  drawCircuit();
+  updateViewTransform();
 }
 
 function handleWheel(event) {
@@ -240,7 +245,7 @@ function handleMouseMove(event) {
   pan.x += event.clientX - dragStart.x;
   pan.y += event.clientY - dragStart.y;
   dragStart = { x: event.clientX, y: event.clientY };
-  drawCircuit();
+  updateViewTransform();
 }
 
 function handleMouseUp() {
@@ -309,7 +314,7 @@ function connectNodeToAnchor(group, nodeId, anchor) {
   drawLine(group, pos.x, pos.y, anchor.x, anchor.y);
 }
 
-function drawTwoTerminalSource(group, component, drawer) {
+function drawTwoTerminalSource(group, component, drawer, halfLength = 16) {
   const pos1 = nodePositions[component.node1];
   const pos2 = nodePositions[component.node2];
   if (!pos1 || !pos2) return;
@@ -322,9 +327,9 @@ function drawTwoTerminalSource(group, component, drawer) {
   const ux = dx / length;
   const uy = dy / length;
 
-  drawLine(group, pos1.x, pos1.y, midX - ux * 16, midY - uy * 16);
-  drawLine(group, midX + ux * 16, midY + uy * 16, pos2.x, pos2.y);
-  drawer(group, midX, midY, component.id, component.value);
+  drawLine(group, pos1.x, pos1.y, midX - ux * halfLength, midY - uy * halfLength);
+  drawLine(group, midX + ux * halfLength, midY + uy * halfLength, pos2.x, pos2.y);
+  drawer(group, midX, midY, component.id, component.value, { x: ux, y: uy });
 }
 
 function drawPolyline(parent, points) {
@@ -402,7 +407,8 @@ function drawSchematicSource(parent, component, drawer) {
   drawPolyline(parent, window.SpiceSchematicRouting.orthogonalPoints(placement.nodePoint2, placement.terminal2, 'vertical'));
   if (placement.nodePoint1 && placement.nodePoint1.rail) drawJunctionDot(parent, placement.nodePoint1);
   if (placement.nodePoint2 && placement.nodePoint2.rail) drawJunctionDot(parent, placement.nodePoint2);
-  drawer(parent, placement.center.x, placement.center.y, component.id, component.value);
+  drawer(parent, placement.center.x, placement.center.y, component.id, component.value,
+    sourceDirection(placement.terminal1, placement.terminal2));
 }
 
 function multiTerminalOffset(component) {
@@ -697,3 +703,4 @@ document.addEventListener('DOMContentLoaded', () => {
     if (currentLayoutType === 'manual' && components.length > 0) arrangeNodesVertically();
   });
 });
+

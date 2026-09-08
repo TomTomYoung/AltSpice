@@ -162,12 +162,35 @@
     };
   }
 
+  // Electrical hubs are separate from the positions used to place symbols.
+  // Move a hub out of symbol keepouts without changing component geometry.
+  function relocateHub(point, obstacles, clearance = 8) {
+    const boxes = (obstacles || []).map(box => ({
+      x1: Math.min(box.x1, box.x2) - clearance,
+      x2: Math.max(box.x1, box.x2) + clearance,
+      y1: Math.min(box.y1, box.y2) - clearance,
+      y2: Math.max(box.y1, box.y2) + clearance
+    }));
+    const clear = p => boxes.every(b =>
+      p.x <= b.x1 || p.x >= b.x2 || p.y <= b.y1 || p.y >= b.y2);
+    if (clear(point)) return { x: point.x, y: point.y };
+    const candidates = boxes.flatMap(b => [
+      { x: b.x1, y: point.y }, { x: b.x2, y: point.y },
+      { x: point.x, y: b.y1 }, { x: point.x, y: b.y2 }
+    ]).filter(clear);
+    candidates.sort((a, b) =>
+      (Math.abs(a.x - point.x) + Math.abs(a.y - point.y)) -
+      (Math.abs(b.x - point.x) + Math.abs(b.y - point.y)));
+    return candidates[0] || { x: point.x, y: point.y };
+  }
+
   root.SpiceSchematicRouting = {
     connectionPoint,
     orthogonalPoints,
     parallelInfo,
     twoTerminalPlacement,
-    multiTerminalCenter
+    multiTerminalCenter,
+    relocateHub
   };
 
   if (typeof module !== 'undefined' && module.exports) {

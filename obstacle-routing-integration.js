@@ -4,6 +4,7 @@ let schematicComponentGeometry = new Map();
 let schematicObstacles = [];
 let schematicRoutedSegments = [];
 let schematicRoutingStats = null;
+let schematicHubPositions = {};
 
 function schematicGeometryFor(component) {
   const routing = window.SpiceSchematicRouting;
@@ -112,12 +113,16 @@ function prepareObstacleAwareSchematic() {
   schematicComponentGeometry = new Map();
   schematicObstacles = [];
   schematicRoutedSegments = [];
+  schematicHubPositions = {};
   schematicRoutingStats = {
     routes: 0,
     obstacleDetours: 0,
     wireCrossingsAvoided: 0,
     remainingCrossings: 0,
-    fallbacks: 0
+    fallbacks: 0,
+    obstructedRoutes: 0,
+    obstacleViolations: 0,
+    obstructedConnections: []
   };
 
   components.forEach(component => {
@@ -127,13 +132,20 @@ function prepareObstacleAwareSchematic() {
     schematicObstacles.push(geometry.obstacle);
   });
 
+  Object.entries(nodePositions).forEach(([netId, point]) => {
+    if (!schematicRails[netId]) {
+      schematicHubPositions[netId] = window.SpiceSchematicRouting.relocateHub(point, schematicObstacles);
+    }
+  });
+
   window.lastSchematicGeometry = {
     obstacles: schematicObstacles.map(obstacle => ({ ...obstacle })),
-    componentIds: [...schematicComponentGeometry.keys()]
+    componentIds: [...schematicComponentGeometry.keys()],
+    hubs: Object.fromEntries(Object.entries(schematicHubPositions).map(([id, p]) => [id, { ...p }]))
   };
 }
 
-function drawObstacleAwarePolyline(parent, points, ownerId, netId) {
+function drawObstacleAwarePolyline(parent, points, ownerId, netId, obstructed = false) {
   if (!points || points.length < 2) return;
   for (let index = 0; index < points.length - 1; index++) {
     const start = points[index];
@@ -143,6 +155,11 @@ function drawObstacleAwarePolyline(parent, points, ownerId, netId) {
     line.setAttribute('class', 'schematic-wire');
     line.setAttribute('data-owner', ownerId || '');
     line.setAttribute('data-net', String(netId || ''));
+    if (obstructed) {
+      line.setAttribute('data-route-status', 'obstructed');
+      line.setAttribute('stroke', '#b45309');
+      line.setAttribute('stroke-dasharray', '6 4');
+    }
   }
 }
 
@@ -150,15 +167,48 @@ function routeSchematicConnection(parent, start, end, ownerId, netId) {
   const router = window.SpiceObstacleRouter;
   if (!router || !start || !end) return null;
 
-  const obstacles = schematicObstacles.filter(obstacle => obstacle.id !== ownerId);
+  const clearance = 8;
+  const owner = schematicObstacles.find(obstacle => obstacle.id === ownerId);
+  let escape = end;
+  if (owner) {
+    // Geometry boxes already include the owner's symbol/lead margin. Adding
+    // another margin here can put the escape point inside a nearby device.
+    const box = router.normalizeRect(owner);
+    if (router.pointInsideRect(end, box)) {
+      // Only the short outward pin lead may enter its owner's keepout.
+      // The main path must avoid the owner just like every other component.
+      escape = [
+        { x: box.x1, y: end.y }, { x: box.x2, y: end.y },
+        { x: end.x, y: box.y1 }, { x: end.x, y: box.y2 }
+      ].sort((a, b) =>
+        Math.abs(a.x - end.x) + Math.abs(a.y - end.y) -
+        Math.abs(b.x - end.x) - Math.abs(b.y - end.y))[0];
+    }
+  }
+  const obstacles = schematicObstacles.map(obstacle => obstacle.id === ownerId
+    ? router.normalizeRect(obstacle, -clearance) : obstacle);
   const otherNetSegments = schematicRoutedSegments.filter(segment => String(segment.netId) !== String(netId));
-  const result = router.route(start, end, obstacles, otherNetSegments, {
-    clearance: 8,
+  const result = router.route(start, escape, obstacles, otherNetSegments, {
+    clearance,
     wireClearance: 16,
     bendPenalty: 30,
     crossingPenalty: 700,
     overlapPenalty: 1100
   });
+
+  if (escape !== end) {
+    const blockedLead = obstacles.filter(obstacle => obstacle.id !== ownerId &&
+      router.segmentIntersectsRectInterior(escape, end, router.normalizeRect(obstacle, clearance)));
+    if (blockedLead.length) {
+      result.obstacleViolations++;
+      result.blockedBy = [...new Set([...result.blockedBy, ...blockedLead.map(obstacle => obstacle.id)])];
+    }
+    result.points = router.compressPath([...result.points, end]);
+    result.segments = router.pathSegments(result.points);
+    result.crossings = result.segments.reduce((count, segment) => count +
+      otherNetSegments.filter(existing => router.segmentCrossingKind(
+        segment.start, segment.end, existing.start, existing.end)).length, 0);
+  }
 
   schematicRoutingStats.routes++;
   if (result.directBlocked && result.points.length > 2) schematicRoutingStats.obstacleDetours++;
@@ -168,7 +218,12 @@ function routeSchematicConnection(parent, start, end, ownerId, netId) {
   schematicRoutingStats.remainingCrossings += result.crossings;
   if (result.usedFallback) schematicRoutingStats.fallbacks++;
 
-  drawObstacleAwarePolyline(parent, result.points, ownerId, netId);
+  if (result.obstacleViolations > 0) {
+    schematicRoutingStats.obstructedRoutes++;
+    schematicRoutingStats.obstacleViolations += result.obstacleViolations;
+    schematicRoutingStats.obstructedConnections.push({ ownerId, netId: String(netId), blockedBy: result.blockedBy });
+  }
+  drawObstacleAwarePolyline(parent, result.points, ownerId, netId, result.obstacleViolations > 0);
   result.segments.forEach(segment => {
     schematicRoutedSegments.push({ ...segment, ownerId, netId: String(netId) });
   });
@@ -209,7 +264,8 @@ drawSchematicSource = function drawObstacleAwareSource(parent, component, drawer
   routeSchematicConnection(parent, placement.nodePoint2, placement.terminal2, component.id, component.node2);
   if (placement.nodePoint1 && placement.nodePoint1.rail) drawJunctionDot(parent, placement.nodePoint1);
   if (placement.nodePoint2 && placement.nodePoint2.rail) drawJunctionDot(parent, placement.nodePoint2);
-  drawer(parent, placement.center.x, placement.center.y, component.id, component.value);
+  drawer(parent, placement.center.x, placement.center.y, component.id, component.value,
+    sourceDirection(placement.terminal1, placement.terminal2));
 };
 
 drawSchematicBJT = function drawObstacleAwareBJT(parent, component) {
@@ -270,5 +326,13 @@ drawCircuit = function drawObstacleAwareCircuit() {
     components.forEach(component => drawGraphComponent(group, component));
   }
 
+  const warning = document.getElementById('routing-warning');
+  if (warning) {
+    const count = currentLayoutType === 'schematic' ? schematicRoutingStats.obstructedRoutes : 0;
+    warning.hidden = count === 0;
+    warning.textContent = count > 0
+      ? `部品を十分に避けられない配線が${count}件あります（橙色の破線）。配置を変更して接続を確認してください。`
+      : '';
+  }
   drawNodes(group);
 };
