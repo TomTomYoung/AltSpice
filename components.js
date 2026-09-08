@@ -24,69 +24,17 @@ function drawLine(parent, x1, y1, x2, y2) {
   }
   
   // 電源のSVGコンポーネント
-  function drawVoltageSource(parent, x, y, name, value) {
-    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  function drawVoltageSource(parent, x, y, name, value, direction = { x: 0, y: 1 }) {
+    const g = createSvgElement('g', { class: 'voltage-source', 'data-component': name });
     parent.appendChild(g);
-    
-    // 電源の円
-    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    circle.setAttribute('cx', x);
-    circle.setAttribute('cy', y);
-    circle.setAttribute('r', 15);
-    circle.setAttribute('stroke', 'black');
-    circle.setAttribute('stroke-width', 1.5);
-    circle.setAttribute('fill', 'white');
-    g.appendChild(circle);
-    
-    // プラス極とマイナス極の記号
-    const line1 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line1.setAttribute('x1', x);
-    line1.setAttribute('y1', y-15);
-    line1.setAttribute('x2', x);
-    line1.setAttribute('y2', y-5);
-    line1.setAttribute('stroke', 'black');
-    line1.setAttribute('stroke-width', 1.5);
-    g.appendChild(line1);
-    
-    const line2 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line2.setAttribute('x1', x);
-    line2.setAttribute('y1', y+5);
-    line2.setAttribute('x2', x);
-    line2.setAttribute('y2', y+15);
-    line2.setAttribute('stroke', 'black');
-    line2.setAttribute('stroke-width', 1.5);
-    g.appendChild(line2);
-    
-    const line3 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line3.setAttribute('x1', x-5);
-    line3.setAttribute('y1', y-5);
-    line3.setAttribute('x2', x+5);
-    line3.setAttribute('y2', y-5);
-    line3.setAttribute('stroke', 'black');
-    line3.setAttribute('stroke-width', 1.5);
-    g.appendChild(line3);
-    
-    const line4 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line4.setAttribute('x1', x-8);
-    line4.setAttribute('y1', y+5);
-    line4.setAttribute('x2', x+8);
-    line4.setAttribute('y2', y+5);
-    line4.setAttribute('stroke', 'black');
-    line4.setAttribute('stroke-width', 1.5);
-    g.appendChild(line4);
-    
-    // 名前と値のテキスト
-    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('x', x+20);
-    text.setAttribute('y', y);
-    text.setAttribute('font-size', 12);
-    text.setAttribute('text-anchor', 'start');
-    text.textContent = `${name}: ${value}`;
-    g.appendChild(text);
-    
+    g.appendChild(createSvgElement('circle', {
+      cx: x, cy: y, r: 15, stroke: 'black', 'stroke-width': 1.5, fill: 'white'
+    }));
+    drawVoltagePolarity(g, x, y, direction);
+    drawComponentLabel(g, x + 20, y, name, value, null);
     return g;
   }
-  
+
   // 抵抗のSVGコンポーネント
   function drawResistor(parent, pos1, pos2, name, value) {
     const x1 = pos1.x;
@@ -120,11 +68,12 @@ function drawLine(parent, x1, y1, x2, y2) {
     
     // 名前と値
     const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('x', length/2);
-    text.setAttribute('y', -10);
+    const verticalLabel = Math.abs(Math.sin(angle * Math.PI / 180)) > Math.SQRT1_2;
+    text.setAttribute('x', length/2 + (verticalLabel ? 20 : 0));
+    text.setAttribute('y', verticalLabel ? 4 : -10);
     text.setAttribute('font-size', 12);
-    text.setAttribute('text-anchor', 'middle');
-    text.setAttribute('transform', `rotate(${-angle})`);
+    text.setAttribute('text-anchor', verticalLabel ? 'start' : 'middle');
+    text.setAttribute('transform', `rotate(${-angle} ${length/2} 0)`);
     text.textContent = `${name}: ${value}`;
     g.appendChild(text);
     
@@ -157,11 +106,12 @@ function drawLine(parent, x1, y1, x2, y2) {
     
     // 名前と値
     const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('x', length/2);
-    text.setAttribute('y', -20);
+    const verticalLabel = Math.abs(Math.sin(angle * Math.PI / 180)) > Math.SQRT1_2;
+    text.setAttribute('x', length/2 + (verticalLabel ? 20 : 0));
+    text.setAttribute('y', verticalLabel ? 4 : -20);
     text.setAttribute('font-size', 12);
-    text.setAttribute('text-anchor', 'middle');
-    text.setAttribute('transform', `rotate(${-angle})`);
+    text.setAttribute('text-anchor', verticalLabel ? 'start' : 'middle');
+    text.setAttribute('transform', `rotate(${-angle} ${length/2} 0)`);
     text.textContent = `${name}: ${value}`;
     g.appendChild(text);
     
@@ -185,8 +135,8 @@ function drawLine(parent, x1, y1, x2, y2) {
     parent.appendChild(g);
     
     // ダイオードの両端への接続線
-    drawLine(g, 0, 0, length/2-20, 0);
-    drawLine(g, length/2+20, 0, length, 0);
+    drawLine(g, 0, 0, length/2-5, 0);
+    drawLine(g, length/2+5, 0, length, 0);
     
     // ダイオード本体（三角形とバー）
     const polygon = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
@@ -200,11 +150,12 @@ function drawLine(parent, x1, y1, x2, y2) {
     
     // 名前と値
     const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('x', length/2);
-    text.setAttribute('y', -15);
+    const verticalLabel = Math.abs(Math.sin(angle * Math.PI / 180)) > Math.SQRT1_2;
+    text.setAttribute('x', length/2 + (verticalLabel ? 20 : 0));
+    text.setAttribute('y', verticalLabel ? 4 : -15);
     text.setAttribute('font-size', 12);
-    text.setAttribute('text-anchor', 'middle');
-    text.setAttribute('transform', `rotate(${-angle})`);
+    text.setAttribute('text-anchor', verticalLabel ? 'start' : 'middle');
+    text.setAttribute('transform', `rotate(${-angle} ${length/2} 0)`);
     text.textContent = `${name}: ${value}`;
     g.appendChild(text);
     
@@ -241,11 +192,12 @@ function drawLine(parent, x1, y1, x2, y2) {
     
     // 名前と値
     const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('x', length/2);
-    text.setAttribute('y', -15);
+    const verticalLabel = Math.abs(Math.sin(angle * Math.PI / 180)) > Math.SQRT1_2;
+    text.setAttribute('x', length/2 + (verticalLabel ? 20 : 0));
+    text.setAttribute('y', verticalLabel ? 4 : -15);
     text.setAttribute('font-size', 12);
-    text.setAttribute('text-anchor', 'middle');
-    text.setAttribute('transform', `rotate(${-angle})`);
+    text.setAttribute('text-anchor', verticalLabel ? 'start' : 'middle');
+    text.setAttribute('transform', `rotate(${-angle} ${length/2} 0)`);
     text.textContent = `${name}: ${value}`;
     g.appendChild(text);
     

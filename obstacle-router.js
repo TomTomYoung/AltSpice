@@ -163,7 +163,7 @@
   }
 
   function buildVisibilityGraph(start, end, obstacles, existingSegments, options) {
-    const wireClearance = options.wireClearance || 14;
+    const wireClearance = options.wireClearance ?? 14;
     const { xs, ys } = candidateCoordinates(start, end, obstacles, existingSegments, wireClearance);
     const points = new Map();
 
@@ -203,21 +203,64 @@
       }
     }
 
-    ys.forEach(y => {
-      const group = [...points.values()].filter(point => Math.abs(point.y - y) < EPS);
-      connectLine(group, 'x');
+    // Index once instead of scanning every vertex for every row and column.
+    const rows = new Map();
+    const columns = new Map();
+    points.forEach(point => {
+      const x = point.x.toFixed(6);
+      const y = point.y.toFixed(6);
+      if (!rows.has(y)) rows.set(y, []);
+      if (!columns.has(x)) columns.set(x, []);
+      rows.get(y).push(point);
+      columns.get(x).push(point);
     });
-
-    xs.forEach(x => {
-      const group = [...points.values()].filter(point => Math.abs(point.x - x) < EPS);
-      connectLine(group, 'y');
-    });
+    [...rows.entries()].sort((a, b) => Number(a[0]) - Number(b[0]))
+      .forEach(([, group]) => connectLine(group, 'x'));
+    [...columns.entries()].sort((a, b) => Number(a[0]) - Number(b[0]))
+      .forEach(([, group]) => connectLine(group, 'y'));
 
     return { points, adjacency };
   }
 
   function stateKey(nodeKey, direction) {
     return `${nodeKey}|${direction || '-'}`;
+  }
+
+  // Stable min-heap: equal-cost routes retain insertion order.
+  class RouteQueue {
+    constructor() { this.items = []; this.sequence = 0; }
+    get length() { return this.items.length; }
+    less(a, b) { return a.cost < b.cost || (a.cost === b.cost && a.order < b.order); }
+    push(item) {
+      item.order = this.sequence++;
+      const items = this.items;
+      let index = items.length;
+      items.push(item);
+      while (index > 0) {
+        const parent = Math.floor((index - 1) / 2);
+        if (!this.less(item, items[parent])) break;
+        items[index] = items[parent];
+        index = parent;
+      }
+      items[index] = item;
+    }
+    pop() {
+      const items = this.items;
+      const first = items[0];
+      const last = items.pop();
+      if (items.length) {
+        let index = 0;
+        while (index * 2 + 1 < items.length) {
+          let child = index * 2 + 1;
+          if (child + 1 < items.length && this.less(items[child + 1], items[child])) child++;
+          if (!this.less(items[child], last)) break;
+          items[index] = items[child];
+          index = child;
+        }
+        items[index] = last;
+      }
+      return first;
+    }
   }
 
   function routeSearch(start, end, obstacles, existingSegments, options) {
@@ -227,12 +270,12 @@
     const startState = stateKey(startNode, null);
     const distances = new Map([[startState, 0]]);
     const previous = new Map();
-    const queue = [{ nodeKey: startNode, direction: null, cost: 0 }];
+    const queue = new RouteQueue();
+    queue.push({ nodeKey: startNode, direction: null, cost: 0 });
     let finalState = null;
 
     while (queue.length > 0) {
-      queue.sort((a, b) => a.cost - b.cost);
-      const current = queue.shift();
+      const current = queue.pop();
       const currentState = stateKey(current.nodeKey, current.direction);
       if (current.cost > (distances.get(currentState) ?? Infinity) + EPS) continue;
       if (current.nodeKey === endNode) {
@@ -267,7 +310,8 @@
   }
 
   function compressPath(points) {
-    if (!points || points.length <= 2) return (points || []).map(clonePoint);
+    points = (points || []).filter((point, index, all) => index === 0 || !samePoint(point, all[index - 1]));
+    if (points.length <= 2) return points.map(clonePoint);
     const result = [clonePoint(points[0])];
     for (let index = 1; index < points.length - 1; index++) {
       const previous = result[result.length - 1];
@@ -275,7 +319,9 @@
       const next = points[index + 1];
       const d1 = segmentDirection(previous, current);
       const d2 = segmentDirection(current, next);
-      if (d1 === d2) continue;
+      const forward = (current.x - previous.x) * (next.x - current.x) +
+        (current.y - previous.y) * (next.y - current.y) > 0;
+      if (d1 === d2 && forward) continue;
       result.push(clonePoint(current));
     }
     result.push(clonePoint(points[points.length - 1]));
@@ -334,12 +380,14 @@
     const startPoint = clonePoint(start);
     const endPoint = clonePoint(end);
 
-    const directBlocked = !segmentClear(startPoint, endPoint, obstacles);
+    const directBlocked = !isAxisAligned(startPoint, endPoint) || !segmentClear(startPoint, endPoint, obstacles);
     const directCrossings = isAxisAligned(startPoint, endPoint)
       ? countWireCrossings([startPoint, endPoint], existingSegments)
       : Infinity;
 
-    let points = null;
+    // A clear straight edge is already optimal; do not build a visibility grid.
+    let points = !directBlocked && directCrossings === 0 && existingSegments.length === 0
+      ? [startPoint, endPoint] : null;
     let usedHardWireAvoidance = false;
     let usedFallback = false;
 
@@ -347,7 +395,9 @@
       const keepoutWidth = Math.max(3, options.wireClearance / 2);
       const wireKeepouts = existingSegments.map(segment => wireSegmentKeepout(segment, keepoutWidth));
       const hardObstacles = [...obstacles, ...wireKeepouts];
-      const hardRoute = routeSearch(startPoint, endPoint, hardObstacles, [], options);
+      const hardRoute = isAxisAligned(startPoint, endPoint) && segmentClear(startPoint, endPoint, hardObstacles)
+        ? [startPoint, endPoint]
+        : routeSearch(startPoint, endPoint, hardObstacles, [], options);
       if (hardRoute && pathClearOfObstacles(hardRoute, hardObstacles)) {
         points = hardRoute;
         usedHardWireAvoidance = true;
@@ -364,10 +414,18 @@
     }
 
     points = compressPath(points);
+    const segments = pathSegments(points);
+    const blockedBy = [...new Set(obstacles.filter(obstacle =>
+      segments.some(segment => segmentIntersectsRectInterior(segment.start, segment.end, obstacle))
+    ).map(obstacle => obstacle.id))];
+    const obstacleViolations = segments.filter(segment =>
+      !segmentClear(segment.start, segment.end, obstacles)).length;
 
     return {
       points,
-      segments: pathSegments(points),
+      segments,
+      obstacleViolations,
+      blockedBy,
       crossings: countWireCrossings(points, existingSegments),
       directBlocked,
       directCrossings,
@@ -391,3 +449,4 @@
     module.exports = root.SpiceObstacleRouter;
   }
 })(typeof globalThis !== 'undefined' ? globalThis : window);
+

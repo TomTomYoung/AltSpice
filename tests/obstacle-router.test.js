@@ -85,4 +85,23 @@ testSharedEndpointIsNotCrossing();
 testParallelOverlapIsPenalized();
 testCompressesCollinearPath();
 
+// The fallback must disclose an impossible obstacle constraint.
+const enclosed = router.route({ x: 50, y: 50 }, { x: 100, y: 50 }, [
+  { id: 'enclosure', x1: 40, y1: 40, x2: 60, y2: 60 }
+], [], { clearance: 0 });
+assert.equal(enclosed.usedFallback, true);
+assert.equal(enclosed.obstacleViolations, 1);
+assert.deepEqual(enclosed.blockedBy, ['enclosure']);
+assert.ok(enclosed.points.every((p, i) => !i || p.x !== enclosed.points[i - 1].x || p.y !== enclosed.points[i - 1].y));
+
+const clear = router.route({ x: 0, y: 0 }, { x: 100, y: 0 }, [], []);
+assert.deepEqual(clear.points, [{ x: 0, y: 0 }, { x: 100, y: 0 }]);
+assert.equal(clear.obstacleViolations, 0);
+assert.equal(clear.usedFallback, false);
+
+// Repeated vertices and a U-turn must not erase part of the path.
+assert.deepEqual(router.compressPath([
+  { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 100, y: 0 }, { x: 50, y: 0 }
+]), [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 50, y: 0 }]);
+
 console.log('obstacle router tests: OK');

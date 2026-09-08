@@ -50,4 +50,13 @@ testSignalSourceIsNotPowerRail();
 testLeftToRightSignalLevels();
 testDcSourceDetection();
 
+const manySupplies = parseSpiceNetlist(Array.from({ length: 12 }, (_, i) =>
+  `V${i} p${i} 0 5\nR${i} p${i} out 1k`).join('\n'));
+const expandedLayout = schematic.computeLayout(manySupplies.components, manySupplies.nodes);
+assert.ok(expandedLayout.positions.out.y > expandedLayout.rails.p11.y,
+  'signals must be below every power rail');
+assert.ok(expandedLayout.positions.out.y < expandedLayout.rails['0'].y,
+  'ground must remain below signals even with many supplies');
+assert.ok(Object.values(expandedLayout.positions).every(p => p.y < expandedLayout.height));
+
 console.log('schematic layout tests: OK');

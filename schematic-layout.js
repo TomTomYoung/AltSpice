@@ -164,7 +164,8 @@
 
     const maxRows = Math.max(1, ...Object.values(byLevel).map(ids => ids.length));
     const width = Math.max(minWidth, leftMargin * 2 + (maxLevel + 1) * columnGap);
-    const height = Math.max(minHeight, topBand + bottomBand + maxRows * rowGap);
+    const availableTop = Math.max(topBand, 55 + powerNodes.length * 42 + 40);
+    const height = Math.max(minHeight, availableTop + bottomBand + maxRows * rowGap);
     const positions = {};
     const rails = {};
 
@@ -197,7 +198,6 @@
     Object.entries(byLevel).forEach(([levelText, ids]) => {
       const level = Number(levelText);
       const x = leftMargin + level * columnGap;
-      const availableTop = Math.max(topBand, 55 + powerNodes.length * 42 + 40);
       const availableBottom = height - bottomBand;
       const span = Math.max(0, availableBottom - availableTop);
 
@@ -231,3 +231,4 @@
     module.exports = root.SpiceSchematic;
   }
 })(typeof globalThis !== 'undefined' ? globalThis : window);
+

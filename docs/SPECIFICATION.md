@@ -2,9 +2,9 @@
 
 最終整理日: 2026-09-08
 
-対象: Draft PR #1 `agent/parser-model-refactor`
+対象: normalized runtime（PR #1 統合済み）＋ `fix/rendering-audit` の描画修正
 
-コード基準点: `08df65be575f4bfabb75b1d4b5a30845b3170476`（文書追加前の PR HEAD）
+監査基準点: `77d13226a70aa38bd396023528cfe52ded5aebf8`。修正内容・未解消項目は [RENDERING_AUDIT.md](./RENDERING_AUDIT.md) を参照。
 
 ## 1. 目的
 
@@ -86,7 +86,7 @@ SPICE text
 - `manual-layout.js`: 手動配置支援
 - `layout-engine.js`: schematic 以外のレイアウトを含むディスパッチ
 
-Legacy 4.0 の `main.js`、`force-layout.js`、`grid-layout.js`、`library-layout.js` は履歴参照用に残るが、現行 `index.html` の active runtime からは外されている。
+Legacy 4.0 の `main.js`、`force-layout.js`、`grid-layout.js`、`library-layout.js` は現行ツリーから削除済み。Git 履歴から参照できる。
 
 ## 5. パーサ仕様
 
@@ -172,6 +172,8 @@ V2 in 0 PULSE(0 1 0 1n 1n 5n 10n)
 `DC 5V` や `PULSE(...)` を source expression として保持する。
 
 schematic layout では ground-referenced の DC 電圧源を power rail 候補として扱う。`SIN`、`PULSE`、`PWL`、`AC` 等は信号源として扱い、power rail にはしない。
+
+電源記号の正極は第1電気端子、負極は第2電気端子に対応する。電流源の矢印は第1端子から第2端子への正電流方向を示し、値が負の場合も基準方向は変えない。上下反転・斜め配置では実端子間の方向ベクトルを使う。ラベルは回転させない。
 
 ## 8. 線形制御電源 E/F/G/H
 
@@ -330,11 +332,15 @@ XU:nlocal
 
 方針:
 
-- 部品内部へ配線を通さない。
+- 部品と clearance の回避を探索する。端点が他部品内にある場合など、全経路での非侵入は保証できない。
 - 既存の different-net wire は最初 hard keepout として扱う。
 - 経路がない場合、交差を高コスト fallback として許容する。
 - same-net の共有は許容する。
-- collinear segment は圧縮する。
+- 同方向の collinear segment は圧縮し、連続重複点を除去する。折り返しは保持する。
+- 部品制約違反を伴う fallback は橙色破線で表示し、画面に件数を示す。
+- 探索は方向を状態に含む Dijkstra。安定 min-heap、行列別の頂点索引、直線の早期判定を使用する。
+- 端子から owner geometry box の最近傍境界へ escape lead を出し、その先では owner 本体も回避する。owner box は記号の周囲に余白を持つため追加 clearance を重ねない。
+- 非 rail ノードの接続点が部品内にある場合は近傍の空き座標へ移す。部品配置の基準 `nodePositions` は変更せず、描画用 hub と分離する。
 
 生成 wire は SVG 上で概ね以下のメタデータを持つ。
 
@@ -384,6 +390,10 @@ data-owner
 - `window.lastSchematicRoutingStats`
 - `window.lastSchematicTrunks`
 
+`lastSchematicGeometry.hubs` は描画に使う接続点を示す。`lastSchematicRoutingStats` の `obstructedRoutes`、`obstacleViolations`、`obstructedConnections` は回避制約違反の件数と対象部品を示す。件数は全ての視覚的誤接続を数えるものではない。owner の短い pin lead は侵入を許容する。rail は現在の検出範囲に含まれていない。
+
+ズーム・パン・ビューリセットは既存 SVG グループの transform のみ変更し、経路計算と DOM 再構築を行わない。部品や配置を変更した場合は再計算する。
+
 これらは parser/model/layout/routing の回帰テストと、描画不具合の局所化に利用する。
 
 ## 15. 重要な不変条件
@@ -412,7 +422,8 @@ data-owner
 - generic fallback が本来多端子の未知デバイスを正しく表す保証なし。
 - X のデフォルト表示は collapsed。expanded schematic UI は未実装。
 - 元の回路図の向き/座標を復元することはできない。
-- symbol standardization と source orientation は改善余地あり。
+- 電源方向は修正済み。BJT の substrate 表現など symbol standardization は改善余地あり。
+- 部品同士・ラベル同士の衝突は未解消。非 rail hub の退避は部品同士の重なりを解決しない。
 - routing は最適解保証ではなく heuristic。混雑時には crossing fallback があり得る。
 - simulation backend/ngspice integration なし。
 
@@ -421,3 +432,4 @@ data-owner
 Legacy 4.0 の既知バグとの互換性より、正しい SPICE 端子意味と正規化データモデルを優先する。
 
 既存挙動を変える場合は、Legacy の loose global object に戻すのではなく parser/model/layout/rendering の層分離を維持する。
+
