@@ -1,0 +1,48 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Parser tests
+        run: node tests/parser.test.js
+      - name: Parameter engine tests
+        run: node tests/parameter-engine.test.js
+      - name: Graph tests
+        run: node tests/graph-utils.test.js
+      - name: Schematic layout tests
+        run: node tests/schematic-layout.test.js
+      - name: Schematic routing tests
+        run: node tests/schematic-routing.test.js
+      - name: Obstacle router tests
+        run: node tests/obstacle-router.test.js
+      - name: Net trunk tests
+        run: node tests/net-trunk.test.js
+      - name: JavaScript syntax checks
+        shell: bash
+        run: |
+          for file in parser.js parameter-engine.js parameter-integration.js graph-utils.js schematic-layout.js schematic-routing.js obstacle-router.js net-trunk.js components.js device-symbols.js manual-layout.js layout-engine.js app.js obstacle-routing-integration.js net-trunk-integration.js controlled-source-integration.js subcircuit-integration.js; do
+            node --check "$file"
+          done
+      - name: Browser smoke test dependency
+        run: npm install --no-save jsdom@24.1.3
+      - name: Browser runtime smoke test
+        run: node tests/browser-smoke.test.js
+      - name: Parameter browser smoke test
+        run: node tests/parameter-browser.test.js
+      - name: Ensure Legacy runtime is not loaded
+        shell: bash
+        run: |
+          ! grep -q 'src="main.js"' index.html
+          ! grep -q 'src="force-layout.js"' index.html
+          ! grep -q 'src="grid-layout.js"' index.html
+          ! grep -q 'src="library-layout.js"' index.html
+          ! grep -q 'src="parser-integration.js"' index.html
