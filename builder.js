@@ -256,13 +256,14 @@ document.addEventListener('DOMContentLoaded', function setupBuilder() {
     out.scrollTop=scroll;
     ui('draft-op').checked=board.directives.some(operation);
     const issues=result.issues;
+    ui('draft-simulate').dataset.probe=result.netOf.get(wire(selected)?.a)?.name || '';
     ui('draft-jump').textContent=issues.length && board.parts.length?'確認 '+issues.length+' ↓':'.cir ↓';
     const status=ui('draft-status');
     status.classList.toggle('warn',!!issues.length && !!board.parts.length);
     status.textContent = !board.parts.length ? '配線するとここに原文が生成されます。'
       : issues.length ? '下書き　確認が必要な箇所 '+issues.length+' 件' : '接続を確認しました。保存できます。';
     ui('draft-size').textContent = result.parts.length+' 部品　'+board.wires.length+' 配線';
-    for (const el of ['draft-download','draft-apply','draft-copy']) ui(el).disabled=!!issues.length;
+    for (const el of ['draft-download','draft-apply','draft-copy','draft-simulate']) ui(el).disabled=!!issues.length;
     const items = ui('draft-errors');
     items.replaceChildren();
     if (board.parts.length) for (const issue of issues) {
@@ -549,6 +550,7 @@ document.addEventListener('DOMContentLoaded', function setupBuilder() {
   canvas.addEventListener('contextmenu',e=>{e.preventDefault();stop();update();});
   canvas.addEventListener('pointerleave',()=>{ if (!gesture) ghost.replaceChildren(); });
   document.addEventListener('keydown',e=>{
+    if (ui('sim').open) return;
     if (panel.hidden) return;
     if (e.key==='Escape') { stop(); selected=null; update(); return; }
     if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='s') {

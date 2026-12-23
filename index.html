@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AltSpice · 回路図ワークベンチ</title>
-  <meta name="description" content="部品を置いて端子をつなぐとSPICEネットリストを生成。逆にネットリストから回路図も作成。部品の接続先をたどり、284点の記号で図に注記を加え、SVGやPNGで保存できます。">
+  <meta name="description" content="部品を置いて端子をつなぐとSPICEネットリストを生成。逆にネットリストから回路図も作成。ngspiceで電圧・電流・波形を計算し、独自計算で数式と途中経過を確認できます。">
   <link rel="stylesheet" href="studio.css">
   <link rel="stylesheet" href="builder.css">
+  <link rel="stylesheet" href="simulation.css">
 </head>
 <body>
   <header>
@@ -44,6 +45,8 @@
             <option value="">回路例を選択</option>
             <option value="rc">2段 RC フィルタ</option>
             <option value="divider">分圧回路</option>
+            <option value="charge">RC の充放電</option>
+            <option value="sweep">ダイオードの電圧掃引</option>
             <option value="cell">サブ回路と .PARAM</option>
             <option value="bjt">並列トランジスタ</option>
             <option value="dependent">制御電源</option>
@@ -61,7 +64,10 @@ C2 OUT 0 47n
 RL OUT 0 10k
 .END</textarea>
         </div>
-        <button id="parse-button" data-icon="run">解析して描画<kbd>Ctrl ↵</kbd></button>
+        <div class="sim-entry">
+          <button id="parse-button" data-icon="run">解析して描画<kbd>Ctrl ↵</kbd></button>
+          <button id="simulate" class="sim-trigger" aria-haspopup="dialog">回路計算</button>
+        </div>
         <div id="error" role="alert" hidden></div>
       </section>
       <section id="results" aria-label="解析結果">
@@ -230,7 +236,10 @@ RL OUT 0 10k
         <button id="draft-copy">コピー</button>
         <button id="draft-download" data-icon="download">.cir 保存</button>
       </div>
-      <button id="draft-apply" data-icon="run">原文に反映して描画</button>
+      <div class="sim-entry">
+        <button id="draft-apply" data-icon="run">原文に反映して描画</button>
+        <button id="draft-simulate" class="sim-trigger" aria-haspopup="dialog" disabled>回路計算</button>
+      </div>
       <div id="draft-status" role="status"></div>
       <div id="draft-crossings" hidden>橙の印は配線の重なりです。部品を移動して確認してください。印の位置で線はつながりません。</div>
       <div id="draft-errors"></div>
@@ -241,6 +250,67 @@ RL OUT 0 10k
       </div>
     </section>
   </section>
+  <dialog id="sim" aria-labelledby="sim-title">
+    <div class="sim-top">
+      <h2 id="sim-title">回路計算</h2>
+      <div class="sim-switch" role="group" aria-label="計算エンジン">
+        <button id="sim-ng" aria-pressed="true">ngspice</button>
+        <button id="sim-learn" aria-pressed="false">独自計算・学習</button>
+      </div>
+      <a class="sim-doc" href="https://github.com/TomTomYoung/AltSpice/blob/master/docs/SIMULATION.md" target="_blank" rel="noopener noreferrer">数式と解説 ↗</a>
+      <button id="sim-close" aria-label="計算画面を閉じる" autofocus>×</button>
+    </div>
+    <div id="sim-body">
+      <form id="sim-form">
+        <label>解析方法<select id="sim-mode">
+          <option value="op">直流動作点</option>
+          <option value="ac">交流周波数応答</option>
+          <option value="tran">過渡応答</option>
+          <option value="dc">直流掃引</option>
+        </select></label>
+        <div id="sim-fields"></div>
+        <button id="sim-run" type="submit">再計算</button>
+        <button id="sim-csv" type="button" disabled>CSV 保存</button>
+      </form>
+      <div id="sim-status" role="status"></div>
+      <div id="sim-note"></div>
+      <div id="sim-results" hidden>
+        <div class="sim-grid">
+          <div class="sim-plot">
+            <div class="sim-measure">
+              <div><strong id="sim-name"></strong><span id="sim-at"></span></div>
+              <div id="sim-reading"></div>
+            </div>
+            <div id="sim-compare"></div>
+            <div id="sim-graph">
+              <div class="sim-axis"><span id="sim-axis"></span>
+                <select id="sim-scale" aria-label="交流の表示"><option value="db">振幅（dB）</option><option value="linear">振幅（線形）</option><option value="phase">位相（°）</option></select>
+              </div>
+              <svg id="sim-chart" role="img" aria-label="計算結果。波形を押すと測定位置を移動できます。"></svg>
+              <input id="sim-slider" type="range" min="0" max="1" aria-label="測定位置">
+            </div>
+            <div id="sim-op"></div>
+          </div>
+          <div class="sim-signals">
+            <div class="sim-subtitle">測定点を選択<span id="sim-count"></span></div>
+            <div id="sim-list"></div>
+          </div>
+        </div>
+        <div id="sim-study" hidden>
+          <h3>この点の計算をたどる</h3>
+          <div id="sim-theory"></div>
+          <details id="sim-newton" hidden open><summary>ダイオードの動作点と接線</summary><div></div></details>
+          <details id="sim-stamps"><summary>① 部品ごとに式を作る</summary><div></div></details>
+          <details id="sim-matrix" open><summary>② 連立方程式 Ax = b と解</summary><div></div></details>
+          <details id="sim-eliminate"><summary>③ 前進消去と後退代入</summary><div></div></details>
+          <div id="sim-residual"></div>
+        </div>
+      </div>
+      <details id="sim-deck"><summary>解析に使うネットリスト</summary><pre></pre></details>
+      <details id="sim-log" hidden><summary>ngspice の実行ログ</summary><pre></pre></details>
+      <p class="sim-foot">回路はブラウザ内で計算します。ngspice は初回に外部から取得します。独自計算はオフラインでも使えます。</p>
+    </div>
+  </dialog>
   <script src="parser.js"></script>
   <script src="parameter-engine.js"></script>
   <script src="parameter-integration.js"></script>
@@ -263,5 +333,9 @@ RL OUT 0 10k
   <script src="subcircuit-integration.js"></script>
   <script src="draft.js"></script>
   <script src="builder.js"></script>
+  <script src="simulation.js"></script>
+  <script src="ng-runner.js"></script>
+  <script src="learning-solver.js"></script>
+  <script src="simulator.js"></script>
 </body>
 </html>

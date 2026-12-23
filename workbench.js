@@ -2,6 +2,19 @@
 
 const ui = id => document.getElementById(id);
 const examples = {
+  charge: `* RC の充放電 · 時定数 1 ms
+V1 IN 0 PULSE(0 5 0 1u 1u 4m 8m)
+R1 IN OUT 1k
+C1 OUT 0 1u
+.TRAN 10u 10m
+.END`,
+  sweep: `* ダイオードの直流掃引
+V1 IN 0 0
+R1 IN OUT 1k
+D1 OUT 0 DTEST
+.MODEL DTEST D (IS=1e-14 N=1)
+.DC V1 0 2 0.01
+.END`,
   divider: `* 分圧回路
 V1 VCC 0 DC 5
 R1 VCC OUT 10k
@@ -267,6 +280,7 @@ function setupWorkbench() {
     if (c) selectItem('part', c.id);
   }
   document.addEventListener('keydown', e => {
+    if (ui('sim').open) return;
     if (!ui('builder').hidden) return;
     if ((e.ctrlKey || e.metaKey) && e.target !== code && e.key.toLowerCase() === 'z') {
       e.preventDefault();

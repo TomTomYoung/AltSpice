@@ -1,0 +1,77 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+require('../parser');
+require('../parameter-engine');
+require('../parameter-integration');
+const S = require('../simulation');
+const solver = require('../learning-solver');
+
+const close=(a,b,tol=1e-10)=>assert.ok(Math.abs(a-b)<tol,a+' != '+b);
+const get=(r,name,i=0)=>r.series.find(s=>s.name===name).values[i];
+async function run(text) {
+  const net=S.inspect(text);
+  const q=S.settings(net,net.mode,S.defaults(net,net.mode));
+  const result=S.resistors(await solver.solve(net.body,q),net.body,q);
+  const i=Math.floor(result.axis.length/2);
+  const trace=solver.explain(result,q,i);
+  assert.ok(Math.max(...trace.residual)<1e-9);
+  trace.x.forEach((v,k)=>assert.deepEqual(v,result.series[k].values[i]));
+  return {result,trace};
+}
+async function tests() {
+  const divider='V1 in 0 DC 5\nR1 IN out 1k\nR2 OUT 0 2k';
+  const {result:r,trace}=await run(divider);
+  close(get(r,'V(OUT)')[0],10/3);
+  close(get(r,'I(V1)')[0],-1/600);
+  close(get(r,'I(R1)')[0],1/600);
+  close(get(r,'P(R2)')[0],1/180);
+  assert.equal(trace.stamps.length,3);
+  assert.ok(trace.operations.some(step=>step.pivot!=null));
+  assert.equal(trace.back.length,3);
+  const {result:dc}=await run(divider+'\n.dc v1 1 -1 -0.25');
+  assert.equal(dc.axis.length,9);
+  close(get(dc,'V(OUT)',8)[0],-2/3);
+  const {result:ac}=await run('V1 in 0 AC 1\nR1 in out 1k\nC1 out 0 1u\n.ac dec 10 '+(500/Math.PI)+' 2k');
+  const [re,im]=get(ac,'V(OUT)');
+  close(re,0.5); close(im,-0.5);
+  close(20*Math.log10(Math.hypot(re,im)),-3.01029995664);
+  close(Math.atan2(im,re),-Math.PI/4);
+  const {result:rl}=await run('V1 in 0 AC 1 90\nR1 in out 1k\nL1 out 0 1\n.ac dec 10 '+(500/Math.PI)+' 2k');
+  close(get(rl,'V(OUT)')[0],-0.5);
+  close(get(rl,'V(OUT)')[1],0.5);
+  const step='V1 in 0 PULSE(0 5 0 1u 1u 2m 4m)\nR1 in out 1k\n';
+  const {result:rc}=await run(step+'C1 out 0 1u\n.tran 10u 1m');
+  close(get(rc,'V(OUT)',100)[0],5*(1-(1/1.01)**100));
+  const {result:inductor}=await run(step+'L1 out 0 1\n.tran 10u 1m');
+  close(get(inductor,'I(L1)',100)[0],get(rc,'V(OUT)',100)[0]/1000);
+  const {result:sin}=await run('I1 0 out SIN(0 1m 1k)\nR1 out 0 1k\n.tran 10u 1m');
+  close(get(sin,'V(OUT)',25)[0],1);
+  const {result:controlled}=await run('V1 in 0 2\nR1 in 0 1k\nE1 e 0 in 0 5\nG1 g 0 in 0 2m\nRg g 0 1k\nF1 f 0 V1 2\nRf f 0 1k\nH1 h 0 V1 1k');
+  for (const [node,volts] of [['E',10],['G',-4],['F',4],['H',-2]]) close(get(controlled,'V('+node+')')[0],volts);
+  const d='V1 in 0 DC 1 AC 1\nR1 in out 1k\nD1 out 0 DX\n.model DX D(IS=1e-14 N=1)';
+  const {result:diode,trace:iterations}=await run(d+'\n.dc V1 0 2 0.01');
+  const v=get(diode,'V(OUT)',100)[0];
+  close(v,0.629441,1e-6);
+  close((1-v)/1000,1e-14*Math.expm1(v/(8.617333262145e-5*300.15)));
+  assert.ok(iterations.iterations.length>1);
+  const {result:small}=await run(d+'\n.ac dec 2 10 100');
+  close(get(small,'V(OUT)')[0],1/(1+1000*iterations.stamps.at(-1).g));
+  const {result:sub}=await run('.param r=1k\n.subckt cell a b\nR1 a b {r}\n.ends\nV1 in 0 5\nX1 in out cell\nRL out 0 2k');
+  close(get(sub,'V(OUT)')[0],10/3);
+  assert.throws(()=>S.number('1e999'));
+  assert.throws(()=>S.inspect(divider+'\n.control\n.endc'));
+  assert.throws(()=>S.inspect('.include other.cir\n'+divider));
+  assert.throws(()=>S.inspect('R1 a b 1k'));
+  assert.throws(()=>S.settings(S.inspect(divider),'ac',['20','10','1k']));
+  assert.throws(()=>S.settings(S.inspect(divider),'tran',['1u','10']));
+  assert.throws(()=>S.settings(S.inspect(divider),'dc',['V1','0','10','-1']));
+  assert.throws(()=>S.readRaw('No. Points: 0',{mode:'op'}));
+  await assert.rejects(run('V1 in 0 5\nC1 in out 1u'),/ピボット/);
+  await assert.rejects(run(d.replace('N=1','RS=1')),/IS と N/);
+  await assert.rejects(run('V1 in 0 5\nQ1 in b 0 QN\n.MODEL QN NPN'),/独自計算/);
+  const raw='No. Variables: 2\nNo. Points: 1\nVariables:\n0 frequency frequency\n1 v(out) voltage\nValues:\n0 2,nan\n1,-2\n';
+  assert.deepEqual(S.readRaw(raw,{mode:'ac'}).series[0].values,[[1,-2]]);
+  console.log('DC, AC, transient, controlled sources, diode, trace and input checks: OK');
+}
+tests().catch(error=>{ console.error(error); process.exitCode=1; });

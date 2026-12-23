@@ -6,6 +6,22 @@
 
 `index.html` を直接開きます。通常の起動にはビルド不要です。配布用の単一ファイルはリポジトリ直下で `node tools/standalone.js` を実行して生成します。出力はカレントディレクトリの `Spice.html` です。元の HTML とスクリプトの順序を共有し、既存ファイルを上書きしません。
 
+## 回路計算
+
+[計算条件と数式](SIMULATION.md) の追加・変更時は、次の試験を実行してください。
+
+```sh
+node tests/simulation.test.js
+python tests/simulation_e2e.py
+```
+
+前者は数式と値、非対応入力とエラーを検証します。後者は Playwright で実際の計算、測定点の変更、CSV、学習画面、通信遮断を確認します。既定では CDN を使用します。オフライン試験では `NGSPICE_JS` に同じ版の ngspice.js のローカルパスを指定できます。どちらもハッシュ検証は有効です。配信済みのサイトを調べるには `ALTSPICE_URL` を設定します。
+
+- `simulation.js` は入力チェック、解析条件、rawfile の変換、抵抗の電流と電力を担当します。
+- `ng-runner.js` は固定版の取得と照合、Worker の起動・終了を担当します。バージョン変更時は配布元、ハッシュ、仮想ファイルと引数の受け渡しを再確認してください。
+- `learning-solver.js` は独自の数値解法と途中式の記録を担当します。ngspice の解は渡しません。
+- `simulator.js` と `simulation.css` は描画・比較・CSV・解説の表示を担当します。
+
 ## 作図とネットリスト生成
 
 `draft.js` が接続と生成、`builder.js` と `builder.css` が作図画面です。部品を増やす場合は定義の端子順、記号、取込と再解析を同時に確認します。`node tests/draft.test.js` で接続・検査・再取込を確認できます。Playwright と Chromium がある環境では `python3 tests/draft_e2e.py` で実際に部品を置き、配線し、.cir と JSON を保存して再度読み込みます。環境変数 CHROMIUM で実行ファイルを指定できます。CIR_FILE を指定すると試験の分圧回路をそのファイルに保存します。
@@ -38,7 +54,7 @@ python -m playwright install chromium
 python tests/browser_e2e.py
 ```
 
-インストール済みの Chromium を使う場合は、環境変数 `CHROMIUM` に実行ファイルのパスを設定できます。試験中の CDN リクエストは遮断します。外部ライブラリを更新したときは、通常のブラウザでも D3、dagre、ELK の読み込みと描画を別に確認してください。
+インストール済みの Chromium を使う場合は、環境変数 `CHROMIUM` に実行ファイルのパスを設定できます。描画試験 browser_e2e.py では CDN リクエストを遮断します。外部ライブラリを更新したときは、通常のブラウザでも D3、dagre、ELK の読み込みと描画を別に確認してください。
 
 ## 変更する場所
 
