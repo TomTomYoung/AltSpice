@@ -190,8 +190,8 @@
       } catch (error) {
         if (warnings) warnings.push({
           code: 'PARAM_EXPRESSION_UNSUPPORTED',
-          lineNumber: context && context.lineNumber ? context.lineNumber : null,
-          message: `Could not evaluate parameter ${assignment.name}=${assignment.expression}${context && context.scope ? ` in ${context.scope}` : ''}: ${error.message}`
+          lineNumber: assignment.lineNumber || context?.lineNumber || null,
+          message: `${assignment.name}=${assignment.expression} を評価できません（${context?.scope || 'PARAM'}）。${error.message}`
         });
       }
     });
@@ -207,7 +207,7 @@
         if (warnings) warnings.push({
           code: 'PARAM_SUBSTITUTION_UNRESOLVED',
           lineNumber: context && context.lineNumber ? context.lineNumber : null,
-          message: `Could not resolve ${match}${context && context.componentId ? ` for ${context.componentId}` : ''}: ${error.message}`
+          message: `${context?.componentId || ''} の ${match} を置き換えられません。${error.message}`
         });
         return match;
       }
@@ -233,7 +233,8 @@
   function assignmentsFromDirectives(directives) {
     return (directives || [])
       .filter(directive => String(directive.command || '').toUpperCase() === 'PARAM')
-      .flatMap(directive => splitAssignments(directive.expression || directive.tokens || []));
+      .flatMap(directive => splitAssignments(directive.expression || directive.tokens || [])
+        .map(a => ({ ...a, lineNumber: directive.lineNumber })));
   }
 
   function resolveComponentFields(component, environment, warnings) {
@@ -272,11 +273,14 @@
     clone.id = `${path}/${component.id}`;
     clone.pins = {};
     Object.entries(component.pins || {}).forEach(([pin, nodeId]) => { clone.pins[pin] = mapNode(nodeId, portMap, path); });
-    const pinValues = Object.values(clone.pins);
-    clone.node1 = pinValues[0] || null;
-    clone.node2 = pinValues[1] || null;
-    clone.node3 = pinValues[2] || null;
-    clone.node4 = pinValues[3] || null;
+    // B/G is the graph hub for Q/M. Preserve that ordering and explicit
+    // port order even when formal names look like numeric object keys.
+    for (const field of ['node1', 'node2', 'node3', 'node4']) {
+      if (component[field] != null) clone[field] = mapNode(component[field], portMap, path);
+    }
+    if (clone.pins.CP != null) {
+      clone.control = { ...clone.control, positiveNode: clone.pins.CP, negativeNode: clone.pins.CN };
+    }
     if ((component.type === 'F' || component.type === 'H') && component.controlSource) {
       clone.controlSource = `${path}/${component.controlSource}`;
       if (clone.control) clone.control = { ...clone.control, source: clone.controlSource };
@@ -289,7 +293,18 @@
     return (visibleSubcircuits || {})[canonical(name)] || null;
   }
 
-  function elaborateSubcircuitInstance(instance, definition, parentEnvironment, actualPins, path, visibleSubcircuits, warnings, output) {
+  function elaborateSubcircuitInstance(instance, definition, parentEnvironment, actualPins, path, visibleSubcircuits, warnings, output, ancestors = []) {
+    if (!definition.components.length || output.instances.length >= 2048) {
+      const pending = ancestors.length
+        ? { ...instance, id: path, pins: { ...actualPins } }
+        : { ...instance };
+      output.components.push({ ...pending, resolved: false });
+      output.unresolvedInstances.push(path);
+      warnings.push({ code: !definition.components.length ? 'SUBCKT_EMPTY' : 'SUBCKT_LIMIT',
+        lineNumber: instance.lineNumber, message: `${path} は${!definition.components.length ? '内部に表示できる部品がない' : '展開上限に達した'}ためブロックで表示します。` });
+      return;
+    }
+    const stack = [...ancestors, definition];
     const binding = definitionEnvironment(definition, parentEnvironment, splitAssignments(instance.parameters || []), warnings, path);
     const portMap = {};
     (definition.ports || []).forEach(port => {
@@ -302,19 +317,25 @@
     (definition.components || []).forEach(component => {
       if (component.type === 'X') {
         const nestedDefinition = resolveDefinition(component.subcircuit, nestedVisible);
-        if (!nestedDefinition) {
+        const recursive = stack.includes(nestedDefinition);
+        const limit = stack.length >= 32 || output.instances.length >= 2048;
+        if (!nestedDefinition || !component.resolved || recursive || limit) {
+          if (recursive || limit) warnings.push({
+            lineNumber: component.lineNumber,
+            code: recursive ? 'SUBCKT_RECURSIVE' : 'SUBCKT_LIMIT',
+            message: `${path}/${component.id} は${recursive ? '循環参照' : '展開上限'}のためブロック表示を維持します。`
+          });
           const unresolved = cloneWithMappedPins(component, binding.environment, portMap, path, warnings);
           unresolved.resolved = false;
           output.components.push(unresolved);
           output.unresolvedInstances.push(unresolved.id);
           return;
         }
-        const mappedValues = Object.values(component.pins || {}).map(localNode => mapNode(localNode, portMap, path));
         const nestedActual = {};
-        (nestedDefinition.ports || []).forEach((formal, index) => {
-          if (mappedValues[index] !== undefined) nestedActual[formal] = mappedValues[index];
-        });
-        elaborateSubcircuitInstance(component, nestedDefinition, binding.environment, nestedActual, `${path}/${component.id}`, nestedVisible, warnings, output);
+        for (const port of nestedDefinition.ports) {
+          nestedActual[port] = mapNode(component.pins[port], portMap, path);
+        }
+        elaborateSubcircuitInstance(component, nestedDefinition, binding.environment, nestedActual, `${path}/${component.id}`, nestedVisible, warnings, output, stack);
         return;
       }
       output.components.push(cloneWithMappedPins(component, binding.environment, portMap, path, warnings));
@@ -322,7 +343,7 @@
   }
 
   function buildNodeRegistry(components) {
-    const nodes = {};
+    const nodes = Object.create(null);
     (components || []).forEach(component => {
       Object.entries(component.pins || {}).forEach(([pin, nodeId]) => {
         const id = String(nodeId);
@@ -338,7 +359,8 @@
   function resolveParseResult(parseResult) {
     const result = parseResult;
     const warnings = result.warnings || (result.warnings = []);
-    const topAssignments = topLevelParameterDirectives(result).flatMap(directive => splitAssignments(directive.expression));
+    const topAssignments = topLevelParameterDirectives(result).flatMap(directive => splitAssignments(directive.expression)
+      .map(a => ({ ...a, lineNumber: directive.lineNumber })));
     const top = evaluateAssignments(topAssignments, {}, warnings, { scope: 'top-level' });
     result.parameters = top.resolved;
     result.parameterEnvironment = top.environment;
@@ -362,7 +384,7 @@
         return;
       }
       const definition = resolveDefinition(component.subcircuit, result.subcircuits || {});
-      if (!definition) {
+      if (!definition || !component.resolved) {
         elaboration.components.push({ ...component, pins: { ...(component.pins || {}) } });
         elaboration.unresolvedInstances.push(component.id);
         return;
@@ -371,6 +393,7 @@
     });
     elaboration.nodes = buildNodeRegistry(elaboration.components);
     result.elaboration = elaboration;
+    result.warnings = [...new Map(warnings.map(w => [JSON.stringify(w), w])).values()];
     return result;
   }
 
