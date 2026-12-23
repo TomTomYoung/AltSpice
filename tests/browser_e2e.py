@@ -71,6 +71,58 @@ def main():
         page.click("#reset-view")
         assert download(page, "#export-svg-button") == svg
 
+        # Change appearances and add marks after panning and zooming.
+        original = page.input_value("#spice-code")
+        page.click('[data-row="R1"]')
+        page.select_option('#part-style', 'resistor-zig')
+        page.click('#symbols')
+        assert page.locator('.sl-list button').count() >= 284
+        page.fill('#symbol-library [type=search]', 'ＬＥＤ')
+        page.click('[data-symbol=led]')
+        page.click('.sl-angle')
+        page.select_option('.sl-anchor', 'A')
+        page.click('.sl-place')
+        sheet = page.locator('#circuit-svg').bounding_box()
+        x, y = round(sheet['x']) + 120, round(sheet['y']) + 120
+        page.mouse.move(x, y)
+        assert b'move-preview' not in page.evaluate('exportDrawing().blob.text()').encode()
+        page.keyboard.down('Shift')
+        page.mouse.click(x, y)
+        page.keyboard.up('Shift')
+        page.mouse.click(x + 200, y)
+        assert page.locator('[data-mark]').count() == 2
+        led = page.locator('[data-mark] g').first
+        assert page.evaluate("""([x,y]) => {
+            const p = new DOMPoint(-32,0).matrixTransform(document.querySelector('[data-mark] g').getScreenCTM());
+            return Math.hypot(p.x-x, p.y-y)<1;
+        }""", [x, y])
+        start = led.get_attribute('transform')
+        drag(page, '[data-mark]', 44, 30)
+        assert led.get_attribute('transform') != start
+        page.click('#inspector .delete-mark')
+        assert page.locator('[data-mark]').count() == 1
+        page.click('#undo')
+        assert page.locator('[data-mark]').count() == 2
+        page.click('#redo')
+        saved = download(page, "#export-svg-button")
+        assert b'data-symbol-id="led"' in saved and b'data-part-style="resistor-zig"' in saved
+        assert b'part-target' not in saved and b'move-preview' not in saved
+        assert download(page, '#save').decode() == original
+        page.select_option("#layout-type", "grid")
+        assert page.is_disabled('#symbols') and not page.locator('[data-mark]').count()
+        page.select_option("#layout-type", "schematic")
+        assert page.locator('[data-mark]').count() == 1
+        page.click('#symbols')
+        page.click('.sl-place')
+        page.keyboard.press('Escape')
+        assert not page.locator('.move-preview').count()
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        page.select_option('#examples', 'divider')
+        assert page.input_value('#spice-code') == original and page.locator('[data-mark]').count() == 1
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.select_option('#examples', 'divider')
+        assert not page.locator('[data-mark]').count() and page.input_value('#spice-code') != original
+
         for key in ["legacy", "bjt", "rc", "divider", "dependent", "cell"]:
             page.select_option("#examples", key)
             stats = page.evaluate("lastSchematicRoutingStats")

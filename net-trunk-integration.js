@@ -54,7 +54,9 @@ function drawSchematicSymbol(parent, part) {
   g.appendChild(createSvgElement('rect', { x: part.box.x1, y: part.box.y1, width: 2 * part.rx,
     height: 2 * part.ry, rx: 5, fill: 'transparent', class: 'part-target' }));
   const passive = { R: drawResistor, C: drawCapacitor, D: drawDiode, L: drawInductor }[c.type];
-  if (passive) passive(g, pair.terminal1, pair.terminal2, c.id, c.value);
+  if (passive) {
+    if (!styledPart(g, part)) passive(g, pair.terminal1, pair.terminal2, c.id, c.value);
+  }
   else if (c.type === 'Q') {
     drawBJTTransistor(g, x, y, c.id, c.value, c.subtype);
     if (c.pins.S != null) {
