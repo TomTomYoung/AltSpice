@@ -83,8 +83,9 @@ RL OUT 0 10k
           <label class="check"><input type="checkbox" id="expand" disabled>サブ回路を展開</label>
         </div>
         <div class="tools">
-          <button id="undo" data-icon="undo" title="部品移動を取り消す" aria-label="部品移動を取り消す" disabled></button>
-          <button id="redo" data-icon="redo" title="部品移動をやり直す" aria-label="部品移動をやり直す" disabled></button>
+          <button id="symbols" title="記号ライブラリから図面注記を配置" disabled>＋ 記号</button>
+          <button id="undo" data-icon="undo" title="図面の編集を取り消す" aria-label="図面の編集を取り消す" disabled></button>
+          <button id="redo" data-icon="redo" title="図面の編集をやり直す" aria-label="図面の編集をやり直す" disabled></button>
           <button id="reset-positions-button" data-icon="reset" title="配置を初期状態に戻す" disabled>再配置</button>
           <button id="focus" data-icon="focus" title="図を広げる / 戻す" aria-label="図を広げる" aria-pressed="false"></button>
         </div>
@@ -177,6 +178,8 @@ RL OUT 0 10k
   <script src="device-symbols.js"></script>
   <script src="manual-layout.js"></script>
   <script src="layout-engine.js"></script>
+  <script src="vector-symbols.js"></script>
+  <script src="annotations.js"></script>
   <script src="workbench.js"></script>
   <script src="app.js"></script>
   <script src="obstacle-routing-integration.js"></script>

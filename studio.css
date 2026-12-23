@@ -164,3 +164,11 @@ footer { min-height: 39px; padding: 9px 17px; border-top: 1px solid var(--edge);
   .tools:last-child { margin-left: auto }
   .tools button { padding-inline: 5px }
 }
+
+#symbols { background: var(--mint); color: var(--teal); padding-inline: 10px }
+#symbols:enabled:hover { background: #cbf1e7 }
+#part-style { font-size: 12px; max-width: 166px; color: #1d4b61 }
+#circuit-svg [data-mark] { cursor: move }
+#circuit-svg [data-mark].hot .part-target { stroke: #008975; stroke-dasharray: 4 3; stroke-width: 1 }
+#inspector .delete-mark { color: #aa3828; background: #fff0ea }
+#symbol-library input[type=search] { cursor: text }

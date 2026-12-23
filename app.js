@@ -34,9 +34,10 @@ function clearSchematic() {
 }
 
 function parseSpiceCode() {
-  clearMoves();
-  ui('error').hidden = true;
   const input = ui('spice-code').value;
+  if (!replaceDrawing(input)) return;
+  if (input !== inputSnapshot) clearMoves();
+  ui('error').hidden = true;
   let result;
   try {
     result = SpiceParser.parseSpiceNetlist(input);
@@ -266,6 +267,7 @@ function exportDrawing() {
   group.removeAttribute('transform');
   group.querySelectorAll('.hot,.muted').forEach(el => el.classList.remove('hot', 'muted'));
   group.querySelectorAll('.part-target, .move-preview').forEach(el => el.remove());
+  group.querySelectorAll('[data-mark]').forEach(el => el.removeAttribute('transform'));
   copy.appendChild(group);
   const blob = new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml;charset=utf-8' });
   return { width, height, blob };
@@ -313,7 +315,7 @@ function handleSvgMouseDown(event) {
   if (event.button !== 0) return;
   moved = false;
   dragStart = { x: event.clientX, y: event.clientY };
-  if (startPartMove(event)) return;
+  if (startMarkMove(event) || startPartMove(event)) return;
   if (currentLayoutType === 'manual') {
     const point = eventToCircuitPoint(event);
     const clickedNode = Object.keys(nodePositions).find(nodeId => {
@@ -332,9 +334,10 @@ function handleSvgMouseDown(event) {
 }
 
 function handleMouseMove(event) {
-  if (!isDragging && !draggedNode && !partGesture) return;
+  if (!isDragging && !draggedNode && !partGesture && !markDrag) return;
   if (!moved && Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) < 3) return;
   moved = true;
+  if (markDrag) return previewMarkMove(event);
   if (partGesture) return previewPartMove(event);
   if (draggedNode && currentLayoutType === 'manual') {
     const point = eventToCircuitPoint(event);
@@ -351,6 +354,7 @@ function handleMouseMove(event) {
 }
 
 function handleMouseUp(event) {
+  endMarkMove(event);
   endPartMove(event);
   draggedNode = null;
   isDragging = false;
@@ -512,6 +516,7 @@ function drawCircuit() {
 
   if (currentLayoutType === 'schematic') {
     renderSchematic(group, components, window.lastSchematicLayout);
+    drawMarks(group);
   } else {
     document.getElementById('routing-warning').hidden = true;
     drawGrid(group);

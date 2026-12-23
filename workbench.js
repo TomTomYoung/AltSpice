@@ -118,7 +118,7 @@ function selectItem(kind, id, jump = false) {
   for (const item of svgElement.querySelectorAll('[data-net], [data-component]')) {
     const hit = item.hasAttribute('data-net') ? activeNets.has(item.dataset.net) : activeParts.has(item.dataset.component);
     item.classList.toggle('hot', hit);
-    item.classList.toggle('muted', Boolean(kind && !hit));
+    item.classList.toggle('muted', Boolean(kind && kind !== 'mark' && !hit));
   }
   for (const row of document.querySelectorAll('[data-row]')) {
     row.classList.toggle('selected', activeParts.has(row.dataset.row));
@@ -128,6 +128,10 @@ function selectItem(kind, id, jump = false) {
   }
   const info = ui('inspector');
   info.replaceChildren();
+  for (const el of svgElement.querySelectorAll('[data-mark]')) {
+    el.classList.toggle('hot', kind === 'mark' && el.dataset.mark === id);
+  }
+  if (kind === 'mark') return inspectMark(info, id);
   if (!part && !net) {
     info.append(icon('pointer'), currentLayoutType === 'schematic'
       ? '部品をドラッグして移動。部品や配線を選ぶと接続先を確認できます。' : 'ドラッグで移動、ホイールで拡大・縮小できます。');
@@ -142,6 +146,7 @@ function selectItem(kind, id, jump = false) {
     for (const [pin, node] of Object.entries(part.pins)) {
       links.append(action(pin + ' → ' + node, () => selectItem('net', node)));
     }
+    styleSelector(part, links);
     if (part.parameterBindings) {
       for (const [key, value] of Object.entries(part.parameterBindings)) links.append(element('span', key + '=' + value));
     }
@@ -191,6 +196,7 @@ function updateState() {
   const valid = !!svgElement.firstElementChild && inputSnapshot !== null && inputSnapshot === ui('spice-code').value;
   const count = Number(ui('issue-count').textContent);
   for (const id of ['export-svg-button', 'export-png-button', 'reset-positions-button']) ui(id).disabled = !valid;
+  ui('symbols').disabled = !valid || currentLayoutType !== 'schematic';
   ui('expand').disabled = !valid || !window.lastSpiceParseResult?.components.some(c => c.type === 'X' && c.resolved);
   ui('state').textContent = inputSnapshot === null ? '未描画' : !valid ? '編集中 · 図は前回の解析結果です'
     : count ? '診断 ' + count + ' 件を確認してください' : '描画済み　' + components.length + ' 部品 ・ ' + Object.keys(nodes).length + ' ネット';
@@ -225,6 +231,7 @@ function updateDiagnostics(warnings) {
 
 function readSource(text, name) {
   if (ui('spice-code').value !== originalText && !confirm('編集中のネットリストを置き換えますか？')) return;
+  if (!replaceDrawing(text)) return;
   ui('spice-code').value = text;
   originalText = ui('spice-code').value;
   sourceName = name;
@@ -236,6 +243,7 @@ function readSource(text, name) {
 
 function setupWorkbench() {
   const code = ui('spice-code');
+  ui('symbols').addEventListener('click', openMarks);
   ui('undo').addEventListener('click', () => stepMoves(previousMoves, nextMoves));
   ui('redo').addEventListener('click', () => stepMoves(nextMoves, previousMoves));
   for (const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon));
@@ -264,6 +272,9 @@ function setupWorkbench() {
       ui(e.shiftKey ? 'redo' : 'undo').click();
     }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); parseSpiceCode(); }
+    if (e.key === 'Delete' && selection?.kind === 'mark' && !e.target.closest('input,textarea,select')) {
+      changeMark(selection.id, null);
+    }
     if (e.key === 'Escape') {
       selectItem(null);
       if (document.body.classList.contains('expanded')) ui('focus').click();
@@ -285,7 +296,10 @@ function setupWorkbench() {
   ui('save').addEventListener('click', () => {
     saveBlob(new Blob([code.value], { type: 'text/plain;charset=utf-8' }), sourceName + '.cir');
   });
-  ui('expand').addEventListener('change', parseSpiceCode);
+  ui('expand').addEventListener('change', () => {
+    clearMoves();
+    parseSpiceCode();
+  });
   ui('focus').addEventListener('click', () => {
     const expanded = document.body.classList.toggle('expanded');
     ui('focus').setAttribute('aria-pressed', String(expanded));
@@ -293,6 +307,8 @@ function setupWorkbench() {
   });
   svgElement.addEventListener('click', e => {
     if (moved) return;
+    const mark = e.target.closest('[data-mark]');
+    if (mark) return selectItem('mark', mark.dataset.mark);
     const el = e.target.closest('[data-component],[data-net]');
     if (!el) selectItem(null);
     else if (el.hasAttribute('data-net')) selectItem('net', el.dataset.net);
@@ -313,8 +329,16 @@ function updateMoveButtons() {
   ui('redo').disabled = !nextMoves.length || currentLayoutType !== 'schematic';
 }
 
+function replaceDrawing(text) {
+  if (text === inputSnapshot) return true;
+  if ((marks.size || partStyles.size) && !confirm('別の原文を描画すると、図面注記と記号の変更が消えます。続けますか？')) return false;
+  marks = new Map();
+  partStyles = new Map();
+  return true;
+}
+
 function clearMoves() {
-  partMoves.clear();
+  partMoves = new Map();
   previousMoves.length = nextMoves.length = 0;
   updateMoveButtons();
 }
@@ -328,10 +352,16 @@ function applyMoves() {
   updateMoveButtons();
 }
 
+function rememberDrawing() {
+  previousMoves.push({ partMoves, marks, partStyles });
+  if (previousMoves.length > 80) previousMoves.shift();
+  nextMoves.length = 0;
+}
+
 function stepMoves(from, to) {
   if (!from.length || currentLayoutType !== 'schematic') return;
-  to.push(partMoves);
-  partMoves = from.pop();
+  to.push({ partMoves, marks, partStyles });
+  ({ partMoves, marks, partStyles } = from.pop());
   applyMoves();
 }
 
@@ -371,9 +401,7 @@ function endPartMove(event) {
   partGesture = null;
   ghost?.remove();
   if (!target || !moved || !['pointerup', 'mouseup'].includes(event.type)) return;
-  previousMoves.push(partMoves);
-  if (previousMoves.length > 80) previousMoves.shift();
-  nextMoves.length = 0;
+  rememberDrawing();
   partMoves = new Map(partMoves).set(id, target);
   applyMoves();
   selectItem('part', id, true);

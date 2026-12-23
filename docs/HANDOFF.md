@@ -6,6 +6,17 @@
 
 `index.html` を直接開きます。通常の起動にはビルド不要です。配布用の単一ファイルはリポジトリ直下で `node tools/standalone.js` を実行して生成します。出力はカレントディレクトリの `Spice.html` です。元の HTML とスクリプトの順序を共有し、既存ファイルを上書きしません。
 
+## 記号の更新
+
+記号と選択画面の原本は [TomTomYoung/vector](https://github.com/TomTomYoung/vector) の `src/model/symbols/` と `src/ui/symbolBrowser.js` にあります。信頼できるチェックアウトを隣の `../vector` に用意し、Node.js 24で次を実行します。実行時にVectorは不要です。
+
+```sh
+node tools/sync-symbols.mjs ../vector
+node tools/sync-symbols.mjs ../vector --check
+```
+
+`vector-symbols.js` は評価済みSVGパスと検索画面を含む生成物です。手で編集せず再生成します。接続済み部品の選択肢や描画方向は `annotations.js` で管理します。新しい記号を追加するときは端子の順序と既存の配線用の余白を確認してください。
+
 ## 回帰テスト
 
 GitHub Actions の [.github/workflows/test.yml](../.github/workflows/test.yml) は Node.js 22 と jsdom 24.1.3 を使用します。ローカルではリポジトリ直下から次を実行します。

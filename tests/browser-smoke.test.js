@@ -172,4 +172,36 @@ subcktWires.forEach(line => {
   );
 });
 
+// Replacement symbols use the same endpoints, obstacles and wire segments.
+{
+  const doc = window.document;
+  doc.getElementById('spice-code').value = 'V1 p 0 5\nR1 p a 1000\nD1 a b DIO\nC1 b 0 1u\nL1 0 b 1m';
+  doc.getElementById('parse-button').click();
+  const raw = doc.getElementById('spice-code').value;
+  const snapshot = () => JSON.stringify([window.lastSchematicGeometry, window.lastSpiceParseResult]);
+  const before = snapshot();
+  let count = 0;
+  for (const id of ['R1','C1','L1','D1']) {
+    doc.querySelector('[data-row="'+id+'"]').click();
+    const styles = [...doc.getElementById('part-style').options].map(o => o.value).slice(1);
+    for (const name of styles) {
+      const select = doc.getElementById('part-style');
+      select.value = name;
+      select.dispatchEvent(new window.Event('change'));
+      assert.ok(doc.querySelector('[data-component="'+id+'"] [data-part-style="'+name+'"] path'));
+      assert.equal(snapshot(), before, name);
+      count++;
+    }
+  }
+  assert.equal(count, 24);
+  window.changeMark('test', { id: 'fan', x: 140, y: 320, size: 64 });
+  assert.ok(doc.querySelector('[data-mark=test]'));
+  doc.getElementById('undo').click();
+  assert.equal(doc.querySelector('[data-mark=test]'), null);
+  doc.getElementById('redo').click();
+  assert.ok(doc.querySelector('[data-mark=test]'));
+  assert.equal(doc.getElementById('spice-code').value, raw);
+  assert.equal(snapshot(), before);
+}
+
 console.log('browser smoke test: OK');
