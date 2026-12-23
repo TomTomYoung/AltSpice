@@ -287,6 +287,7 @@ function generateDagreLayout() {
 }
 
 function generateElkLayout() {
+  const revision = layoutRevision;
   if (typeof ELK === 'undefined') {
     generateForceLayout();
     return;
@@ -311,6 +312,7 @@ function generateElkLayout() {
   const elk = new ELK();
   elk.layout(graph)
     .then(layout => {
+      if (revision !== layoutRevision) return;
       nodePositions = {};
       (layout.children || []).forEach(node => {
         nodePositions[node.id] = {
@@ -332,7 +334,9 @@ function generateElkLayout() {
       drawCircuit();
     })
     .catch(error => {
-      console.error('ELKレイアウトエラー:', error);
+      if (revision !== layoutRevision) return;
+      ui('library-note').hidden = false;
+      ui('library-note').textContent = 'ELK 配置に失敗したため、内蔵の力指向配置を表示しています。';
       generateForceLayout();
     });
 }

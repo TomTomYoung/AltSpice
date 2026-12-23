@@ -23,19 +23,22 @@
     const physicalLines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
     const logicalLines = [];
 
+    let ended = false;
     physicalLines.forEach((rawLine, index) => {
-      const trimmed = rawLine.trim();
+      if (ended) return;
+      const trimmed = rawLine.replace(/;.*$/, '').trim();
       if (!trimmed || trimmed.startsWith('*')) return;
 
       if (trimmed.startsWith('+')) {
         if (logicalLines.length === 0) {
-          throw new SpiceParseError('continuation line has no preceding statement', index + 1, rawLine);
+          throw new SpiceParseError('継続行の前に元の行がありません。', index + 1, rawLine);
         }
         logicalLines[logicalLines.length - 1].text += ` ${trimmed.slice(1).trim()}`;
         logicalLines[logicalLines.length - 1].physicalLines.push(index + 1);
         return;
       }
 
+      if (/^\.end(?:\s|$)/i.test(trimmed)) ended = true;
       logicalLines.push({
         text: trimmed,
         lineNumber: index + 1,
@@ -83,7 +86,7 @@
   function requireTokens(tokens, minimum, logicalLine, description) {
     if (tokens.length < minimum) {
       throw new SpiceParseError(
-        `${description} requires at least ${minimum - 1} fields after the element name`,
+        `${tokens[0]}（${description}）には名前の後に少なくとも ${minimum - 1} 項目必要です。`,
         logicalLine.lineNumber,
         logicalLine.text
       );
@@ -127,7 +130,7 @@
       warnings.push({
         lineNumber: logicalLine.lineNumber,
         code: 'DEPENDENT_SOURCE_ADVANCED_UNSUPPORTED',
-        message: `${component.id} uses an advanced ${component.type} source form; only its output terminals are currently elaborated.`
+        message: `${component.id} は未対応の制御式を含むため、出力端子だけを描画します。`
       });
       return;
     }
@@ -171,7 +174,7 @@
   }
 
   function isParameterAssignmentStart(token) {
-    return /^[A-Za-z][A-Za-z0-9!#$%\[\]_]*=/.test(String(token || ''));
+    return /^params:$/i.test(token) || /^[A-Za-z_][A-Za-z0-9!#$%\[\]_]*=/.test(String(token || ''));
   }
 
   function parseSubcircuitInstance(component, tokens, logicalLine, warnings, context) {
@@ -187,7 +190,7 @@
 
     const subcircuitIndex = firstParameterIndex >= 0 ? firstParameterIndex - 1 : tokens.length - 1;
     if (subcircuitIndex < 2) {
-      throw new SpiceParseError('subcircuit instance requires at least one node and a subcircuit name', logicalLine.lineNumber, logicalLine.text);
+      throw new SpiceParseError('サブ回路には接続先と定義名が必要です。', logicalLine.lineNumber, logicalLine.text);
     }
 
     const actualNodes = tokens.slice(1, subcircuitIndex);
@@ -202,33 +205,34 @@
     component.parameters = tokens.slice(subcircuitIndex + 1);
     component.pins = {};
 
+    const matched = definition && definition.ports.length === actualNodes.length;
     actualNodes.forEach((nodeId, index) => {
-      const pinName = definition && definition.ports && definition.ports[index] !== undefined
+      const pinName = matched
         ? definition.ports[index]
         : String(index + 1);
       component.pins[pinName] = nodeId;
     });
 
-    component.portOrder = definition && definition.ports
+    component.portOrder = matched
       ? definition.ports.slice()
       : Object.keys(component.pins);
     component.node1 = actualNodes[0] || null;
     component.node2 = actualNodes[1] || null;
     component.node3 = actualNodes[2] || null;
     component.node4 = actualNodes[3] || null;
-    component.resolved = Boolean(definition);
+    component.resolved = Boolean(matched);
 
     if (!definition) {
       warnings.push({
         lineNumber: logicalLine.lineNumber,
         code: 'SUBCKT_UNRESOLVED',
-        message: `Subcircuit instance ${component.id} references ${subcircuitName}, which is not visible in this scope.`
+        message: `${component.id} が参照する ${subcircuitName} の定義が見つかりません。`
       });
     } else if (definition.ports.length !== actualNodes.length) {
       warnings.push({
         lineNumber: logicalLine.lineNumber,
         code: 'SUBCKT_PORT_COUNT_MISMATCH',
-        message: `Subcircuit instance ${component.id} connects ${actualNodes.length} nodes to ${subcircuitName}, which declares ${definition.ports.length} ports.`
+        message: `${component.id} の接続数は ${actualNodes.length}、${subcircuitName} の端子数は ${definition.ports.length} です。展開を保留しました。`
       });
     }
   }
@@ -309,7 +313,7 @@
           warnings.push({
             lineNumber: logicalLine.lineNumber,
             code: 'Q_OPTIONAL_SUBSTRATE_AMBIGUOUS',
-            message: `BJT ${tokens[0]} has extra fields but its model is not declared with .MODEL; interpreting ${tokens[4]} as the model name.`
+            message: `${tokens[0]} の .MODEL がないため、${tokens[4]} をモデル名とみなします。基板端子の有無を確認してください。`
           });
         }
 
@@ -354,17 +358,14 @@
       }
 
       default: {
-        requireTokens(tokens, 3, logicalLine, `element ${component.id}`);
-        component.kind = 'generic';
-        component.pins = { 1: tokens[1], 2: tokens[2] };
-        component.node1 = tokens[1];
-        component.node2 = tokens[2];
-        component.value = tokens.slice(3).join(' ');
+        // K, W, etc. can refer to devices, not nets. Keep the original
+        // statement in logicalLines and never guess its pin mapping.
         warnings.push({
           lineNumber: logicalLine.lineNumber,
-          code: 'GENERIC_ELEMENT',
-          message: `Element ${component.id} (${component.type}) is represented as a generic two-terminal element.`
+          code: 'UNSUPPORTED_ELEMENT',
+          message: `${component.id} は未対応の素子です。接続を推測せず、図から除外しました。`
         });
+        return null;
       }
     }
 
@@ -402,9 +403,13 @@
       }
     }
 
+    const ports = tokens.slice(2, parameterStart);
+    if (new Set(ports).size !== ports.length) {
+      throw new SpiceParseError('サブ回路の端子名が重複しています。', logicalLine.lineNumber, logicalLine.text);
+    }
     return {
       name: tokens[1],
-      ports: tokens.slice(2, parameterStart),
+      ports,
       parameterTokens: tokens.slice(parameterStart),
       raw: logicalLine.text,
       lineNumber: logicalLine.lineNumber
@@ -439,10 +444,17 @@
       }
 
       const directive = parseDirective(logicalLine);
+      if (['INCLUDE', 'INC', 'LIB', 'IF', 'ELSEIF', 'ELSE', 'FUNC'].includes(directive.command)) {
+        warnings.push({ lineNumber: logicalLine.lineNumber, code: 'UNSUPPORTED_DIRECTIVE',
+          message: `.${directive.command} は評価されません。外部定義の欠落や条件分岐の両側の描画に注意してください。` });
+      }
       if (directive.command === 'SUBCKT') {
         const header = parseSubcircuitHeader(logicalLine);
         const parent = stack[stack.length - 1];
         const key = canonicalSubcircuitKey(header.name);
+        if (Object.hasOwn(parent.subcircuits, key)) {
+          throw new SpiceParseError('同じ範囲に同名のサブ回路があります。', logicalLine.lineNumber, logicalLine.text);
+        }
         const child = createScope(header.name, header, parent);
         parent.subcircuits[key] = child;
         stack.push(child);
@@ -454,7 +466,7 @@
           warnings.push({
             lineNumber: logicalLine.lineNumber,
             code: 'SUBCKT_ENDS_WITHOUT_SUBCKT',
-            message: '.ENDS has no matching .SUBCKT.'
+            message: '.ENDS に対応する .SUBCKT がありません。'
           });
           return;
         }
@@ -472,7 +484,7 @@
       warnings.push({
         lineNumber: unclosed.lineNumber,
         code: 'SUBCKT_UNCLOSED',
-        message: `Subcircuit ${unclosed.name} has no matching .ENDS.`
+        message: `${unclosed.name} に対応する .ENDS がありません。`
       });
     }
 
@@ -495,13 +507,20 @@
     const visibleModels = { ...(inheritedModels || {}), ...localModels };
     const visibleSubcircuits = { ...(inheritedSubcircuits || {}), ...scope.subcircuits };
     const components = [];
-    const nodes = {};
+    const nodes = Object.create(null);
+    const names = new Set();
 
     scope.lines.forEach(logicalLine => {
       if (logicalLine.text.startsWith('.')) return;
       const component = parseComponent(logicalLine, visibleModels, warnings, {
         subcircuits: visibleSubcircuits
       });
+      if (!component) return;
+      const key = component.id.toLowerCase();
+      if (names.has(key)) {
+        throw new SpiceParseError(`部品名 ${component.id} が重複しています。`, component.lineNumber, component.raw);
+      }
+      names.add(key);
       components.push(component);
       Object.entries(component.pins).forEach(([pinName, nodeId]) => {
         registerNode(nodes, nodeId, component.id, pinName);

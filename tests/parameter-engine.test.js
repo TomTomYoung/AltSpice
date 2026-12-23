@@ -127,4 +127,26 @@ testLocalNodeNamesBecomeHierarchical();
 testNestedSubcircuitElaboration();
 testUnsupportedExpressionIsPreserved();
 
+
+// A broken instance must remain visible, without invented local connections.
+{
+  const parse = text => require('../parameter-engine').resolveParseResult(
+    require('../parser').parseSpiceNetlist(text));
+  const cycle = parse('.subckt LOOP a b\nX2 a b LOOP\n.ends\nX1 in 0 LOOP');
+  assert.ok(cycle.warnings.some(w => w.code === 'SUBCKT_RECURSIVE' && w.lineNumber === 2));
+  assert.equal(cycle.elaboration.components[0].id, 'X1/X2');
+  assert.deepEqual(cycle.elaboration.unresolvedInstances, ['X1/X2']);
+  const mismatch = parse('.subckt BUF a b\nR1 a b 1k\n.ends\nX1 in BUF');
+  assert.equal(mismatch.elaboration.components[0].id, 'X1');
+  assert.ok(!mismatch.elaboration.nodes['X1:b']);
+  const nested = parse('.subckt AMP 2 1\nQ1 2 1 0 N\n.ends\n.subckt OUT a b\nX2 a b AMP\n.ends\nX1 vin out OUT');
+  const q = nested.elaboration.components[0];
+  assert.deepEqual([q.id, q.pins.C, q.pins.B, q.node1, q.node2], ['X1/X2/Q1', 'vin', 'out', 'out', 'vin']);
+  const bad = parse('* comment\n.PARAM bad={unknown}\nV1 p 0 {bad}');
+  assert.ok(bad.warnings.some(w => w.lineNumber === 2));
+}
+
+const empty = resolve('.subckt EMPTY a b\n.ends\nX1 p q EMPTY');
+assert.equal(empty.elaboration.components[0].id, 'X1');
+assert.ok(empty.warnings.some(w => w.code === 'SUBCKT_EMPTY'));
 console.log('parameter engine tests: OK');

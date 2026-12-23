@@ -1,435 +1,85 @@
 # Spice 現行仕様
 
-最終整理日: 2026-09-08
+2026年12月23日更新 · [操作ガイド](GUIDE.md) · [開発とテスト](HANDOFF.md)
 
-対象: normalized runtime（PR #1 統合済み）＋ `fix/rendering-audit` の描画修正
+## 入力から描画まで
 
-監査基準点: `77d13226a70aa38bd396023528cfe52ded5aebf8`。修正内容・未解消項目は [RENDERING_AUDIT.md](./RENDERING_AUDIT.md) を参照。
+入力はローカルのテキスト、出力は電気的な接続関係を表す SVG です。元の回路図の座標を復元したり、動作点・過渡応答・周波数応答を計算したりする機能はありません。解析結果は入力と表示の照合に使えます。シミュレータの構文検査や電気的な妥当性の判定は行いません。
 
-## 1. 目的
+1. `parser.js` が物理行を論理行にまとめ、定義の範囲ごとに素子と端子を確定します。
+2. `parameter-engine.js` が値を評価し、元の階層を保つモデルと展開用のモデルを用意します。`parameter-integration.js` がブラウザの解析呼び出しに組み込みます。
+3. `app.js` が表示対象を一つ選びます。`workbench.js` が同じ対象から部品表、ネット一覧、診断を作ります。
+4. `schematic-layout.js` が信号の段と電源の基準位置を決めます。`obstacle-routing-integration.js` が実際の部品位置、端子、幹線、枝線を決定します。
+5. `net-trunk-integration.js` が完成した線分を判定し、記号、接続点、交差、ラベルを SVG に描きます。ビュー操作とファイル保存は `app.js` が担当します。
 
-Spice は SPICE ネットリストを解析し、電気的接続関係を保持した読みやすい SVG 回路図をブラウザ上で生成するツールである。
+## 1. 入力行と定義の範囲
 
-主目的は以下である。
+- CRLF、CR は LF に揃えます。空行、先頭の空白を除いた `*` コメント、セミコロン以降を解析対象から外します。引用符内のセミコロンを保護する字句解析はありません。
+- 行頭の `+` は直前の論理行に連結します。先行行なしの継続はエラーです。行番号は1始まり、`lineNumber` は論理行の先頭、`physicalLines` は元の行番号列です。
+- 説明専用の無印タイトル行は想定しません。`.END` で解析を終了し、`.ENDS` はサブ回路を閉じます。原文保存には `.END` より後の入力も残ります。
+- 同じ範囲での部品名重複とサブ回路名重複は大文字・小文字を区別せずエラーにします。モデル名・サブ回路名・式中のパラメータ名は小文字のキーで検索します。ネット名とポート名は入力表記を維持し、文字の大小を区別します。
+- `.MODEL` はモデル名と型を記録します。内側から外側の定義を参照できます。内部のモデル・部品・ネットは上位の表に混ぜません。
+- `.INCLUDE`、`.INC`、`.LIB` の外部ファイル読み込み、`.IF` 系の条件評価、`.FUNC` の実行は行いません。条件分岐は両方の記述が解析対象になるため、必要な枝を選んだ入力を用意してください。
 
-1. SPICE の文字列トークン位置と描画処理を分離する。
-2. 部品、端子、ノード、モデル、サブ回路、パラメータを正規化した構造として扱う。
-3. 電源/GND/信号フローを意識した schematic-aware placement を行う。
-4. 部品を避ける直交配線と、可能な範囲での交差削減を行う。
-5. 多端子ネットを幹線＋枝線へ統合し、回路図としての可読性を上げる。
-6. 未対応 SPICE 構文を推測で電気ノード化せず、警告付きで安全に保持する。
+## 2. 部品と端子
 
-## 2. 非目標
+`parseSpiceNetlist(text)` の返り値には `components`、`nodes`、`directives`、`models`、`subcircuits`、`warnings`、`logicalLines` があります。電気的な接続の基準は各部品の `pins` です。`nodes[id].pins` は部品名と端子名を逆引きし、`connections` は同じ部品の重複を除きます。基準ノード `0` は明示的な接続がなくても登録されます。
 
-現行 Spice は SPICE シミュレータではない。
+| 種類 | 部品名に続く標準形 | 扱い |
+| --- | --- | --- |
+| R、C、L | `n1 n2 value` | 端子名は 1、2 |
+| V、I | `positive negative expression` | 電源式は末尾まで保持。正極から負極への向きが電流の基準方向 |
+| D | `A K model` | アノード、カソード。モデル名は端子に含めない |
+| Q | `C B E [S] model` | コレクタ、ベース、エミッタ、任意の基板。宣言済みモデルの位置で S を判定 |
+| M | `D G S B model` | ドレイン、ゲート、ソース、バルクを区別 |
+| E、G | `P N CP CN gain` | 電圧制御。出力2端子と制御2端子 |
+| F、H | `P N Vname gain` | 電流制御。出力2端子。Vname は `controlSource` に保持 |
+| X | `actual... subckt [params: name=value ...]` | 定義のポート順に実際の接続先を割り当てる |
 
-以下は現時点で行わない。
+E と H は電圧出力、G と F は電流出力です。E/G の一部の拡張形（VALUE、POLY、LAPLACE、TABLE など）は出力2端子と原文を保持し、制御入力の解釈を保留します。F/H の参照元が存在するかは検証しません。Q/M はモデル型が不明な場合に描画側が NPN/NMOS の記号を使います。基板付き BJT は回路図で S の端子位置を示します。
 
-- DC operating point 計算
-- transient 解析
-- AC 解析
-- 電圧/電流波形計算
-- 半導体デバイス方程式の数値解法
-- 収束計算
-- 元の回路図の幾何配置の完全復元
+B、J、K、S、W、T など未対応の素子は `UNSUPPORTED_ELEMENT` を返し、原文と論理行を残して図と部品表から省きます。例えば `K1 L1 L2 0.8` の L1、L2 はネットに登録しません。旧版の汎用2端子への置き換えを廃止しました。
 
-ネットリストは接続情報を持つが、元図の座標、配線経路、部品向き等を通常保持しない。したがって生成目標は「元図と同一」ではなく「トポロジー的に正しく読みやすい回路図」である。
+## 3. パラメータと階層
 
-## 3. 実行形態
-
-ブラウザで `index.html` を直接読み込む構成である。
-
-本体にビルドシステムや常駐サーバは不要である。D3.js、dagre、ELK は代替レイアウト用に CDN から読み込む。デフォルトの回路図レイアウトはこれら外部ライブラリに依存しない。
-
-UI では以下を提供する。
-
-- SPICE コード入力
-- 解析と描画
-- SVG 保存
-- PNG 保存
-- 位置リセット
-- ズームイン/アウト
-- ビューリセット
-- ノードドラッグ
-- コンポーネント数/ノード数
-- コンポーネント表
-- レイアウト方式選択
-
-## 4. 現行アーキテクチャ
-
-```text
-SPICE text
-  -> parser.js
-  -> structural circuit + scoped subcircuit model
-  -> parameter-engine.js
-  -> parameter-integration.js
-       -> resolved top-level values
-       -> X instance parameter bindings
-       -> recursive elaboration data
-  -> graph-utils.js
-  -> schematic-layout.js
-  -> schematic-routing.js
-  -> obstacle-router.js
-  -> net-trunk.js
-  -> app.js
-  -> obstacle-routing-integration.js
-  -> net-trunk-integration.js
-  -> controlled-source-integration.js
-  -> subcircuit-integration.js
-  -> SVG renderer
-```
-
-補助系:
-
-- `components.js`: 基本 SVG 部品記号
-- `device-symbols.js`: BJT/MOS 等のデバイス記号
-- `manual-layout.js`: 手動配置支援
-- `layout-engine.js`: schematic 以外のレイアウトを含むディスパッチ
-
-Legacy 4.0 の `main.js`、`force-layout.js`、`grid-layout.js`、`library-layout.js` は現行ツリーから削除済み。Git 履歴から参照できる。
-
-## 5. パーサ仕様
-
-### 5.1 論理行
-
-- CRLF/CR を LF に正規化する。
-- 空行は無視する。
-- 行頭 `*` のコメント行は無視する。
-- 行頭 `+` は直前の論理行への continuation として連結する。
-- 前行なしの continuation は `SpiceParseError` とする。
-
-現状、一般的な inline comment の完全処理は実装していない。
-
-### 5.2 戻り値
-
-`parseSpiceNetlist()` は概ね以下を返す。
-
-```text
-components
-nodes
-directives
-models
-subcircuits
-warnings
-logicalLines
-```
-
-部品は `pins` を正規化された電気端子辞書として持つ。レイアウト/描画側は可能な限り raw token の位置ではなく `pins` と意味情報を参照する。
-
-### 5.3 対応部品
-
-専用意味処理を持つ部品:
-
-- `R`: resistor、2端子
-- `C`: capacitor、2端子
-- `L`: inductor、2端子
-- `V`: independent voltage source、2端子
-- `I`: independent current source、2端子
-- `D`: diode、A/K
-- `Q`: BJT、C/B/E、必要に応じて substrate
-- `M`: MOSFET、D/G/S/B
-- `E`: linear VCVS
-- `F`: linear CCCS
-- `G`: linear VCCS
-- `H`: linear CCVS
-- `X`: subcircuit instance
-
-それ以外の element type は現状 generic two-terminal element として扱い、`GENERIC_ELEMENT` 警告を出す。
-
-重要: generic fallback は「本来多端子の未知デバイスを正しく理解した」ことを意味しない。B/J/K/S/W/T 等の追加デバイスファミリは個別実装が必要である。
-
-## 6. モデルと半導体端子
-
-`.MODEL` はスコープ内モデルとして保持し、モデル名と model type を解釈する。
-
-BJT:
-
-- 通常形 `Qname C B E MODEL ...`
-- 宣言済みモデルを用いた optional substrate 形を識別
-- NPN/PNP subtype を `.MODEL` から取得
-- model name を電気ノードとして登録しない
-
-MOSFET:
-
-- `Mname D G S B MODEL ...`
-- NMOS/PMOS subtype を `.MODEL` から取得
-- bulk を独立した実端子として保持
-- model name を電気ノードとして登録しない
-
-モデルパラメータ自体の完全な SPICE 意味解析やシミュレーション利用は現時点の対象外である。
-
-## 7. 独立電源
-
-`V`/`I` は値を単一 token に切り詰めず、後続 source expression 全体を保持する。
-
-例:
-
-```spice
-V1 1 0 DC 5V
-V2 in 0 PULSE(0 1 0 1n 1n 5n 10n)
-```
-
-`DC 5V` や `PULSE(...)` を source expression として保持する。
-
-schematic layout では ground-referenced の DC 電圧源を power rail 候補として扱う。`SIN`、`PULSE`、`PWL`、`AC` 等は信号源として扱い、power rail にはしない。
-
-電源記号の正極は第1電気端子、負極は第2電気端子に対応する。電流源の矢印は第1端子から第2端子への正電流方向を示し、値が負の場合も基準方向は変えない。上下反転・斜め配置では実端子間の方向ベクトルを使う。ラベルは回転させない。
-
-## 8. 線形制御電源 E/F/G/H
-
-### E: VCVS
-
-canonical linear form を4電気端子として扱う。
-
-```text
-P, N, CP, CN
-```
-
-### G: VCCS
-
-canonical linear form を4電気端子として扱う。
-
-```text
-P, N, CP, CN
-```
-
-### F: CCCS
-
-出力の `P/N` のみが実電気端子である。
-
-制御元 voltage-source name は `controlSource` メタデータとして保持し、偽ノードとして登録しない。
-
-### H: CCVS
-
-F と同様、出力 `P/N` のみを電気端子として扱い、制御元 voltage-source name はメタデータとする。
-
-### behavioral/advanced E/G
-
-`VALUE`、`POLY`、`LAPLACE`、`TABLE` 等の advanced form は現時点で完全対応しない。
-
-- 出力端子のみ保持
-- fabricated control node を作らない
-- `DEPENDENT_SOURCE_ADVANCED_UNSUPPORTED` 警告を出す
-- 元の式を保持する
-
-描画では E/F/G/H を diamond symbol として表現し、voltage-output/current-output を区別する。
-
-## 9. .SUBCKT / .ENDS / X
-
-`.SUBCKT`/`.ENDS` は明示的な parser scope を作る。
-
-サブ回路定義は以下を保持する。
-
-- name
-- formal ports
-- default parameter tokens
-- local directives
-- local models
-- nested subcircuits
-- local components
-- local nodes
-
-サブ回路内部部品/ローカルノードは top-level circuit へ漏らさない。
-
-ローカル `.MODEL` はトップレベルへ漏らさず、nested subcircuit からは enclosing scope のモデルを参照できる。
-
-`X` instance:
-
-- visible subcircuit definition を名前解決する
-- actual net と formal port を対応付ける
-- subcircuit name を電気ノード化しない
-- unresolved definition は `SUBCKT_UNRESOLVED`
-- port count mismatch は `SUBCKT_PORT_COUNT_MISMATCH`
-
-描画のデフォルトは collapsed structural view であり、X instance を1個の multi-terminal block として表示する。
-
-内部を展開した flat data は parameter/elaboration 層に別途保持する。
-
-## 10. .PARAM と式評価
-
-`.PARAM` は専用 parameter engine で処理する。
-
-対応:
-
-- engineering suffix
-- `+ - * / ^`
-- parentheses
-- parameter reference
-- brace expression
-- declaration-order resolution
-
-例:
+`.PARAM` は宣言順に処理します。四則演算、右結合の `^`、単項符号、括弧、`pi`、`e`、工学接尾辞を扱います。`m` と `M` はいずれも 10 の −3 乗、`meg` は 10 の6乗です。値への代入は `{式}` を使います。JavaScript の動的評価は行いません。一般関数、比較、論理演算、条件式や複雑な入れ子式には対応していません。
 
 ```spice
 .PARAM base=10k twice={base * 2}
 R1 in out {twice}
 ```
 
-トップレベルでは解決済み値を component value/source expression へ代入する。
+この場合、R1 の `originalValue` は `{twice}`、`value` は `20000` です。式の宣言に失敗した場合は `PARAM_EXPRESSION_UNSUPPORTED`、値への代入に失敗した場合は `PARAM_SUBSTITUTION_UNRESOLVED` が出ます。置換できない式は元の表記を残します。
 
-サブ回路では概念的に以下の順で環境を構成する。
+X の値は呼び出し元、定義の既定値、インスタンスの上書き、ローカルの `.PARAM` の順に評価します。`parameterBindings` がその値を保持します。ブロック表示は `result.components` と `result.nodes`、展開表示は `result.elaboration.components` と `result.elaboration.nodes` を使います。両方を合算しません。
 
-```text
-caller scope
-  -> .SUBCKT defaults
-  -> X instance overrides
-  -> local .PARAM declarations
-```
+- 階層名の例は `XTOP/X2/R1`、内部ネットは `XTOP/X2:n` です。実引数へ写した外部接続と `0` は共有されます。元の名前に階層用の `/` や `:` を含めると名前が衝突する可能性があります。
+- ポート対応には宣言した名前を使います。数字をポート名に使った場合も列挙順による取り違えを防ぎます。Q/M の配置用の基準端子はそれぞれ B/G を維持します。
+- 未定義、端子数不一致、空の定義、循環参照は該当箇所を X として残し、`unresolvedInstances` に記録します。展開の深さ32段、展開したインスタンス2048個を上限とし、超える箇所もブロック表示に戻します。これは快適に描画できる回路規模の目安ではありません。
 
-X instance は `parameterBindings` を持つ。
+## 4. 回路図の配置と配線
 
-再帰 elaboration では:
+直流電圧源の負極が `0` で、式が `DC` または数値から始まる場合、正極のネットを上側の電源線に置きます。AC、SIN、PULSE、PWL などは信号として扱います。下側に GND を置き、信号を接続の段ごとに左から右へ並べます。
 
-- hierarchical component ID を生成
-- formal port を actual net に写像
-- local node を hierarchical local-node name に変換
-- ground `0` は共有
+部品の大きさと端子方向は `schematicPart` と `partTerminals` が管理します。電源、複数端子の部品、水平の部品、残りの部品の順に、既に置いた部品と重ならない近傍の候補を選びます。必要に応じて右側へ図を広げます。手動移動は自動配置の後に適用します。ドラッグ中は候補の枠だけを動かし、確定時に再配線します。
 
-例:
+1. 記号の端子から指定方向に短い引き出し線を取り、電源線とともに予約します。
+2. 非電源ネットの接続点を部品や別ネットの線から退避します。3端子以上なら `net-trunk.js` が水平・垂直の幹線を比較します。候補がなければ共通の接続点を使います。
+3. `obstacle-router.js` が各枝線を引きます。直線で明確な十字交差にできる場合は直行を許容します。それ以外は別ネットの線を避け、必要なら交差や重なりにコストを付けて再探索します。探索は進行方向を含むダイクストラ法です。
+4. 完成した線分で接続・交差・接触を判定します。別ネットの端点接触や同一直線上の重なりは橙色の輪、部品を避けられない枝は橙色の破線です。ラベルは推定文字幅で複数の配置候補を比較します。
 
-```text
-XTOP/XINNER/R1
-XU:nlocal
-```
+SVG には `data-component`、`data-net`、`data-owner`、`data-kind` を付けます。線種は `rail`、`trunk`、`branch` です。回路図以外の配置はグラフの比較用で、同じ配線規則や診断を適用しません。
 
-未対応式は JavaScript `eval` 等で推測実行しない。
+## 5. 画面・出力・診断
 
-- 元文字列を保持
-- `PARAM_EXPRESSION_UNSUPPORTED`
-- `PARAM_SUBSTITUTION_UNRESOLVED`
+ズームとパンは既存グループの変換だけを変更します。描画直後に倍率を掛ける前の図の範囲を記録し、保存時は上下左右に28単位の余白を足します。表示の強調、ドラッグ用の透明枠、操作ボタンは保存しません。PNG は SVG を白背景に描画して生成します。
 
-等の警告を出す。
+| ブラウザで参照できる値 | 用途 |
+| --- | --- |
+| `window.lastSpiceParseResult` | 元の階層、展開結果、パラメータ、構文警告 |
+| `window.lastSchematicLayout` | 基準位置、電源線、寸法、手動移動 |
+| `window.lastSchematicGeometry` | 部品矩形、端子、接続点、線分、幹線 |
+| `window.lastSchematicTrunks` | 幹線候補から選んだ計画 |
+| `window.lastSchematicRoutingStats` | 経路数、部品の回避失敗、十字交差、別ネットの接触 |
 
-現時点では `sqrt()` 等の一般 SPICE 関数、より複雑な behavioral expression の互換性は未完成である。
-
-## 11. schematic layout
-
-デフォルトレイアウトは `schematic`。
-
-基本方針:
-
-- GND を下側 rail に置く。
-- ground-referenced DC voltage source の power net を上側 rail に置く。
-- 信号ノードを左から右の level に配置する。
-- 2端子部品を原則水平/垂直にする。
-- parallel component は別 lane に分離する。
-- BJT/MOS/制御電源/X 等の多端子デバイスは固定 pin anchor を使う。
-
-代替レイアウト:
-
-- force
-- grid
-- manual
-- D3
-- dagre
-- ELK
-
-これらは補助/比較用であり、現行の主系は schematic layout である。
-
-## 12. 直交配線と障害物回避
-
-`obstacle-router.js` は component bounding box を clearance 分拡張し、その周囲で orthogonal route を探索する。
-
-方針:
-
-- 部品と clearance の回避を探索する。端点が他部品内にある場合など、全経路での非侵入は保証できない。
-- 既存の different-net wire は最初 hard keepout として扱う。
-- 経路がない場合、交差を高コスト fallback として許容する。
-- same-net の共有は許容する。
-- 同方向の collinear segment は圧縮し、連続重複点を除去する。折り返しは保持する。
-- 部品制約違反を伴う fallback は橙色破線で表示し、画面に件数を示す。
-- 探索は方向を状態に含む Dijkstra。安定 min-heap、行列別の頂点索引、直線の早期判定を使用する。
-- 端子から owner geometry box の最近傍境界へ escape lead を出し、その先では owner 本体も回避する。owner box は記号の周囲に余白を持つため追加 clearance を重ねない。
-- 非 rail ノードの接続点が部品内にある場合は近傍の空き座標へ移す。部品配置の基準 `nodePositions` は変更せず、描画用 hub と分離する。
-
-生成 wire は SVG 上で概ね以下のメタデータを持つ。
-
-```text
-class="schematic-wire"
-data-owner
-data-net
-```
-
-## 13. multi-terminal net trunk
-
-rail 以外で3端子以上を持つネットは、独立した長い hub wire 群ではなく共有 trunk + branch として計画できる。
-
-`net-trunk.js` は候補ごとに以下を評価する。
-
-- terminal spread
-- branch total length
-- trunk length
-- displacement
-- obstacle clearance
-- crossing cost
-
-trunk は horizontal/vertical から選択する。
-
-高接続数ネットを優先して計画し、既存 different-net trunk との交差を可能な範囲で避ける。
-
-各 terminal から最寄り trunk projection までは既存 obstacle router を使う。
-
-branch/trunk intersection には junction dot を描く。
-
-SVG trunk は概ね以下を持つ。
-
-```text
-class="schematic-trunk"
-data-kind="trunk"
-data-net
-data-owner
-```
-
-## 14. 描画と診断情報
-
-ブラウザ実行後、テスト/デバッグ用に以下を window へ公開する。
-
-- `window.lastSpiceParseResult`
-- `window.lastSchematicLayout`
-- `window.lastSchematicGeometry`
-- `window.lastSchematicRoutingStats`
-- `window.lastSchematicTrunks`
-
-`lastSchematicGeometry.hubs` は描画に使う接続点を示す。`lastSchematicRoutingStats` の `obstructedRoutes`、`obstacleViolations`、`obstructedConnections` は回避制約違反の件数と対象部品を示す。件数は全ての視覚的誤接続を数えるものではない。owner の短い pin lead は侵入を許容する。rail は現在の検出範囲に含まれていない。
-
-ズーム・パン・ビューリセットは既存 SVG グループの transform のみ変更し、経路計算と DOM 再構築を行わない。部品や配置を変更した場合は再計算する。
-
-これらは parser/model/layout/routing の回帰テストと、描画不具合の局所化に利用する。
-
-## 15. 重要な不変条件
-
-今後の実装でも次を破らない。
-
-1. model name を電気ノードにしない。
-2. F/H の control source name を電気ノードにしない。
-3. subcircuit name を電気ノードにしない。
-4. subcircuit-local node/model/component を top-level へ漏らさない。
-5. 未対応構文を「それらしいノード」として捏造しない。
-6. unsupported expression は元文字列を保持し warning を出す。
-7. active runtime は raw SPICE token 位置への依存を増やさず、正規化 model を経由する。
-8. schematic wire は直交 segment を基本とする。
-9. simulation 機能を追加する場合も visualization/parser model と別レイヤーにする。
-
-## 16. 現時点の主な非対応/制限
-
-- 完全な SPICE dialect lexer/parser ではない。
-- inline comment の完全対応なし。
-- `.INCLUDE` 等の外部ファイル解決なし。
-- `.IF` 等の条件付きネットリスト処理なし。
-- `.FUNC` と一般関数式の広範な評価なし。
-- advanced behavioral E/G の完全意味解析なし。
-- B/J/K/S/W/T 等の device family 専用意味処理なし。
-- generic fallback が本来多端子の未知デバイスを正しく表す保証なし。
-- X のデフォルト表示は collapsed。expanded schematic UI は未実装。
-- 元の回路図の向き/座標を復元することはできない。
-- 電源方向は修正済み。BJT の substrate 表現など symbol standardization は改善余地あり。
-- 部品同士・ラベル同士の衝突は未解消。非 rail hub の退避は部品同士の重なりを解決しない。
-- routing は最適解保証ではなく heuristic。混雑時には crossing fallback があり得る。
-- simulation backend/ngspice integration なし。
-
-## 17. 互換性方針
-
-Legacy 4.0 の既知バグとの互換性より、正しい SPICE 端子意味と正規化データモデルを優先する。
-
-既存挙動を変える場合は、Legacy の loose global object に戻すのではなく parser/model/layout/rendering の層分離を維持する。
-
+`obstructedRoutes` は部品を避けられなかった端子経路数、`remainingCrossings` は別ネットの十字交差位置数、`ambiguousContacts` は別ネットの接触位置の配列です。集計は視覚上の判定で、回路の動作や接続の妥当性を証明しません。長いラベル、多数の電源、密集した配線には視認性と実行時間の制約があります。

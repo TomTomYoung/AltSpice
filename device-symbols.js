@@ -10,7 +10,7 @@ function drawComponentLabel(parent, x, y, name, value, subtype) {
   const label = createSvgElement('text', {
     x,
     y,
-    'font-size': 12,
+    'font-size': 12, class: 'part-caption',
     'text-anchor': 'start'
   });
   const typeText = subtype ? ` ${subtype}` : '';
@@ -208,7 +208,7 @@ function drawDependentDiamond(parent, x, y, name, value, subtype, controlSource,
     const control = createSvgElement('text', {
       x: x + 28,
       y: y + 14,
-      'font-size': 10,
+      'font-size': 10, class: 'part-caption',
       'text-anchor': 'start'
     });
     control.textContent = `ctrl: ${controlSource}`;

@@ -20,86 +20,92 @@ function setDefaultViewport() {
   svgElement.setAttribute('height', DEFAULT_VIEWPORT.height);
 }
 
+function displayError(message) {
+  ui('error').hidden = false;
+  ui('error').textContent = message;
+}
+
+function clearSchematic() {
+  for (const key of ['lastSchematicLayout', 'lastSchematicGeometry', 'lastSchematicRoutingStats', 'lastSchematicTrunks']) {
+    window[key] = null;
+  }
+  schematicRails = {};
+  ui('routing-warning').hidden = true;
+}
+
 function parseSpiceCode() {
-  const spiceCodeTextarea = document.getElementById('spice-code');
-  const errorDisplay = document.getElementById('error');
-  const circuitPlaceholder = document.getElementById('circuit-placeholder');
-  const resultsSection = document.getElementById('results');
-  const componentCountElement = document.getElementById('component-count');
-  const nodeCountElement = document.getElementById('node-count');
-  const dragInstruction = document.getElementById('drag-instruction');
-  const exportSvgButton = document.getElementById('export-svg-button');
-  const exportPngButton = document.getElementById('export-png-button');
-  const resetPositionsButton = document.getElementById('reset-positions-button');
-
-  errorDisplay.style.display = 'none';
-
+  clearMoves();
+  ui('error').hidden = true;
+  const input = ui('spice-code').value;
+  let result;
   try {
-    if (!window.SpiceParser || typeof window.SpiceParser.parseSpiceNetlist !== 'function') {
-      throw new Error('SPICE parser is not loaded');
-    }
-
-    const result = window.SpiceParser.parseSpiceNetlist(spiceCodeTextarea.value);
-    components = result.components;
-    nodes = result.nodes;
+    result = SpiceParser.parseSpiceNetlist(input);
     window.lastSpiceParseResult = result;
-
-    if (result.warnings.length > 0) {
-      console.warn('SPICE parse warnings:', result.warnings);
-    }
-
-    generateLayout();
-    updateComponentsTable();
-    componentCountElement.textContent = components.length;
-    nodeCountElement.textContent = Object.keys(nodes).length;
-
-    circuitPlaceholder.style.display = 'none';
+    if (!result.components.some(c => c.type === 'X' && c.resolved)) ui('expand').checked = false;
+    const view = ui('expand').checked ? result.elaboration : result;
+    if (!view.components.length) throw new Error('描画できる部品がありません。ネットリストを確認してください。');
+    components = view.components;
+    nodes = view.nodes;
+    inputSnapshot = input;
+    nodePositions = {};
+    ui('circuit-placeholder').hidden = true;
     svgElement.style.display = 'block';
-    dragInstruction.style.display = currentLayoutType === 'manual' ? 'block' : 'none';
-    resultsSection.style.display = 'block';
-    exportSvgButton.disabled = false;
-    exportPngButton.disabled = false;
-    resetPositionsButton.disabled = false;
+    updateLists();
+    generateLayout();
+    if (!result.warnings.length && !ui('issues').hidden) showPanel('parts');
   } catch (error) {
+    inputSnapshot = null;
+    window.lastSpiceParseResult = null;
+    layoutRevision++;
     components = [];
     nodes = {};
     nodePositions = {};
-    schematicRails = {};
-    errorDisplay.textContent = 'SPICEコードの解析中にエラーが発生しました: ' + error.message;
-    errorDisplay.style.display = 'block';
-    console.error(error);
+    clearSchematic();
+    updateLists();
+    selectItem(null);
+    svgElement.replaceChildren();
+    svgElement.style.display = 'none';
+    ui('circuit-placeholder').hidden = false;
+    displayError(error.message);
+    updateDiagnostics([...(result?.warnings || []), {
+      code: '解析エラー', lineNumber: error.lineNumber, message: error.message
+    }]);
+    showPanel('issues');
   }
 }
 
-function updateComponentsTable() {
-  const tableBody = document.getElementById('components-table-body');
-  tableBody.innerHTML = '';
+let layoutRevision = 0;
+const libraries = {
+  d3: ['d3', 'https://d3js.org/d3.v7.min.js'],
+  dagre: ['dagre', 'https://cdnjs.cloudflare.com/ajax/libs/dagre/0.8.5/dagre.min.js'],
+  elk: ['ELK', 'https://cdn.jsdelivr.net/npm/elkjs@0.8.2/lib/elk.bundled.js']
+};
+const libraryLoads = new Map();
 
-  components.forEach(component => {
-    const row = document.createElement('tr');
-    const nameCell = document.createElement('td');
-    const typeCell = document.createElement('td');
-    const connectionCell = document.createElement('td');
-    const valueCell = document.createElement('td');
-
-    nameCell.textContent = component.id;
-    typeCell.textContent = component.subtype
-      ? `${component.type} (${component.subtype})`
-      : component.type;
-    connectionCell.textContent = Object.entries(component.pins || {})
-      .map(([pin, nodeId]) => `${pin}:${nodeId}`)
-      .join(', ');
-
-    const parameters = Array.isArray(component.parameters) && component.parameters.length > 0
-      ? ` ${component.parameters.join(' ')}`
-      : '';
-    valueCell.textContent = `${component.value || ''}${parameters}`.trim();
-
-    row.appendChild(nameCell);
-    row.appendChild(typeCell);
-    row.appendChild(connectionCell);
-    row.appendChild(valueCell);
-    tableBody.appendChild(row);
+function requestLibrary(key, revision) {
+  const [globalName, url] = libraries[key];
+  if (window[globalName]) return generateLibraryLayout(key);
+  const note = ui('library-note');
+  note.hidden = false;
+  note.textContent = '外部ライブラリを読み込んでいます。';
+  if (!libraryLoads.has(key)) {
+    libraryLoads.set(key, new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = url;
+      script.onload = () => window[globalName] ? resolve() : reject();
+      script.onerror = reject;
+      document.head.appendChild(script);
+    }));
+  }
+  libraryLoads.get(key).then(() => {
+    if (revision !== layoutRevision) return;
+    note.hidden = true;
+    generateLibraryLayout(key);
+  }).catch(() => {
+    libraryLoads.delete(key);
+    if (revision !== layoutRevision) return;
+    note.textContent = '外部ライブラリを利用できないため、内蔵の力指向配置を表示しています。';
+    generateForceLayout();
   });
 }
 
@@ -110,19 +116,29 @@ function generateSchematicLayout() {
 
   const layout = window.SpiceSchematic.computeLayout(components, nodes, {
     minWidth: DEFAULT_VIEWPORT.width,
-    minHeight: DEFAULT_VIEWPORT.height
+    minHeight: DEFAULT_VIEWPORT.height, columnGap: 272
   });
 
   nodePositions = layout.positions;
   schematicRails = layout.rails;
   svgElement.setAttribute('width', layout.width);
   svgElement.setAttribute('height', layout.height);
+  layout.moves = partMoves;
   window.lastSchematicLayout = layout;
   drawCircuit();
 }
 
 function generateLayout() {
-  if (currentLayoutType !== 'schematic') schematicRails = {};
+  updateMoveButtons();
+  layoutRevision++;
+  clearSchematic();
+  ui('library-note').hidden = true;
+  ui('drag-instruction').hidden = currentLayoutType !== 'manual';
+  ui('drag-instruction').style.display = '';
+  document.querySelector('.legend').hidden = currentLayoutType !== 'schematic';
+  svgElement.replaceChildren();
+  selectItem(null);
+  ui('export-svg-button').disabled = ui('export-png-button').disabled = true;
 
   switch (currentLayoutType) {
     case 'schematic':
@@ -141,8 +157,8 @@ function generateLayout() {
       drawCircuit();
       break;
     case 'library':
-      if (currentLibraryType === 'd3') setDefaultViewport();
-      generateLibraryLayout(currentLibraryType);
+      setDefaultViewport();
+      requestLibrary(currentLibraryType, layoutRevision);
       break;
     default:
       currentLayoutType = 'schematic';
@@ -171,6 +187,7 @@ function initializePositions() {
 }
 
 function resetPositions() {
+  clearMoves();
   if (currentLayoutType === 'manual') {
     setDefaultViewport();
     initializePositions();
@@ -181,27 +198,107 @@ function resetPositions() {
 }
 
 function updateViewTransform() {
-  const group = svgElement && svgElement.firstElementChild;
+  const group = svgElement.firstElementChild;
   if (group) group.setAttribute('transform', `translate(${pan.x},${pan.y}) scale(${zoom})`);
+  ui('zoom-level').textContent = Math.round(zoom * 100) + '%';
 }
 
-function updateZoom(newZoom) {
-  zoom = newZoom;
-  document.getElementById('zoom-level').textContent = `ズーム: ${zoom.toFixed(1)}x`;
+function updateZoom(newZoom, x, y) {
+  const rect = svgElement.getBoundingClientRect();
+  x ??= rect.width / 2;
+  y ??= rect.height / 2;
+  const level = Math.min(8, Math.max(0.01, newZoom));
+  pan = { x: x - (x - pan.x) * level / zoom, y: y - (y - pan.y) * level / zoom };
+  zoom = level;
   updateViewTransform();
 }
 
+// Chromium rounds glyph metrics differently at different scales. Cache
+// the untransformed bounds for fitting and both export formats.
+let contentBounds = null;
+function bounds() {
+  if (contentBounds) return contentBounds;
+  const group = svgElement.firstElementChild;
+  if (group?.getBBox) {
+    const box = group.getBBox();
+    if (box.width && box.height) return box;
+  }
+  return { x: 0, y: 0, ...getLayoutViewport() };
+}
+
 function resetView() {
+  if (!svgElement?.firstElementChild) return;
+  const rect = svgElement.getBoundingClientRect();
+  const box = bounds();
   zoom = 1;
   pan = { x: 0, y: 0 };
-  document.getElementById('zoom-level').textContent = 'ズーム: 1.0x';
+  if (rect.width && rect.height) {
+    zoom = Math.max(0.01, Math.min(1.9, (rect.width - 54) / box.width, (rect.height - 110) / box.height));
+    pan.x = (rect.width - box.width * zoom) / 2 - box.x * zoom;
+    pan.y = (rect.height - 48 - box.height * zoom) / 2 - box.y * zoom;
+  }
   updateViewTransform();
 }
 
 function handleWheel(event) {
   event.preventDefault();
-  const newZoom = Math.max(0.5, Math.min(3, zoom - event.deltaY * 0.001));
-  updateZoom(newZoom);
+  const rect = svgElement.getBoundingClientRect();
+  updateZoom(zoom * Math.exp(-event.deltaY * 0.0015), event.clientX - rect.left, event.clientY - rect.top);
+}
+
+function saveBlob(blob, name) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+
+// Derive the export from content bounds, independently of CSS size, pan,
+// magnification, active highlights or the screen's floating controls.
+function exportDrawing() {
+  const box = bounds(), pad = 28;
+  const width = Math.ceil(box.width + pad * 2), height = Math.ceil(box.height + pad * 2);
+  const copy = createSvgElement('svg', { width, height, viewBox: [box.x - pad, box.y - pad, width, height].join(' ') });
+  const group = svgElement.firstElementChild.cloneNode(true);
+  group.removeAttribute('transform');
+  group.querySelectorAll('.hot,.muted').forEach(el => el.classList.remove('hot', 'muted'));
+  group.querySelectorAll('.part-target, .move-preview').forEach(el => el.remove());
+  copy.appendChild(group);
+  const blob = new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml;charset=utf-8' });
+  return { width, height, blob };
+}
+
+function exportSVG() {
+  saveBlob(exportDrawing().blob, sourceName + '.svg');
+}
+
+async function exportPNG() {
+  const { width, height, blob } = exportDrawing();
+  const filename = sourceName + '.png';
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(2, 8192 / Math.max(width, height), Math.sqrt(24000000 / (width * height)));
+    canvas.width = Math.ceil(width * scale);
+    canvas.height = Math.ceil(height * scale);
+    const context = canvas.getContext('2d');
+    context.fillStyle = 'white';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!png) throw new Error('PNG');
+    saveBlob(png, filename);
+  } catch {
+    displayError('PNG に変換できませんでした。SVG 保存をお試しください。');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 function eventToCircuitPoint(event) {
@@ -214,7 +311,9 @@ function eventToCircuitPoint(event) {
 
 function handleSvgMouseDown(event) {
   if (event.button !== 0) return;
-
+  moved = false;
+  dragStart = { x: event.clientX, y: event.clientY };
+  if (startPartMove(event)) return;
   if (currentLayoutType === 'manual') {
     const point = eventToCircuitPoint(event);
     const clickedNode = Object.keys(nodePositions).find(nodeId => {
@@ -230,10 +329,13 @@ function handleSvgMouseDown(event) {
   }
 
   isDragging = true;
-  dragStart = { x: event.clientX, y: event.clientY };
 }
 
 function handleMouseMove(event) {
+  if (!isDragging && !draggedNode && !partGesture) return;
+  if (!moved && Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) < 3) return;
+  moved = true;
+  if (partGesture) return previewPartMove(event);
   if (draggedNode && currentLayoutType === 'manual') {
     const point = eventToCircuitPoint(event);
     nodePositions[draggedNode] = point;
@@ -248,55 +350,10 @@ function handleMouseMove(event) {
   updateViewTransform();
 }
 
-function handleMouseUp() {
+function handleMouseUp(event) {
+  endPartMove(event);
   draggedNode = null;
   isDragging = false;
-}
-
-function exportSVG() {
-  if (!svgElement) return;
-  const svgData = new XMLSerializer().serializeToString(svgElement);
-  const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'circuit.svg';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-}
-
-function exportPNG() {
-  if (!svgElement) return;
-
-  const svgData = new XMLSerializer().serializeToString(svgElement);
-  const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(svgBlob);
-  const width = parseFloat(svgElement.getAttribute('width')) || DEFAULT_VIEWPORT.width;
-  const height = parseFloat(svgElement.getAttribute('height')) || DEFAULT_VIEWPORT.height;
-  const scale = 2;
-  const canvas = document.createElement('canvas');
-  canvas.width = width * scale;
-  canvas.height = height * scale;
-  const context = canvas.getContext('2d');
-  const image = new Image();
-
-  image.onload = () => {
-    context.fillStyle = 'white';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const link = document.createElement('a');
-    link.href = canvas.toDataURL('image/png');
-    link.download = 'circuit.png';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  };
-
-  image.onerror = () => URL.revokeObjectURL(url);
-  image.src = url;
 }
 
 function averagePositions(positions) {
@@ -332,168 +389,9 @@ function drawTwoTerminalSource(group, component, drawer, halfLength = 16) {
   drawer(group, midX, midY, component.id, component.value, { x: ux, y: uy });
 }
 
-function drawPolyline(parent, points) {
-  if (!points || points.length < 2) return;
-  for (let index = 0; index < points.length - 1; index++) {
-    const start = points[index];
-    const end = points[index + 1];
-    drawLine(parent, start.x, start.y, end.x, end.y);
-  }
-}
-
-function drawJunctionDot(parent, point) {
-  if (!point) return;
-  const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-  dot.setAttribute('cx', point.x);
-  dot.setAttribute('cy', point.y);
-  dot.setAttribute('r', 3);
-  dot.setAttribute('fill', 'black');
-  parent.appendChild(dot);
-}
-
-function drawSchematicWire(parent, nodeId, anchor, approach = 'auto') {
-  const routing = window.SpiceSchematicRouting;
-  if (!routing || !anchor) return;
-  const start = routing.connectionPoint(nodeId, anchor, nodePositions, schematicRails);
-  if (!start) return;
-  drawPolyline(parent, routing.orthogonalPoints(start, anchor, approach));
-  if (start.rail) drawJunctionDot(parent, start);
-}
-
-function drawSchematicRails(parent) {
-  Object.values(schematicRails).forEach(rail => {
-    const line = drawLine(parent, rail.x1, rail.y, rail.x2, rail.y);
-    line.setAttribute('stroke-width', rail.kind === 'ground' ? 2 : 1.8);
-
-    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    label.setAttribute('x', rail.x1 + 4);
-    label.setAttribute('y', rail.y - 8);
-    label.setAttribute('font-size', 12);
-    label.setAttribute('font-weight', '600');
-    label.textContent = rail.kind === 'ground' ? '0 / GND' : rail.nodeId;
-    parent.appendChild(label);
-  });
-}
-
-function drawSchematicTwoTerminal(parent, component, drawer) {
-  const placement = window.SpiceSchematicRouting.twoTerminalPlacement(
-    component,
-    nodePositions,
-    schematicRails,
-    components,
-    { halfLength: 45 }
-  );
-  if (!placement) return;
-
-  const approach = placement.orientation === 'horizontal' ? 'horizontal' : 'vertical';
-  drawPolyline(parent, window.SpiceSchematicRouting.orthogonalPoints(placement.nodePoint1, placement.terminal1, approach));
-  drawPolyline(parent, window.SpiceSchematicRouting.orthogonalPoints(placement.nodePoint2, placement.terminal2, approach));
-  if (placement.nodePoint1 && placement.nodePoint1.rail) drawJunctionDot(parent, placement.nodePoint1);
-  if (placement.nodePoint2 && placement.nodePoint2.rail) drawJunctionDot(parent, placement.nodePoint2);
-  drawer(parent, placement.terminal1, placement.terminal2, component.id, component.value);
-}
-
-function drawSchematicSource(parent, component, drawer) {
-  const placement = window.SpiceSchematicRouting.twoTerminalPlacement(
-    component,
-    nodePositions,
-    schematicRails,
-    components,
-    { orientation: 'vertical', halfLength: 16, parallelSpacing: 46 }
-  );
-  if (!placement) return;
-
-  drawPolyline(parent, window.SpiceSchematicRouting.orthogonalPoints(placement.nodePoint1, placement.terminal1, 'vertical'));
-  drawPolyline(parent, window.SpiceSchematicRouting.orthogonalPoints(placement.nodePoint2, placement.terminal2, 'vertical'));
-  if (placement.nodePoint1 && placement.nodePoint1.rail) drawJunctionDot(parent, placement.nodePoint1);
-  if (placement.nodePoint2 && placement.nodePoint2.rail) drawJunctionDot(parent, placement.nodePoint2);
-  drawer(parent, placement.center.x, placement.center.y, component.id, component.value,
-    sourceDirection(placement.terminal1, placement.terminal2));
-}
-
-function multiTerminalOffset(component) {
-  const candidates = components.filter(candidate => {
-    if (candidate.type !== component.type) return false;
-    const a = Object.values(candidate.pins || {}).map(String).sort().join('|');
-    const b = Object.values(component.pins || {}).map(String).sort().join('|');
-    return a === b;
-  });
-  const index = Math.max(0, candidates.indexOf(component));
-  return (index - (candidates.length - 1) / 2) * 62;
-}
-
-function drawSchematicBJT(parent, component) {
-  const center = window.SpiceSchematicRouting.multiTerminalCenter(component, nodePositions, schematicRails);
-  center.y += multiTerminalOffset(component);
-  const pins = component.pins || {};
-  const anchors = getBjtAnchors(center.x, center.y);
-  drawSchematicWire(parent, pins.B, anchors.B, 'horizontal');
-  drawSchematicWire(parent, pins.C, anchors.C, 'vertical');
-  drawSchematicWire(parent, pins.E, anchors.E, 'vertical');
-  if (pins.S) drawSchematicWire(parent, pins.S, anchors.S, 'vertical');
-  drawBJTTransistor(parent, center.x, center.y, component.id, component.value, component.subtype);
-}
-
-function drawSchematicMOS(parent, component) {
-  const center = window.SpiceSchematicRouting.multiTerminalCenter(component, nodePositions, schematicRails);
-  center.y += multiTerminalOffset(component);
-  const pins = component.pins || {};
-  const anchors = getMosfetAnchors(center.x, center.y);
-  drawSchematicWire(parent, pins.G, anchors.G, 'horizontal');
-  drawSchematicWire(parent, pins.D, anchors.D, 'vertical');
-  drawSchematicWire(parent, pins.S, anchors.S, 'vertical');
-  drawSchematicWire(parent, pins.B, anchors.B, 'horizontal');
-  drawMOSFETTransistor(parent, center.x, center.y, component.id, component.value, component.subtype);
-}
-
-function drawSchematicGeneric(parent, component) {
-  const placement = window.SpiceSchematicRouting.twoTerminalPlacement(
-    component,
-    nodePositions,
-    schematicRails,
-    components,
-    { halfLength: 34 }
-  );
-  if (!placement) return;
-  const approach = placement.orientation === 'horizontal' ? 'horizontal' : 'vertical';
-  drawPolyline(parent, window.SpiceSchematicRouting.orthogonalPoints(placement.nodePoint1, placement.terminal1, approach));
-  drawPolyline(parent, window.SpiceSchematicRouting.orthogonalPoints(placement.nodePoint2, placement.terminal2, approach));
-  drawLine(parent, placement.terminal1.x, placement.terminal1.y, placement.terminal2.x, placement.terminal2.y);
-  drawText(parent, placement.center.x, placement.center.y - 10, `${component.id}: ${component.value || ''}`);
-}
-
-function drawSchematicComponent(parent, component) {
-  switch (component.type) {
-    case 'R':
-      drawSchematicTwoTerminal(parent, component, drawResistor);
-      break;
-    case 'C':
-      drawSchematicTwoTerminal(parent, component, drawCapacitor);
-      break;
-    case 'L':
-      drawSchematicTwoTerminal(parent, component, drawInductor);
-      break;
-    case 'D':
-      drawSchematicTwoTerminal(parent, component, drawDiode);
-      break;
-    case 'V':
-      drawSchematicSource(parent, component, drawVoltageSource);
-      break;
-    case 'I':
-      drawSchematicSource(parent, component, drawCurrentSource);
-      break;
-    case 'Q':
-      drawSchematicBJT(parent, component);
-      break;
-    case 'M':
-      drawSchematicMOS(parent, component);
-      break;
-    default:
-      drawSchematicGeneric(parent, component);
-  }
-}
-
 function drawGraphComponent(parent, component) {
+  if (component.type === 'X') return drawGraphSubcircuit(parent, component);
+  if (isDependentSource(component)) return drawControlledGraphSource(parent, component);
   const pos1 = nodePositions[component.node1];
   const pos2 = nodePositions[component.node2];
 
@@ -582,6 +480,7 @@ function drawNodes(parent) {
     if (currentLayoutType === 'schematic' && schematicRails[nodeId]) return;
 
     const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('data-net', nodeId);
     circle.setAttribute('cx', pos.x);
     circle.setAttribute('cy', pos.y);
     circle.setAttribute('r', currentLayoutType === 'schematic' ? 4 : 5);
@@ -609,18 +508,28 @@ function drawCircuit() {
   svgElement.innerHTML = '';
 
   const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-  group.setAttribute('transform', `translate(${pan.x},${pan.y}) scale(${zoom})`);
   svgElement.appendChild(group);
 
-  drawGrid(group);
-  if (currentLayoutType === 'schematic') drawSchematicRails(group);
-
-  components.forEach(component => {
-    if (currentLayoutType === 'schematic') drawSchematicComponent(group, component);
-    else drawGraphComponent(group, component);
-  });
-
-  drawNodes(group);
+  if (currentLayoutType === 'schematic') {
+    renderSchematic(group, components, window.lastSchematicLayout);
+  } else {
+    document.getElementById('routing-warning').hidden = true;
+    drawGrid(group);
+    components.forEach(c => {
+      const part = createSvgElement('g', { 'data-component': c.id });
+      group.appendChild(part);
+      drawGraphComponent(part, c);
+    });
+    drawNodes(group);
+  }
+  contentBounds = null;
+  contentBounds = bounds();
+  if (draggedNode) updateViewTransform();
+  else {
+    resetView();
+    selectItem(null);
+    updateDiagnostics(window.lastSpiceParseResult?.warnings || []);
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -648,13 +557,17 @@ document.addEventListener('DOMContentLoaded', () => {
   exportSvgButton.addEventListener('click', exportSVG);
   exportPngButton.addEventListener('click', exportPNG);
   resetPositionsButton.addEventListener('click', resetPositions);
-  zoomInButton.addEventListener('click', () => updateZoom(Math.min(3, zoom + 0.1)));
-  zoomOutButton.addEventListener('click', () => updateZoom(Math.max(0.5, zoom - 0.1)));
+  zoomInButton.addEventListener('click', () => updateZoom(zoom * 1.1));
+  zoomOutButton.addEventListener('click', () => updateZoom(zoom / 1.1));
   resetViewButton.addEventListener('click', resetView);
   svgElement.addEventListener('wheel', handleWheel, { passive: false });
-  svgElement.addEventListener('mousedown', handleSvgMouseDown);
-  window.addEventListener('mousemove', handleMouseMove);
-  window.addEventListener('mouseup', handleMouseUp);
+  ui('zoom-level').addEventListener('click', () => updateZoom(1));
+  const pointer = window.PointerEvent;
+  svgElement.addEventListener(pointer ? 'pointerdown' : 'mousedown', handleSvgMouseDown);
+  window.addEventListener(pointer ? 'pointermove' : 'mousemove', handleMouseMove);
+  window.addEventListener(pointer ? 'pointerup' : 'mouseup', handleMouseUp);
+  window.addEventListener('pointercancel', handleMouseUp);
+  window.addEventListener('blur', handleMouseUp);
 
   layoutTypeSelect.addEventListener('change', () => {
     currentLayoutType = layoutTypeSelect.value;
@@ -702,5 +615,5 @@ document.addEventListener('DOMContentLoaded', () => {
   arrangeVerticalButton.addEventListener('click', () => {
     if (currentLayoutType === 'manual' && components.length > 0) arrangeNodesVertically();
   });
-});
-
+  setupWorkbench();
+}, { once: true });

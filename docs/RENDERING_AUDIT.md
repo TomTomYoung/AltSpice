@@ -4,7 +4,7 @@
 
 基準: master `77d13226a70aa38bd396023528cfe52ded5aebf8`
 
-変更ブランチ: `fix/rendering-audit`。統合前はこの文書の「修正済み」を master 実装済みと解釈しないこと。
+この監査は [PR #2](https://github.com/TomTomYoung/Spice/pull/2) で統合した時点の記録です。以下の未解消項目や次の作業は当時のものです。並列 BJT などを再検証した結果は [現行の検証結果](PROGRESS.md) にあります。
 
 ## 結果
 

@@ -1,146 +1,95 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SPICE回路ビジュアライザー</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 20px;
-      font-family: "Segoe UI", system-ui, sans-serif;
-      color: #111827;
-      background: #f8fafc;
-    }
-    .container { max-width: 1200px; margin: 0 auto; }
-    .header { margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid #e5e7eb; }
-    .header h2 { margin: 0 0 6px; }
-    .header p { margin: 0; color: #4b5563; }
-    textarea {
-      width: 100%;
-      height: 150px;
-      margin-top: 6px;
-      padding: 10px;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      font-family: Consolas, "Courier New", monospace;
-      resize: vertical;
-      background: white;
-    }
-    .button-container { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
-    button, select, input { font: inherit; }
-    button {
-      padding: 8px 14px;
-      border: 0;
-      border-radius: 6px;
-      cursor: pointer;
-      font-weight: 600;
-    }
-    button:disabled { opacity: 0.45; cursor: default; }
-    .primary-button { background: #2563eb; color: white; }
-    .secondary-button { background: #16a34a; color: white; }
-    .zoom-button { background: #e5e7eb; color: #111827; padding: 6px 10px; }
-    .controls-panel, .info-box {
-      padding: 12px;
-      border: 1px solid #d1d5db;
-      border-radius: 6px;
-      background: white;
-    }
-    .layout-selection { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-    .layout-params, .library-select { display: none; margin-top: 10px; }
-    .layout-params.active, .library-select.active { display: block; }
-    .layout-note { margin-top: 8px; color: #4b5563; font-size: 13px; }
-    .params-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-      gap: 12px;
-      margin-top: 8px;
-    }
-    .param-item { display: flex; flex-direction: column; gap: 5px; }
-    .svg-container {
-      position: relative;
-      margin-top: 16px;
-      overflow: auto;
-      min-height: 522px;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      background: white;
-    }
-    #circuit-svg { display: block; max-width: none; }
-    .placeholder {
-      height: 520px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #6b7280;
-    }
-    .drag-instruction {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      padding: 5px 8px;
-      border-radius: 4px;
-      background: rgba(255,255,255,.85);
-      font-size: 12px;
-      pointer-events: none;
-    }
-    .node-handle { cursor: move; }
-    .error { display: none; margin-top: 10px; color: #b91c1c; font-weight: 600; }
-    .results { display: none; margin-top: 16px; }
-    .results h3 { margin-bottom: 8px; }
-    .table-container { max-height: 220px; overflow: auto; }
-    .components-table { width: 100%; border-collapse: collapse; }
-    .components-table th, .components-table td { padding: 6px; text-align: left; border-top: 1px solid #e5e7eb; }
-    .components-table th { position: sticky; top: 0; background: #f3f4f6; }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spice · 回路図ワークベンチ</title>
+  <link rel="stylesheet" href="studio.css">
 </head>
 <body>
-  <div class="container">
-    <div class="header">
-      <h2>SPICE回路ビジュアライザー</h2>
-      <p>SPICEネットリストを解析し、電源・GND・信号フローを考慮したSVG回路図を生成します。</p>
+  <header>
+    <div class="brand">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <rect width="32" height="32" rx="9" fill="#5ee4c1"/>
+        <path d="M6 16h5l3-8 4 16 3-8h5" stroke="#0d2434" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <strong>Spice</strong><span>回路図ワークベンチ</span>
     </div>
-
-    <label for="spice-code">SPICEコード:</label>
-    <textarea id="spice-code">* サンプルSPICEコード
-.MODEL QN NPN (BF=100)
-.MODEL MP PMOS (LEVEL=1)
-V1 1 0 DC 5V
-R1 1 2 1k
-R2 2 0 2k
-C1 2 0 10u
-D1 3 2 1N4148
-Q1 4 3 0 QN
-M1 4 2 0 0 MP L=1u W=2u
+    <div class="actions">
+      <input type="file" id="file" accept=".cir,.sp,.spice,.net,.txt,text/plain" hidden>
+      <button id="open" data-icon="folder">開く</button>
+      <button id="save" data-icon="save">原文保存</button>
+      <i></i>
+      <button id="export-svg-button" data-icon="download" disabled>SVG</button>
+      <button id="export-png-button" data-icon="download" disabled>PNG</button>
+    </div>
+  </header>
+  <main>
+    <aside>
+      <section class="source">
+        <div class="heading">
+          <label for="spice-code" data-icon="code">ネットリスト</label>
+          <select id="examples" aria-label="回路例を開く">
+            <option value="">回路例を選択</option>
+            <option value="rc">2段 RC フィルタ</option>
+            <option value="divider">分圧回路</option>
+            <option value="cell">サブ回路と .PARAM</option>
+            <option value="bjt">並列トランジスタ</option>
+            <option value="dependent">制御電源</option>
+            <option value="legacy">旧版の標準回路</option>
+          </select>
+        </div>
+        <div class="editor">
+          <pre id="gutter" aria-hidden="true"></pre>
+          <textarea id="spice-code" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="SPICE ネットリスト">* 2段 RC ローパスフィルタ
+V1 IN 0 AC 1
+R1 IN MID 1k
+C1 MID 0 100n
+R2 MID OUT 2.2k
+C2 OUT 0 47n
+RL OUT 0 10k
 .END</textarea>
-
-    <div class="button-container">
-      <button id="parse-button" class="primary-button">解析と描画</button>
-      <button id="export-svg-button" class="secondary-button" disabled>SVG保存</button>
-      <button id="export-png-button" class="secondary-button" disabled>PNG保存</button>
-      <button id="reset-positions-button" class="secondary-button" disabled>位置をリセット</button>
-      <div style="display:flex;align-items:center;gap:6px;margin-left:10px;">
-        <button id="zoom-out" class="zoom-button">−</button>
-        <span id="zoom-level">ズーム: 1.0x</span>
-        <button id="zoom-in" class="zoom-button">＋</button>
-        <button id="reset-view" class="zoom-button">ビューをリセット</button>
+        </div>
+        <button id="parse-button" data-icon="run">解析して描画<kbd>Ctrl ↵</kbd></button>
+        <div id="error" role="alert" hidden></div>
+      </section>
+      <section id="results" aria-label="解析結果">
+        <nav aria-label="解析結果を切り替え">
+          <button data-panel="parts" aria-pressed="true">部品<span id="component-count">0</span></button>
+          <button data-panel="nets" aria-pressed="false">ネット<span id="node-count">0</span></button>
+          <button data-panel="issues" aria-pressed="false">診断<span id="issue-count">0</span></button>
+        </nav>
+        <div id="parts" class="tab">
+          <table>
+            <thead><tr><th>部品</th><th>接続先</th><th>値 / 型番</th></tr></thead>
+            <tbody id="components-table-body"></tbody>
+          </table>
+        </div>
+        <div id="nets" class="tab" hidden></div>
+        <div id="issues" class="tab" hidden></div>
+      </section>
+    </aside>
+    <article aria-label="回路図">
+      <div class="toolbar">
+        <div class="tools">
+          <label for="layout-type" data-icon="layers">配置</label>
+          <select id="layout-type">
+            <option value="schematic">回路図</option>
+            <option value="force">力指向</option>
+            <option value="grid">グリッド</option>
+            <option value="manual">手動配置</option>
+            <option value="library">外部ライブラリ</option>
+          </select>
+          <label class="check"><input type="checkbox" id="expand" disabled>サブ回路を展開</label>
+        </div>
+        <div class="tools">
+          <button id="undo" data-icon="undo" title="部品移動を取り消す" aria-label="部品移動を取り消す" disabled></button>
+          <button id="redo" data-icon="redo" title="部品移動をやり直す" aria-label="部品移動をやり直す" disabled></button>
+          <button id="reset-positions-button" data-icon="reset" title="配置を初期状態に戻す" disabled>再配置</button>
+          <button id="focus" data-icon="focus" title="図を広げる / 戻す" aria-label="図を広げる" aria-pressed="false"></button>
+        </div>
       </div>
-    </div>
-
-    <div class="controls-panel">
-      <div class="layout-selection">
-        <label for="layout-type">レイアウト方式:</label>
-        <select id="layout-type">
-          <option value="schematic" selected>回路図レイアウト（推奨）</option>
-          <option value="force">力指向レイアウト</option>
-          <option value="grid">グリッドレイアウト</option>
-          <option value="manual">マニュアルレイアウト</option>
-          <option value="library">外部ライブラリ</option>
-        </select>
-      </div>
-      <div class="layout-note">回路図レイアウトは電源ネットを上、GNDを下、信号ネットを左→右に配置し、3端子以上のネットを幹線＋枝線へ統合しながら、部品回避と配線交差の低減を行います。線形E/F/G/H制御電源、X/.SUBCKT、スコープ付き.PARAMの基本的な算術展開にも対応します。</div>
-
+      <div id="options">
       <div id="library-select" class="library-select">
         <label for="library-type">使用ライブラリ:</label>
         <select id="library-type">
@@ -193,35 +142,29 @@ M1 4 2 0 0 MP L=1u W=2u
           </div>
         </div>
       </div>
-    </div>
 
-    <div id="error" class="error"></div>
-    <div id="routing-warning" role="status" style="color:#b45309; margin-top:10px;" hidden></div>
-
-    <div class="svg-container">
-      <div id="circuit-placeholder" class="placeholder">SPICEコードを入力して「解析と描画」を押してください</div>
-      <svg id="circuit-svg" width="760" height="520" style="display:none;"></svg>
-      <div id="drag-instruction" class="drag-instruction" style="display:none;">ノードをドラッグして位置を調整できます</div>
-    </div>
-
-    <div id="results" class="results">
-      <h3>解析結果</h3>
-      <div class="info-box">
-        <p>コンポーネント数: <span id="component-count">0</span> / ノード数: <span id="node-count">0</span></p>
-        <div class="table-container">
-          <table class="components-table">
-            <thead><tr><th>名前</th><th>種類</th><th>接続</th><th>値 / パラメータ</th></tr></thead>
-            <tbody id="components-table-body"></tbody>
-          </table>
+      </div>
+      <div id="library-note" role="status" hidden></div>
+      <div id="routing-warning" role="status" hidden></div>
+      <div class="sheet">
+        <div id="circuit-placeholder" hidden>部品を入力して「解析して描画」を押してください。</div>
+        <svg id="circuit-svg" width="760" height="520" role="img" aria-label="回路図"></svg>
+        <div id="drag-instruction" hidden>丸いノードをドラッグして移動</div>
+        <div class="view">
+          <button id="zoom-out" title="縮小" aria-label="縮小">−</button>
+          <button id="zoom-level" title="原寸に戻す">100%</button>
+          <button id="zoom-in" title="拡大" aria-label="拡大">＋</button>
+          <i></i>
+          <button id="reset-view" data-icon="fit" title="図全体を表示">全体表示</button>
         </div>
       </div>
-    </div>
-  </div>
-
-  <script src="https://d3js.org/d3.v7.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/dagre/0.8.5/dagre.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/elkjs@0.8.2/lib/elk.bundled.js"></script>
-
+      <div id="inspector" aria-live="polite"></div>
+      <footer>
+        <span id="state" role="status"></span>
+        <div class="legend"><span>信号</span><span>電源</span><span>GND</span></div>
+      </footer>
+    </article>
+  </main>
   <script src="parser.js"></script>
   <script src="parameter-engine.js"></script>
   <script src="parameter-integration.js"></script>
@@ -234,6 +177,7 @@ M1 4 2 0 0 MP L=1u W=2u
   <script src="device-symbols.js"></script>
   <script src="manual-layout.js"></script>
   <script src="layout-engine.js"></script>
+  <script src="workbench.js"></script>
   <script src="app.js"></script>
   <script src="obstacle-routing-integration.js"></script>
   <script src="net-trunk-integration.js"></script>
@@ -241,4 +185,3 @@ M1 4 2 0 0 MP L=1u W=2u
   <script src="subcircuit-integration.js"></script>
 </body>
 </html>
-

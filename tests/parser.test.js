@@ -177,4 +177,21 @@ testSubcircuitDefinitionAndInstance();
 testNestedSubcircuitAndLocalModelScope();
 testSubcircuitPortMismatchWarning();
 
+
+{
+  const parse = require('../parser').parseSpiceNetlist;
+  assert.throws(() => parse('R1 a b 10\nr1 b 0 5'), /line 2/);
+  const partial = parse('L1 p 0 1u\nL2 q 0 1u\nK1 L1 L2 0.8\n.end\nR2 fake 0 1k');
+  assert.equal(partial.components.length, 2);
+  assert.ok(!partial.nodes.L1 && !partial.nodes.fake);
+  assert.ok(partial.warnings.some(w => w.code === 'UNSUPPORTED_ELEMENT' && w.lineNumber === 3));
+}
+
+{
+  const partial = parseSpiceNetlist('.include local.mod\n.subckt BUF 2 1 params: r=1k\nR1 2 1 {r}\n.ends\nX1 a b BUF params: r=2k ; override\nX2 p q r BUF');
+  assert.equal(partial.warnings[0].code, 'UNSUPPORTED_DIRECTIVE');
+  assert.equal(partial.components[0].subcircuit, 'BUF');
+  assert.deepEqual(partial.components[0].pins, { 2: 'a', 1: 'b' });
+  assert.deepEqual(partial.components[1].pins, { 1: 'p', 2: 'q', 3: 'r' });
+}
 console.log('parser tests: OK');
