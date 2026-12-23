@@ -204,4 +204,33 @@ subcktWires.forEach(line => {
   assert.equal(snapshot(), before);
 }
 
+// Switching to the live builder must not mutate edits or annotations in the reader.
+{
+  const get = id => window.document.getElementById(id);
+  const raw = get('spice-code').value;
+  get('draw-mode').click();
+  assert.equal(get('builder').hidden, false);
+  assert.equal(get('draft-download').disabled, true);
+  get('draft-sample').click();
+  assert.equal(get('draft-download').disabled, false);
+  assert.equal(get('draft-output').textContent, '* AltSpice\nV1 IN 0 DC 5\nR1 IN OUT 10k\nR2 OUT 0 10k\n.END\n');
+  get('draft-op').click();
+  assert.match(get('draft-output').textContent, /\.OP\n\.END/);
+  get('draft-import').click();
+  assert.match(get('draft-output').textContent, /D1 a b DIO/);
+  get('draft-undo').click();
+  get('text-mode').click();
+  assert.equal(get('spice-code').value, raw);
+  assert.ok(window.document.querySelector('[data-mark=test]'));
+  get('draw-mode').click();
+  window.confirm = () => false;
+  get('draft-apply').click();
+  assert.equal(get('spice-code').value, raw);
+  assert.equal(get('builder').hidden, false);
+  window.confirm = () => true;
+  get('draft-apply').click();
+  assert.equal(get('spice-code').value, get('draft-output').textContent);
+  assert.equal(get('reader').hidden, false);
+  assert.equal(window.lastSpiceParseResult.components.length, 3);
+}
 console.log('browser smoke test: OK');

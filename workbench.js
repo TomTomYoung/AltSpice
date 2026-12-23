@@ -267,6 +267,7 @@ function setupWorkbench() {
     if (c) selectItem('part', c.id);
   }
   document.addEventListener('keydown', e => {
+    if (!ui('builder').hidden) return;
     if ((e.ctrlKey || e.metaKey) && e.target !== code && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       ui(e.shiftKey ? 'redo' : 'undo').click();

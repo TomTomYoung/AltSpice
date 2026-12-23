@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AltSpice · 回路図ワークベンチ</title>
-  <meta name="description" content="SPICEネットリストを貼り付けて回路図を作成。部品の接続先をたどり、284点の記号で図に注記を加え、SVGやPNGで保存できます。">
+  <meta name="description" content="部品を置いて端子をつなぐとSPICEネットリストを生成。逆にネットリストから回路図も作成。部品の接続先をたどり、284点の記号で図に注記を加え、SVGやPNGで保存できます。">
   <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="builder.css">
 </head>
 <body>
   <header>
@@ -16,7 +17,11 @@
       </svg>
       <strong>AltSpice</strong><span>回路図ワークベンチ</span>
     </div>
-    <div class="actions">
+    <nav class="mode-switch" aria-label="作業の切り替え">
+      <button id="text-mode" aria-pressed="true">原文から描画</button>
+      <button id="draw-mode" aria-pressed="false">回路を作る</button>
+    </nav>
+    <div class="actions" id="text-actions">
       <input type="file" id="file" accept=".cir,.sp,.spice,.net,.txt,text/plain" hidden>
       <button id="open" data-icon="folder">開く</button>
       <button id="save" data-icon="save">原文保存</button>
@@ -24,8 +29,13 @@
       <button id="export-svg-button" data-icon="download" disabled>SVG</button>
       <button id="export-png-button" data-icon="download" disabled>PNG</button>
     </div>
+    <div class="actions" id="draft-actions" hidden>
+      <input type="file" id="draft-file" accept=".json,application/json" hidden>
+      <button id="draft-open" data-icon="folder">図面を開く</button>
+      <button id="draft-save" data-icon="save">図面保存</button>
+    </div>
   </header>
-  <main>
+  <main id="reader">
     <aside>
       <section class="source">
         <div class="heading">
@@ -167,6 +177,70 @@ RL OUT 0 10k
       </footer>
     </article>
   </main>
+  <section id="builder" aria-label="回路を作る" hidden>
+    <section class="board-card">
+      <div class="board-bar">
+        <div class="board-commands">
+          <button id="draft-new">新規</button>
+          <button id="draft-sample">分圧回路の例</button>
+          <button id="draft-import" title="原文から描画した部品と接続をコピー">原文から取込</button>
+        </div>
+        <div class="board-commands">
+          <button id="draft-jump" aria-label="ネットリストと接続の確認へ">.cir ↓</button>
+          <button id="draft-undo" data-icon="undo" title="元に戻す (Ctrl+Z)" aria-label="元に戻す"></button>
+          <button id="draft-redo" data-icon="redo" title="やり直す (Ctrl+Shift+Z)" aria-label="やり直す"></button>
+        </div>
+      </div>
+      <div id="draft-palette" aria-label="配置する部品">
+        <div id="basic-parts"></div>
+        <button id="more-parts" aria-expanded="false">その他 ▾</button>
+        <div id="more-list" hidden></div>
+      </div>
+      <div class="board-status"><span id="draft-hint" role="status"></span><button id="draft-cancel" hidden>中止</button></div>
+      <div class="draft-sheet">
+        <svg id="draft-svg" aria-label="部品と配線の作図エリア" tabindex="0">
+          <defs><pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.6" fill="#bed3e2"/></pattern></defs>
+          <rect width="100%" height="100%" fill="url(#dots)"/>
+          <g id="draft-world"><g id="draft-scene"></g><g id="draft-ghost" pointer-events="none"></g></g>
+        </svg>
+        <div id="draft-start">
+          <svg viewBox="0 0 200 48" width="190" height="46" fill="none" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true">
+            <path stroke="#038478" d="M8 24H60 M140 24H192"/>
+            <path stroke="#244863" d="M60 24H76L82 12L92 36L102 12L112 36L122 12L128 24H140"/>
+            <g stroke="#038478" fill="white"><circle cx="60" cy="24" r="5"/><circle cx="140" cy="24" r="5"/></g>
+          </svg>
+          <strong>部品を選び、ここに置く</strong>
+          <span>上の部品をドラッグしても配置できます。</span>
+          <span>初めてなら「分圧回路の例」を試せます。</span>
+        </div>
+        <div class="view draft-view">
+          <button id="draft-minus" aria-label="作図を縮小">−</button>
+          <button id="draft-scale" title="原寸に戻す">100%</button>
+          <button id="draft-plus" aria-label="作図を拡大">＋</button><i></i>
+          <button id="draft-fit" data-icon="fit">全体表示</button>
+        </div>
+      </div>
+      <div id="draft-inspector"></div>
+    </section>
+    <section class="board-output">
+      <div class="out-header"><h2>ネットリスト</h2><span id="draft-size"></span></div>
+      <pre id="draft-output" tabindex="0" aria-label="自動生成したネットリスト"></pre>
+      <label class="op-toggle"><input type="checkbox" id="draft-op">動作点解析の指示（.OP）を追加</label>
+      <div id="draft-tools">
+        <button id="draft-copy">コピー</button>
+        <button id="draft-download" data-icon="download">.cir 保存</button>
+      </div>
+      <button id="draft-apply" data-icon="run">原文に反映して描画</button>
+      <div id="draft-status" role="status"></div>
+      <div id="draft-crossings" hidden>橙の印は配線の重なりです。部品を移動して確認してください。印の位置で線はつながりません。</div>
+      <div id="draft-errors"></div>
+      <div class="draft-guide">
+        <strong>保存するものを選ぶ</strong>
+        <p>配置や配線を後で編集するなら「図面保存」<small>（JSON）</small>。接続と値を使うなら「.cir 保存」。</p>
+        <p>「原文に反映して描画」で自動配置の図に移り、SVG・PNGで保存できます。</p>
+      </div>
+    </section>
+  </section>
   <script src="parser.js"></script>
   <script src="parameter-engine.js"></script>
   <script src="parameter-integration.js"></script>
@@ -187,5 +261,7 @@ RL OUT 0 10k
   <script src="net-trunk-integration.js"></script>
   <script src="controlled-source-integration.js"></script>
   <script src="subcircuit-integration.js"></script>
+  <script src="draft.js"></script>
+  <script src="builder.js"></script>
 </body>
 </html>

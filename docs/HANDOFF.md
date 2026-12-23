@@ -6,6 +6,10 @@
 
 `index.html` を直接開きます。通常の起動にはビルド不要です。配布用の単一ファイルはリポジトリ直下で `node tools/standalone.js` を実行して生成します。出力はカレントディレクトリの `Spice.html` です。元の HTML とスクリプトの順序を共有し、既存ファイルを上書きしません。
 
+## 作図とネットリスト生成
+
+`draft.js` が接続と生成、`builder.js` と `builder.css` が作図画面です。部品を増やす場合は定義の端子順、記号、取込と再解析を同時に確認します。`node tests/draft.test.js` で接続・検査・再取込を確認できます。Playwright と Chromium がある環境では `python3 tests/draft_e2e.py` で実際に部品を置き、配線し、.cir と JSON を保存して再度読み込みます。環境変数 CHROMIUM で実行ファイルを指定できます。CIR_FILE を指定すると試験の分圧回路をそのファイルに保存します。
+
 ## 記号の更新
 
 記号と選択画面の原本は [TomTomYoung/vector](https://github.com/TomTomYoung/vector) の `src/model/symbols/` と `src/ui/symbolBrowser.js` にあります。信頼できるチェックアウトを隣の `../vector` に用意し、Node.js 24で次を実行します。実行時にVectorは不要です。
