@@ -14,7 +14,8 @@ function subcircuitBlockSize(component) {
   const count = Math.max(1, subcircuitPortNames(component).length);
   const sideCount = Math.ceil(count / 2);
   return {
-    width: 96,
+    width: Math.max(116, 28 + 8 * Math.max(component.id.length, (component.subcircuit || '').length) +
+      14 * Math.max(1, ...subcircuitPortNames(component).map(name => name.length))),
     height: Math.max(56, sideCount * 22 + 22)
   };
 }
@@ -102,63 +103,6 @@ function drawSubcircuitBlock(parent, x, y, component) {
   return g;
 }
 
-const schematicGeometryForWithoutSubcircuits = schematicGeometryFor;
-schematicGeometryFor = function schematicGeometryForWithSubcircuits(component) {
-  if (!component || component.type !== 'X') {
-    return schematicGeometryForWithoutSubcircuits(component);
-  }
-
-  const routing = window.SpiceSchematicRouting;
-  if (!routing) return null;
-  const center = routing.multiTerminalCenter(component, nodePositions, schematicRails);
-  center.y += multiTerminalOffset(component);
-  const size = subcircuitBlockSize(component);
-  return {
-    kind: 'subcircuit-instance',
-    center,
-    size,
-    obstacle: {
-      id: component.id,
-      x1: center.x - size.width / 2 - 16,
-      x2: center.x + size.width / 2 + 16,
-      y1: center.y - size.height / 2 - 10,
-      y2: center.y + size.height / 2 + 10
-    }
-  };
-};
-
-const schematicTerminalsForWithoutSubcircuits = schematicTerminalsFor;
-schematicTerminalsFor = function schematicTerminalsForWithSubcircuits(component, geometry) {
-  if (!component || component.type !== 'X' || !geometry || !geometry.center) {
-    return schematicTerminalsForWithoutSubcircuits(component, geometry);
-  }
-
-  const anchors = getSubcircuitAnchors(geometry.center.x, geometry.center.y, component);
-  return subcircuitPortNames(component)
-    .map(port => trunkTerminalDescriptor(component.id, component.pins[port], anchors[port], port))
-    .filter(Boolean);
-};
-
-function drawSchematicSubcircuit(parent, component) {
-  const geometry = schematicComponentGeometry.get(component.id) || schematicGeometryFor(component);
-  if (!geometry || !geometry.center) return;
-  const anchors = getSubcircuitAnchors(geometry.center.x, geometry.center.y, component);
-
-  subcircuitPortNames(component).forEach(port => {
-    routeNodeToAnchor(parent, component.pins[port], anchors[port], component.id);
-  });
-  drawSubcircuitBlock(parent, geometry.center.x, geometry.center.y, component);
-}
-
-const drawSchematicComponentWithoutSubcircuits = drawSchematicComponent;
-drawSchematicComponent = function drawSchematicComponentWithSubcircuits(parent, component) {
-  if (component && component.type === 'X') {
-    drawSchematicSubcircuit(parent, component);
-    return;
-  }
-  drawSchematicComponentWithoutSubcircuits(parent, component);
-};
-
 function drawGraphSubcircuit(parent, component) {
   const center = averagePositions(
     Object.values(component.pins || {}).map(nodeId => nodePositions[nodeId])
@@ -170,12 +114,3 @@ function drawGraphSubcircuit(parent, component) {
   });
   drawSubcircuitBlock(parent, center.x, center.y, component);
 }
-
-const drawGraphComponentWithoutSubcircuits = drawGraphComponent;
-drawGraphComponent = function drawGraphComponentWithSubcircuits(parent, component) {
-  if (component && component.type === 'X') {
-    drawGraphSubcircuit(parent, component);
-    return;
-  }
-  drawGraphComponentWithoutSubcircuits(parent, component);
-};

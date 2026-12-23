@@ -391,7 +391,19 @@
     let usedHardWireAvoidance = false;
     let usedFallback = false;
 
-    if (existingSegments.length > 0) {
+    // A straight, unambiguous crossing with room for a gap is preferable
+    // to tracking another net, touching its endpoint or circling a rail.
+    if (rawOptions.allowStraightCrossing && !directBlocked && directCrossings &&
+        existingSegments.every(s => {
+          if (segmentClear(start, end, [wireSegmentKeepout(s, 6)])) return true;
+          if (segmentDirection(start, end) === segmentDirection(s.start, s.end)) return false;
+          const [h, v] = start.y === end.y ? [{ start, end }, s] : [s, { start, end }];
+          const interior = (a, b, c) => c > Math.min(a, b) + 6 && c < Math.max(a, b) - 6;
+          return interior(h.start.x, h.end.x, v.start.x) && interior(v.start.y, v.end.y, h.start.y);
+        })) {
+      points = [startPoint, endPoint];
+    }
+    if (!points && existingSegments.length > 0) {
       const keepoutWidth = Math.max(3, options.wireClearance / 2);
       const wireKeepouts = existingSegments.map(segment => wireSegmentKeepout(segment, keepoutWidth));
       const hardObstacles = [...obstacles, ...wireKeepouts];

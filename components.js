@@ -72,6 +72,7 @@ function drawLine(parent, x1, y1, x2, y2) {
     text.setAttribute('x', length/2 + (verticalLabel ? 20 : 0));
     text.setAttribute('y', verticalLabel ? 4 : -10);
     text.setAttribute('font-size', 12);
+    text.setAttribute('class', 'part-caption');
     text.setAttribute('text-anchor', verticalLabel ? 'start' : 'middle');
     text.setAttribute('transform', `rotate(${-angle} ${length/2} 0)`);
     text.textContent = `${name}: ${value}`;
@@ -110,6 +111,7 @@ function drawLine(parent, x1, y1, x2, y2) {
     text.setAttribute('x', length/2 + (verticalLabel ? 20 : 0));
     text.setAttribute('y', verticalLabel ? 4 : -20);
     text.setAttribute('font-size', 12);
+    text.setAttribute('class', 'part-caption');
     text.setAttribute('text-anchor', verticalLabel ? 'start' : 'middle');
     text.setAttribute('transform', `rotate(${-angle} ${length/2} 0)`);
     text.textContent = `${name}: ${value}`;
@@ -154,6 +156,7 @@ function drawLine(parent, x1, y1, x2, y2) {
     text.setAttribute('x', length/2 + (verticalLabel ? 20 : 0));
     text.setAttribute('y', verticalLabel ? 4 : -15);
     text.setAttribute('font-size', 12);
+    text.setAttribute('class', 'part-caption');
     text.setAttribute('text-anchor', verticalLabel ? 'start' : 'middle');
     text.setAttribute('transform', `rotate(${-angle} ${length/2} 0)`);
     text.textContent = `${name}: ${value}`;
@@ -196,90 +199,9 @@ function drawLine(parent, x1, y1, x2, y2) {
     text.setAttribute('x', length/2 + (verticalLabel ? 20 : 0));
     text.setAttribute('y', verticalLabel ? 4 : -15);
     text.setAttribute('font-size', 12);
+    text.setAttribute('class', 'part-caption');
     text.setAttribute('text-anchor', verticalLabel ? 'start' : 'middle');
     text.setAttribute('transform', `rotate(${-angle} ${length/2} 0)`);
-    text.textContent = `${name}: ${value}`;
-    g.appendChild(text);
-    
-    return g;
-  }
-  
-  // NPNトランジスタのSVGコンポーネント
-  function drawNPNTransistor(parent, x, y, name, value) {
-    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    g.setAttribute('transform', `translate(${x},${y})`);
-    parent.appendChild(g);
-    
-    // トランジスタの外枠（点線の円）
-    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    circle.setAttribute('cx', 0);
-    circle.setAttribute('cy', 0);
-    circle.setAttribute('r', 20);
-    circle.setAttribute('fill', 'white');
-    circle.setAttribute('stroke', 'black');
-    circle.setAttribute('stroke-width', 0.5);
-    circle.setAttribute('stroke-dasharray', '2,2');
-    g.appendChild(circle);
-    
-    // トランジスタ本体の線
-    drawLine(g, 0, -20, 0, 20);
-    drawLine(g, 0, -10, 15, -20);
-    drawLine(g, 0, 10, 15, 20);
-    
-    // 矢印（エミッタ表示）
-    const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-    arrow.setAttribute('points', '10,15 15,20 20,15');
-    arrow.setAttribute('fill', 'black');
-    g.appendChild(arrow);
-    
-    // 名前と値
-    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('x', 25);
-    text.setAttribute('y', 0);
-    text.setAttribute('font-size', 12);
-    text.setAttribute('text-anchor', 'start');
-    text.textContent = `${name}: ${value}`;
-    g.appendChild(text);
-    
-    return g;
-  }
-  
-  // MOSFETのSVGコンポーネント
-  function drawMOSFET(parent, x, y, name, value) {
-    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    g.setAttribute('transform', `translate(${x},${y})`);
-    parent.appendChild(g);
-    
-    // MOSFETの外枠（点線の円）
-    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    circle.setAttribute('cx', 0);
-    circle.setAttribute('cy', 0);
-    circle.setAttribute('r', 20);
-    circle.setAttribute('fill', 'white');
-    circle.setAttribute('stroke', 'black');
-    circle.setAttribute('stroke-width', 0.5);
-    circle.setAttribute('stroke-dasharray', '2,2');
-    g.appendChild(circle);
-    
-    // MOSFET本体の線
-    drawLine(g, -20, 0, -5, 0);
-    drawLine(g, -5, -15, -5, 15);
-    
-    // ゲート線（点線）
-    const gateLine = drawLine(g, -5, 0, 5, 0);
-    gateLine.setAttribute('stroke-dasharray', '3,2');
-    
-    drawLine(g, 5, -15, 5, 15);
-    drawLine(g, 5, 0, 20, 0);
-    drawLine(g, 5, -15, 20, -15);
-    drawLine(g, 5, 15, 20, 15);
-    
-    // 名前と値
-    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('x', 25);
-    text.setAttribute('y', 0);
-    text.setAttribute('font-size', 12);
-    text.setAttribute('text-anchor', 'start');
     text.textContent = `${name}: ${value}`;
     g.appendChild(text);
     

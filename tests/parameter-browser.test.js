@@ -1,45 +1,7 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { JSDOM } = require('jsdom');
-
-const root = path.resolve(__dirname, '..');
-let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-html = html.replace(/<script\b[^>]*\bsrc=["'][^"']+["'][^>]*><\/script>/gi, '');
-
-const dom = new JSDOM(html, {
-  runScripts: 'dangerously',
-  pretendToBeVisual: true,
-  url: 'http://localhost/'
-});
+const dom = require('./runtime-harness')();
 const { window } = dom;
 
-const scriptOrder = [
-  'parser.js',
-  'parameter-engine.js',
-  'parameter-integration.js',
-  'graph-utils.js',
-  'schematic-layout.js',
-  'schematic-routing.js',
-  'obstacle-router.js',
-  'net-trunk.js',
-  'components.js',
-  'device-symbols.js',
-  'manual-layout.js',
-  'layout-engine.js',
-  'app.js',
-  'obstacle-routing-integration.js',
-  'net-trunk-integration.js',
-  'controlled-source-integration.js',
-  'subcircuit-integration.js'
-];
-
-for (const filename of scriptOrder) {
-  const script = window.document.createElement('script');
-  script.textContent = fs.readFileSync(path.join(root, filename), 'utf8');
-  window.document.body.appendChild(script);
-}
-window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
 
 window.document.getElementById('spice-code').value = `
 .PARAM base=5k load={base * 2}
