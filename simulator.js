@@ -289,7 +289,7 @@ document.addEventListener('DOMContentLoaded', function setupSimulation() {
       op:'直流では C を開放し、L の両端電圧を 0 とします。',
       dc:'今回の '+q.source+' の値を代入し、各点で直流の式を解き直します。',
       ac:'ω = 2πf = '+fmt(2*Math.PI*point)+' rad/s。C のアドミタンスは jωC、L のインピーダンスは jωL です。',
-      tran:index?'刻み h = '+units(trace.h,'s')+'。後退オイラー法で iC = C(v − v前) / h、vL = L(i − i前) / h とします。':'初期値は直流動作点です。C は開放、L は短絡として解きます。'
+      tran:index?(trace.count?'表示区間を '+trace.count+' ステップで計算。最後の内部':'')+'刻み h = '+units(trace.h,'s')+'。後退オイラー法で iC = C(v − v前) / h、vL = L(i − i前) / h とします。':'初期値は直流動作点です。C は開放、L は短絡として解きます。'
     }[q.mode];
     $('theory').textContent=axisText(point)+'　'+formula+' 基準の 0 V を除く '+n+' 節点で電流の収支をとり、'+(names.length-n)+' 本の枝の式を加えます。';
     const panel=id=>$(id).querySelector('div');
@@ -299,6 +299,8 @@ document.addEventListener('DOMContentLoaded', function setupSimulation() {
       const text=['i = IS (exp(v / (N VT)) − 1)　　g = di/dv',
         ac?'直流動作点の傾き g を小信号のコンダクタンスに使います。':
         'ニュートン法で接線 i ≈ gv + (i₀ − gv₀) に置き換えます。下の行列は収束時の接線です。'];
+      if (trace.stamps.some(s=>s.terms.some(t=>t.saturation)))
+        text.push('逆方向で v₀ < −N VT のとき、右辺の ±IS を節点別に先に合計して微小な指数項を残します。');
       for (const {device,vd,id,g} of trace.stamps) if (device.type==='D')
         text.push(device.id+'　v₀ = '+units(vd,'V')+'　i₀ = '+units(id,'A')+'　g = '+units(g,'S'));
       for (const {pass,volts,change,damping} of trace.iterations)
@@ -310,7 +312,7 @@ document.addEventListener('DOMContentLoaded', function setupSimulation() {
     if ($('stamps').open) panel('stamps').replaceChildren(...trace.stamps.map(({device:d,terms})=>{
       const row=element('p');
       row.append(element('strong',d.id+'　'+rules[d.type]+(d.value!=null?'　定数 '+fmt(d.value):'')),element('br'));
-      row.append(terms.map(({i,j,x})=>(j===names.length?'b['+(i+1)+']':'A['+(i+1)+','+(j+1)+']')+' += '+complex(x)).join('　')||'この点で加える項はありません。');
+      row.append(terms.map(({i,j,x,saturation})=>(saturation?'定数項 ':'')+(j===names.length?'b['+(i+1)+']':'A['+(i+1)+','+(j+1)+']')+' += '+complex(x)).join('　')||'この点で加える項はありません。');
       return row;
     }));
     if ($('matrix').open) {
@@ -326,6 +328,7 @@ document.addEventListener('DOMContentLoaded', function setupSimulation() {
     }
     if ($('eliminate').open) {
       const steps=['各列で絶対値が最大の行を選び、右辺も同じ操作で消去します。'];
+      if (m.order) steps.unshift('列を '+m.order.map(i=>names[i]).join(' → ')+' の順に並べ、接地していない電圧源の電流を先に消去します。');
       for (const {k,pivot,i,factor} of trace.operations)
         steps.push(pivot!=null?'行 '+(k+1)+' と行 '+(pivot+1)+' を交換':'行 '+(i+1)+' ← 行 '+(i+1)+' − ('+complex(factor)+') × 行 '+(k+1));
       steps.push('下の行から既知の項を右辺に移し、対角成分で割ります。');
@@ -334,7 +337,8 @@ document.addEventListener('DOMContentLoaded', function setupSimulation() {
       panel('eliminate').textContent=steps.join('\n');
     }
     const max=r=>fmt(Math.max(0,...r),3);
-    $('residual').textContent='解を元の式に代入した最大残差　電流 '+max(trace.residual.slice(0,n))+' A　電圧 '+max(trace.residual.slice(n))+' V';
+    const residual=trace.check?.residual??trace.residual;
+    $('residual').textContent=(trace.check?'非線形式':'元の式')+'に代入した最大残差　電流 '+max(residual.slice(0,n))+' A　電圧 '+max(residual.slice(n))+' V';
   }
   for (const d of $('study').querySelectorAll('details')) d.ontoggle=()=>{ if (result && learning) explain(); };
   function csv() {
