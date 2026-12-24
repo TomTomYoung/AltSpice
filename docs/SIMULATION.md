@@ -1,6 +1,6 @@
 # AltSpice で回路を解く
 
-[計算画面を試す](https://tomtomyoung.github.io/AltSpice/) · [回路を作る](https://tomtomyoung.github.io/AltSpice/#draw) · [独自計算のソース](../learning-solver.js) · [数値テスト](../tests/simulation.test.js)
+[アルちゃんページで図解と途中式を読む](https://tomtomyoung.github.io/tools/circuits/calculation/) · [計算画面を試す](https://tomtomyoung.github.io/AltSpice/) · [回路を作る](https://tomtomyoung.github.io/AltSpice/#draw) · [独自計算のソース](../learning-solver.js) · [数値テスト](../tests/simulation.test.js)
 
 ## 最初の1分
 
@@ -109,7 +109,7 @@ i_{C,k}=\frac{C}{h}v_k-\frac{C}{h}v_{k-1},
 v_{L,k}-\frac{L}{h}i_k=-\frac{L}{h}i_{k-1}
 $$
 
-RC の充放電例では時定数は $RC=1$ ms です。立上りを理想的な段差とみなすと、1 ms 後は $5(1-e^{-1})\approx3.161$ V です。独自計算の 10 µs 刻みでは $5[1-(1.01)^{-100}]\approx3.152$ V になります。実例のパルスは立上りに 1 µs をかけるので、理想段差とも少し違います。
+RC の充放電例では時定数は $RC=1$ ms です。立上りを理想的な段差とみなすと、1 ms 後は $5(1-e^{-1})\approx3.161$ V です。独自計算の 10 µs 刻みでは $5[1-(1.01)^{-100}]\approx3.1514$ V になります。実例のパルスは立上りに 1 µs をかけるので、理想段差とも少し違います。
 
 ngspice では指定した刻みを最大刻みにも設定し、内部の可変刻みを使います。独自計算は指定刻みに固定し、最後の区間だけ終了時刻に合わせます。立上りや短いパルスが刻みの間に収まると見落とします。刻みを縮めて変化を比べてください。
 
