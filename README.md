@@ -2,6 +2,8 @@
 
 部品を配置して配線すると SPICE ネットリストを生成できます。既存のネットリストを読み込み、部品や配線の接続先を調べることもできます。「回路計算」を押すと、ngspice で電圧・電流・波形を計算できます。
 
+[アルちゃんの定番回路図鑑](https://tomtomyoung.github.io/tools/circuits/) では、16回路のつなぎ方を図で追い、部品値を変えて結果を見比べられます。[RC の充放電](https://tomtomyoung.github.io/tools/circuits/#charge/1) や [ブリッジ全波整流](https://tomtomyoung.github.io/tools/circuits/#full/1) から試せます。選んだ回路はそのまま AltSpice で編集・再計算できます。
+
 ![付属の2段RCフィルタをSVG保存した例](docs/rc-filter.svg)
 
 ## 計算する、解き方を調べる

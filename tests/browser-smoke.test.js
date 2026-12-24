@@ -3,6 +3,7 @@ const dom = require('./runtime-harness')();
 const { window } = dom;
 
 assert.equal(window.document.getElementById('layout-type').value, 'schematic');
+assert.equal(window.document.querySelectorAll('#examples optgroup[label="アルちゃんの定番回路"] option').length,16);
 window.document.getElementById('examples').value = 'legacy';
 window.document.getElementById('examples').dispatchEvent(new window.Event('change'));
 

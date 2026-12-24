@@ -263,7 +263,21 @@ function setupWorkbench() {
   for (const tab of document.querySelectorAll('[data-panel]')) {
     tab.addEventListener('click', () => showPanel(tab.dataset.panel));
   }
-  originalText = examples.rc = code.value;
+  examples.rc = code.value;
+  const group = element('optgroup');
+  group.label = 'アルちゃんの定番回路';
+  for (const lesson of CircuitLessons.list) {
+    const key = 'lesson-' + lesson.id;
+    examples[key] = lesson.cases[1].netlist;
+    group.append(new Option(lesson.title, key));
+  }
+  ui('examples').append(group);
+  const preset = CircuitLessons.resolve(location.search);
+  if (preset) {
+    code.value = preset.netlist;
+    sourceName = preset.item.id;
+  }
+  originalText = code.value;
   updateGutter();
   code.addEventListener('scroll', () => { ui('gutter').scrollTop = code.scrollTop; });
   code.addEventListener('input', () => {

@@ -216,7 +216,7 @@
     return b;
   }
 
-  function fromParsed(source, geometry) {
+  function fromParsed(source, geometry, placement) {
     const b = empty(), nodes = new Map();
     if (source.warnings.length || source.directives.some(d => d.command !== 'END' && !validDirective(d.raw))) {
       throw Error('未対応の命令や診断があります。基本回路を使ってください。元の入力は残っています。');
@@ -231,6 +231,8 @@
       const side = geometry?.terminals.find(a => a.ownerId === c.id && a.pin === t.pins[0][0])?.side;
       const turn = ['R','C','L','D'].includes(c.type) ? Math.max(0, ['left','up','right','down'].indexOf(side)) : 0;
       const p = add(b,type,box ? snap((box.x1+box.x2)/2) : 130+i%5*190,box ? snap((box.y1+box.y2)/2) : 120+Math.floor(i/5)*180,turn);
+      const pos=placement?.[c.id];
+      if (Array.isArray(pos)) [p.x,p.y,p.turn=0]=pos;
       p.name = c.id;
       p.value = c.raw.split(/\s+/).slice(1 + t.pins.length).join(' ');
       for (const [j,[label]] of t.pins.entries()) {
@@ -241,6 +243,15 @@
     }
     for (const [name, terminals] of nodes) {
       if (name === '0') {
+        // Separate ground symbols keep the feedback path clear in lesson layouts.
+        for (const t of [...terminals]) {
+          const pos=placement?.grounds?.[t.part.name+'.'+t.label];
+          if (!pos) continue;
+          const ground=add(b,'GND',...pos);
+          connect(b,t.key,pins(ground)[0].key);
+          terminals.splice(terminals.indexOf(t),1);
+        }
+        if (!terminals.length) continue;
         const base = terminals.reduce((a,t) => a.y > t.y ? a : t);
         const g = add(b,'GND',base.x,Math.max(...b.parts.map(p => p.y))+120);
         terminals.push(...pins(g));

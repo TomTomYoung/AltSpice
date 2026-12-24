@@ -160,7 +160,7 @@ document.addEventListener('DOMContentLoaded', function setupBuilder() {
     glyph(body,p.type);
     if (p.type==='DOT') return;
     if (p.type==='GND') {
-      svg(g,'text',{x:23,y:5,class:'val-tag'},'GND');
+      svg(g,'text',{x:p.turn===1?-49:23,y:5,class:'val-tag'},'GND');
       return;
     }
     const side = vertical(p) && d.types[p.type].pins.length===2;
@@ -660,5 +660,18 @@ document.addEventListener('DOMContentLoaded', function setupBuilder() {
     }
   });
   window.addEventListener('hashchange',()=>show(location.hash==='#draw'));
-  if (location.hash==='#draw') show(true);
+  if (location.hash==='#draw') {
+    show(true);
+    // Populate a new lesson only on initial navigation, never on a mode
+    // switch, so returning to the canvas cannot replace an edited drawing.
+    const preset=CircuitLessons.resolve(location.search);
+    if (preset && inputSnapshot===preset.netlist && inputSnapshot===ui('spice-code').value) {
+      const plan=CircuitLessons.placement(preset.item.id);
+      board=d.fromParsed(window.lastSpiceParseResult,window.lastSchematicGeometry,plan);
+      lastSaved=JSON.stringify(board);
+      update();
+      fit();
+      hint(preset.item.title+' · 部品を選ぶと値を変更できます。');
+    }
+  }
 }, {once:true});
