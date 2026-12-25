@@ -295,7 +295,7 @@ function setupWorkbench() {
   }
   document.addEventListener('keydown', e => {
     if (ui('sim').open) return;
-    if (!ui('builder').hidden) return;
+    if (!ui('builder').hidden || !ui('cad').hidden) return;
     if ((e.ctrlKey || e.metaKey) && e.target !== code && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       ui(e.shiftKey ? 'redo' : 'undo').click();
