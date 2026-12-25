@@ -1,10 +1,16 @@
-# AltSpice 回路図ワークベンチ
+# AltSpice 回路図と製図
 
 部品を配置して配線すると SPICE ネットリストを生成できます。既存のネットリストを読み込み、部品や配線の接続先を調べることもできます。「回路計算」を押すと、ngspice で電圧・電流・波形を計算できます。
 
 [アルちゃんの定番回路図鑑](https://tomtomyoung.github.io/tools/circuits/) では、16回路のつなぎ方を図で追い、部品値を変えて結果を見比べられます。[RC の充放電](https://tomtomyoung.github.io/tools/circuits/#charge/1) や [ブリッジ全波整流](https://tomtomyoung.github.io/tools/circuits/#full/1) から試せます。選んだ回路はそのまま AltSpice で編集・再計算できます。
 
 ![付属の2段RCフィルタをSVG保存した例](docs/rc-filter.svg)
+
+## 寸法入りの図面を描く
+
+**製図** を開くと、回路から独立した用紙で直線・円弧・ベジェ・寸法・注記を編集できます。**長傘の図面** で開いた幅や親骨の本数を、**部品の三面図** で穴径などを変えてください。作例を個別の図形に分解して編集することもできます。
+
+[製図ガイド](docs/CAD.md) にスナップ、幾何拘束、複製、加工、レイヤー、再編集用 JSON、DXF、SVG と実寸印刷の使い方をまとめました。長傘を初期画面にする単一ファイルは `node tools/standalone.js --umbrella` で生成できます。
 
 ## 計算する、解き方を調べる
 

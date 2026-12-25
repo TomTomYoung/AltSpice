@@ -60,19 +60,24 @@ document.addEventListener('DOMContentLoaded', function setupBuilder() {
     update();
     if (wasEmpty || !board.parts.length) fit();
   }
-  function show(enabled) {
+  function show(enabled, mechanical=false) {
+    ui('cad').hidden = ui('cad-actions').hidden = !mechanical;
+    ui('cad-mode').setAttribute('aria-pressed', String(mechanical));
+    document.body.classList.toggle('cad-active',mechanical);
     stop();
     panel.hidden = ui('draft-actions').hidden = !enabled;
-    ui('reader').hidden = ui('text-actions').hidden = enabled;
+    ui('reader').hidden = ui('text-actions').hidden = enabled || mechanical;
     ui('draw-mode').setAttribute('aria-pressed', String(enabled));
-    if (location.protocol.startsWith('http') && (!location.hash || location.hash==='#draw')) {
-      history.replaceState(history.state,'',location.pathname+location.search+(enabled?'#draw':''));
+    if (location.protocol.startsWith('http') && ['','#draw','#cad','#cad-umbrella'].includes(location.hash)) {
+      history.replaceState(history.state,'',location.pathname+location.search+(mechanical?(location.hash==='#cad-umbrella'?'#cad-umbrella':'#cad'):enabled?'#draw':''));
     }
-    ui('text-mode').setAttribute('aria-pressed', String(!enabled));
+    ui('text-mode').setAttribute('aria-pressed', String(!enabled && !mechanical));
     if (enabled) { update(); transform(); }
+    else if (mechanical) ui('cad').dispatchEvent(new Event('cadshow'));
     else resetView();
     if (window.scrollY) window.scrollTo(0,0);
   }
+  ui('cad-mode').onclick = () => show(false,true);
   ui('draw-mode').onclick = () => show(true);
   ui('text-mode').onclick = () => show(false);
   ui('draft-undo').onclick = () => historyStep(past,future);
@@ -659,7 +664,9 @@ document.addEventListener('DOMContentLoaded', function setupBuilder() {
       e.preventDefault(); e.returnValue='';
     }
   });
-  window.addEventListener('hashchange',()=>show(location.hash==='#draw'));
+  const cadHash=()=>['#cad','#cad-umbrella'].includes(location.hash)||(!location.hash&&document.body.dataset.start==='umbrella');
+  window.addEventListener('hashchange',()=>show(location.hash==='#draw',cadHash()));
+  if (cadHash()) show(false,true);
   if (location.hash==='#draw') {
     show(true);
     // Populate a new lesson only on initial navigation, never on a mode

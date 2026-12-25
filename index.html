@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AltSpice · 回路図ワークベンチ</title>
+  <title>AltSpice · 回路図と製図</title>
   <meta name="description" content="部品を置いて端子をつなぐとSPICEネットリストを生成。逆にネットリストから回路図も作成。ngspiceで電圧・電流・波形を計算し、独自計算で数式と途中経過を確認できます。">
   <link rel="stylesheet" href="studio.css">
   <link rel="stylesheet" href="builder.css">
   <link rel="stylesheet" href="simulation.css">
+  <link rel="stylesheet" href="cad.css">
 </head>
 <body>
   <header>
@@ -16,12 +17,21 @@
         <rect width="32" height="32" rx="9" fill="#5ee4c1"/>
         <path d="M6 16h5l3-8 4 16 3-8h5" stroke="#0d2434" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
-      <strong>AltSpice</strong><span>回路図ワークベンチ</span>
+      <strong>AltSpice</strong><span>回路図と製図</span>
     </div>
     <nav class="mode-switch" aria-label="作業の切り替え">
       <button id="text-mode" aria-pressed="true">原文から描画</button>
       <button id="draw-mode" aria-pressed="false">回路を作る</button>
+      <button id="cad-mode" aria-pressed="false">製図</button>
     </nav>
+    <div id="cad-actions" class="actions" hidden>
+      <input type="file" id="cad-file" accept=".json,.dxf,application/json" hidden>
+      <button id="cad-open" data-icon="folder" title="製図 JSON または DXF を開く">開く</button>
+      <button id="cad-save" data-icon="save" title="編集用 JSON を保存 (Ctrl+S)">保存</button>
+      <button id="cad-svg-out">SVG</button>
+      <button id="cad-dxf-out">DXF</button>
+      <button id="cad-print" title="用紙の向きと縮尺を使って印刷">印刷・PDF</button>
+    </div>
     <div class="actions" id="text-actions">
       <input type="file" id="file" accept=".cir,.sp,.spice,.net,.txt,text/plain" hidden>
       <button id="open" data-icon="folder">開く</button>
@@ -36,6 +46,64 @@
       <button id="draft-save" data-icon="save">図面保存</button>
     </div>
   </header>
+  <section id="cad" hidden aria-label="製図">
+    <div id="cad-bar">
+      <div class="cad-row">
+        <button id="cad-new" title="白紙に戻す。取り消し可能">新規</button>
+        <button id="cad-umbrella">長傘の図面</button>
+        <button id="cad-solid">部品の三面図</button>
+        <button id="cad-undo" data-icon="undo" title="取り消す (Ctrl+Z)" aria-label="取り消す"></button>
+        <button id="cad-redo" data-icon="redo" title="やり直す (Ctrl+Shift+Z)" aria-label="やり直す"></button>
+      </div>
+      <div class="cad-row">
+        <label title="端点・中点・中心・交点・接点"><input type="checkbox" id="cad-snap" checked>スナップ</label>
+        <label><input type="checkbox" id="cad-grid" checked>格子</label>
+        <label><input type="checkbox" id="cad-ortho">直交</label>
+        <button id="cad-help">使い方</button>
+      </div>
+    </div>
+    <div id="cad-body">
+      <div id="cad-tools" aria-label="製図ツール"></div>
+      <div id="cad-board">
+        <div id="cad-status"><span id="cad-hint" role="status"></span><button id="cad-cancel">中止</button></div>
+        <div id="cad-viewport">
+          <svg id="cad-svg" role="application" aria-label="製図用紙" tabindex="0">
+            <defs><pattern id="cad-grid-dot" width="10" height="10" patternUnits="userSpaceOnUse"><circle r=".85" fill="#afc2d1"/></pattern></defs>
+            <g id="cad-world" stroke-linecap="round" stroke-linejoin="round">
+              <rect id="cad-paper" fill="white"/>
+              <rect id="cad-net" fill="url(#cad-grid-dot)"/>
+              <g id="cad-entities"></g><g id="cad-ghost" pointer-events="none"></g><g id="cad-handles"></g>
+            </g>
+          </svg>
+          <div id="cad-zoom" class="cad-row"><button id="cad-out" aria-label="縮小">−</button><button id="cad-fit">用紙</button><button id="cad-all">全図形</button><button id="cad-in" aria-label="拡大">＋</button></div>
+        </div>
+        <div id="cad-foot">
+          <span id="cad-pos"></span>
+          <form id="cad-xy" class="cad-row" hidden>
+            <label>X<input type="number" step="any" required id="cad-x"></label>
+            <label>Y<input type="number" step="any" required id="cad-y"></label>
+            <button type="submit">点を指定</button>
+          </form>
+          <span id="cad-summary"></span>
+        </div>
+      </div>
+      <div id="cad-side">
+        <div id="cad-context"></div>
+        <details id="cad-layers" open><summary>レイヤー</summary><div id="cad-layer-list"></div></details>
+        <details id="cad-page" open><summary>用紙・単位・縮尺</summary><div id="cad-page-options"></div></details>
+      </div>
+    </div>
+    <dialog id="cad-manual">
+      <form method="dialog"><button>閉じる</button></form>
+      <h2>製図の使い方</h2>
+      <p>「長傘の図面」または「部品の三面図」で寸法を変更できます。作例に図形を描き足せます。部品ごとに編集するには「個別図形に分解」を使います。</p>
+      <p>「直線」などを選び、用紙上で順番に点を指定します。下の X・Y 欄には用紙左上を原点に、右・下を正とした座標を入力できます。Shift で直交、Alt で吸着を一時解除します。右クリックか Esc で中止します。</p>
+      <p>「選択」で図形をドラッグすると移動、丸い取っ手で形を変更できます。Shift＋クリックまたは「複数選択」で追加します。空白のドラッグで表示移動、ホイールで拡大縮小します。</p>
+      <p>円を選択すると直径と半径、円弧では半径の寸法線を追加できます。「寸法」で端点などを2点選び、寸法線の位置を指定します。吸着した点には元の図形が動いたときも追従します。交点・接点は作図時の位置だけを使います。</p>
+      <p>拘束は最初の図形を基準に、2番目に選んだ図形に適用します。トリム・延長は境界線、次に加工側の直線を選択します。トリムは消す側、角丸は残す側を選びます。</p>
+      <p>「保存」は拘束や作例パラメータを保持する製図専用 JSON です。DXF では寸法を線と文字に、ベジェを折れ線に変換します。印刷時は倍率100%・余白なし・ヘッダーなしを選んでください。</p>
+    </dialog>
+  </section>
   <main id="reader">
     <aside>
       <section class="source">
@@ -334,6 +402,10 @@ RL OUT 0 10k
   <script src="subcircuit-integration.js"></script>
   <script src="draft.js"></script>
   <script src="builder.js"></script>
+  <script src="cad-geometry.js"></script>
+  <script src="cad-io.js"></script>
+  <script src="cad-examples.js"></script>
+  <script src="cad.js"></script>
   <script src="simulation.js"></script>
   <script src="ng-runner.js"></script>
   <script src="learning-solver.js"></script>
