@@ -125,6 +125,7 @@
       ui.guard(() => {
         const i = samples.selectedIndex;
         samples.selectedIndex = 0;
+        if (i === 4) return S.loadAssembly();
         if (i)
           load(
             i === 3

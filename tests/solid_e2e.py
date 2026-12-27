@@ -73,6 +73,13 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as td:
             with p.expect_download() as download:button(ext.upper()+' 保存')
             assert download.value.suggested_filename=='AltSpice.'+ext
             download.value.save_as(Path(os.getenv('SOLID_OUT',td))/('AltSpice.'+ext))
+        p.select_option('[aria-label="寸法付き作例"]',label='アーム機構')
+        assert '干渉なし' in p.inner_text('#s-panel')
+        button('可動範囲を17点検査')
+        assert 'ストッパー' in p.inner_text('#s-panel')
+        fill('[data-joint=value]',17.5)
+        assert 'mm³' in p.inner_text('#s-panel')
+        if os.getenv('CAPTURE'):p.screenshot(path=os.getenv('CAPTURE')+'arm'+str(w)+'.png')
         assert not errors,errors
         p.close()
     b.close()
