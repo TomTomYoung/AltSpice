@@ -139,7 +139,7 @@ document.addEventListener(
           p.id = nextId(doc);
           if (source) {
             p.name = source.name + ' 複製';
-            p.x += 12;
+            p.x = typeof p.x === 'string' ? '(' + p.x + ')+12' : p.x + 12;
           }
           if (profile) p.profile = profile;
           doc.parts.push(p);
@@ -151,10 +151,15 @@ document.addEventListener(
     }
     function fields(parent, p, list) {
       for (const [key, name] of Object.entries(list))
-        input(parent, name, p[key], (v) =>
-          edit((_, q) => {
-            q[key] = v;
-          }),
+        input(
+          parent,
+          name,
+          p[key],
+          (v) =>
+            edit((_, q) => {
+              q[key] = v;
+            }),
+          'text',
         ).dataset.field = key;
     }
     const tabs = (S.tabs = {
@@ -254,6 +259,8 @@ document.addEventListener(
     $('clear').onclick = () =>
       edit((doc) => {
         doc.parts = [];
+        delete doc.params;
+        delete doc.sheet;
       }, '新規設計です。戻すと直前の設計に戻せます。');
     $('parts').onchange = (e) => pick(+e.target.value);
     $('undo').onclick = () => history(back, forward);
