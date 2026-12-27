@@ -39,3 +39,36 @@ assert.throws(() =>
   ]),
 );
 console.log('Solid generation OK');
+require('../solid-cut');
+const B = box(2);
+B.x = 5;
+for (const [kind, v] of [
+  ['union', 1500],
+  ['subtract', 500],
+  ['intersect', 500],
+]) {
+  const rows = S.build(project({ ...box(), ops: [{ kind, id: 2 }] }, B));
+  near(S.volume(rows[0].g), v);
+  assert(rows[1].hidden);
+}
+const drilled = { ...box(), holes: [{ axis: 'y', a: 0, b: 0, diameter: 4 }] };
+near(S.volume(S.machine(drilled)), 1000 - 960 * Math.sin(Math.PI / 24), 0.01);
+for (const kind of ['round', 'chamfer']) {
+  const g = S.machine({ ...box(), edge: { kind, size: 1 } });
+  assert(S.volume(g) < 1000 && S.volume(g) > 800);
+}
+console.log('Boolean, bore, chamfer and fillet OK');
+for (const [x, z] of [
+  [2.5, 3],
+  [0, 1],
+  [3, 0],
+])
+  for (const op of ['intersect', 'union', 'subtract']) {
+    const common = (10 - x) * (10 - z) * 10;
+    const second = { ...box(2), x, z };
+    near(
+      S.volume(S.boolean(S.make(box()), S.make(second).applyMatrix4(S.placement(second)), op)),
+      { intersect: common, union: 2000 - common, subtract: 1000 - common }[op],
+    );
+  }
+assert.throws(() => S.build(project({ ...box(), ops: [{ kind: 'union', id: 1 }] })));

@@ -226,7 +226,7 @@
       'AltSpiceの3D設計データを選択してください。部品は64点までです。',
     );
     const ids = new Set();
-    return d.parts.map((p) => {
+    const rows = d.parts.map((p) => {
       check(
         Number.isSafeInteger(p.id) &&
           p.id > 0 &&
@@ -236,10 +236,11 @@
           p.name.length <= 80,
       );
       ids.add(p.id);
-      const g = make(p).applyMatrix4(placement(p));
+      const g = (S.machine ? S.machine(p) : make(p)).applyMatrix4(placement(p));
       check(volume(g) > 1e-6, '立体の体積を確認してください。');
       return { p, g };
     });
+    return S.combine ? S.combine(rows) : rows;
   }
   Object.assign(S, { types, part, number, parse, trace, triangles, make, placement, build, each, volume });
 })((globalThis.AltSolid = {}), THREE, AltCAD);

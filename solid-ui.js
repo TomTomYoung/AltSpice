@@ -309,6 +309,7 @@ document.addEventListener(
       ['−', 0.8],
     ])
       button($('views'), label, () => view.scale(k));
+    for (const install of S.extensions || []) install(S.ui, tabs);
     function start() {
       if (!view) {
         view = S.view($('canvas'), pick);
