@@ -274,3 +274,7 @@
 #s-stage.drawing :is(#s-views, #s-info) {
   display: none;
 }
+#s-panel input[type='color'] {
+  height: 40px;
+  cursor: pointer;
+}

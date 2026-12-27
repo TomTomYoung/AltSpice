@@ -109,3 +109,18 @@ for (let i = 0; i < 48; i++) {
     'Bore edge absent at ' + i,
   );
 }
+require('../solid-export');
+plate.parts[0].finish = { kind: 'ガラス', alpha: 0.46 };
+const models = S.build(plate),
+  binary = S.glb(models),
+  stl = S.stl(models);
+const dv = new DataView(binary.buffer);
+assert.equal(dv.getUint32(0, true), 0x46546c67);
+assert.equal(dv.getUint32(8, true), binary.length);
+const spec = JSON.parse(new TextDecoder().decode(binary.slice(20, 20 + dv.getUint32(12, true))));
+near(spec.accessors[0].max[0], 0.026);
+near(spec.materials[0].pbrMetallicRoughness.baseColorFactor[3], 0.46);
+assert.equal(spec.materials[0].alphaMode, 'BLEND');
+assert.equal(stl.length, 84 + new DataView(stl.buffer).getUint32(80, true) * 50);
+assert.throws(() => S.appearance({ finish: { alpha: 2 } }));
+console.log('GLB and STL OK');
