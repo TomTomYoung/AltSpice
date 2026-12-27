@@ -101,6 +101,7 @@ document.addEventListener(
           refresh();
         }).setAttribute('aria-pressed', name === tab);
       panel.replaceChildren();
+      document.getElementById('s-stage').classList.toggle('drawing', tab === '図面' && !!r);
       note(msg);
       if (r) tabs[tab](current(), r);
       else

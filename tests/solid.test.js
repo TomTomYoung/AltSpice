@@ -83,3 +83,29 @@ assert.throws(() => S.parameters('x=1/0'));
 assert.throws(() => S.parameters('x=alert(1)'));
 near(S.parameters('a=3\nb=-(a+1)*2').evaluate('b/a'), -8 / 3);
 console.log('Dimension dependencies OK');
+require('../solid-drawing');
+const normal = new THREE.Vector3(1, 1, 1);
+const sec = S.section(S.make(box()), normal, new THREE.Vector3());
+assert(sec.length >= 6);
+for (const [a, b] of sec) assert(C.dist(a, b) > 0);
+assert.equal(S.section(S.make(box()), normal, new THREE.Vector3(50, 0, 0)).length, 0);
+const doc = S.drawing(S.build(project(box(), { ...B, x: 11 })), { nx: 1, ny: 1 });
+assert.equal(doc.items.filter((e) => e.k === 'dim').length, 3);
+assert(doc.items.some((e) => e.text?.includes('21 × 10 × 10')));
+assert(doc.items.some((e) => e.text?.startsWith('分解図')));
+console.log('Projection and section OK');
+const plate = S.example({ shape: 'box', width: 52, height: 34, depth: 40, bore: 18 });
+const drawing = S.drawing(S.build(plate));
+const circleEdges = drawing.items.filter(
+  (e) =>
+    e.k === 'line' &&
+    e.p.every((a) => Math.abs(C.dist(a, [74 * drawing.scale, 86 * drawing.scale]) - 9) < 0.025),
+);
+assert(circleEdges.length >= 48, 'Bore rim in plan: ' + circleEdges.length);
+for (let i = 0; i < 48; i++) {
+  const p = C.add([74 * drawing.scale, 86 * drawing.scale], C.polar(9, (i * Math.PI) / 24));
+  assert(
+    circleEdges.some((e) => e.p.some((q) => C.dist(p, q) < 1e-4)),
+    'Bore edge absent at ' + i,
+  );
+}

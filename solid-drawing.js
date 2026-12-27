@@ -1,0 +1,241 @@
+(function (S, T, C) {
+  'use strict';
+  const V = T.Vector3,
+    { check, fmt } = C;
+  const defaults = { nx: 1, ny: 0, nz: 0, offset: 0, gap: 25, axis: 'y' };
+  function section(g, normal, origin) {
+    const n = normal.clone().normalize(),
+      u = (Math.abs(n.y) > 0.999 ? new V(0, 0, -1) : new V(0, 1, 0)).cross(n).normalize(),
+      v = u.clone().cross(n);
+    const segments = [];
+    S.each(g, (...tri) => {
+      const d = tri.map((p) => n.dot(p.clone().sub(origin))),
+        pts = [];
+      for (let i = 0; i < 3; i++) {
+        const j = (i + 1) % 3;
+        if (d[i] > 1e-7 === d[j] > 1e-7) continue;
+        const p = tri[i]
+          .clone()
+          .lerp(tri[j], d[i] / (d[i] - d[j]))
+          .sub(origin);
+        pts.push([u.dot(p), v.dot(p)]);
+      }
+      if (pts.length === 2 && C.dist(...pts) > 1e-6) segments.push(pts);
+    });
+    return segments;
+  }
+  function hatch(lines, step) {
+    const edges = [];
+    const levels = lines.flat().map(([x, y]) => y - x);
+    if (!levels.length) return edges;
+    const lo = levels.reduce((a, b) => Math.min(a, b)),
+      hi = levels.reduce((a, b) => Math.max(a, b));
+    for (let t = lo + step / 2; t < hi; t += step) {
+      const xs = [];
+      for (const [[x, y], [a, b]] of lines) {
+        const z = y - x - t,
+          w = b - a - t;
+        if (z > 0 !== w > 0) xs.push(x + ((a - x) * z) / (z - w));
+      }
+      xs.sort((a, b) => a - b);
+      for (let i = 1; i < xs.length; i += 2)
+        if (xs[i] - xs[i - 1] > 1e-6) edges.push([i - 1, i].map((k) => [xs[k], xs[k] + t]));
+    }
+    return edges;
+  }
+  // Depth-buffer hidden line removal. Retain planar creases and silhouette edges.
+  function project(parts, view, center, span) {
+    const N = 480,
+      s = (N - 4) / span,
+      depth = new Float32Array(N * N).fill(-Infinity);
+    const edges = new Map();
+    const key = (v) => v.map((q) => Math.round(q * 1e5)).join('/');
+    function map(p, delta) {
+      const { x, y, z } = p.add(delta).sub(center);
+      if (view === 0) return [x, z, y];
+      if (view === 1) return [x, -y, z];
+      if (view === 2) return [-z, -y, x];
+      return [(x - z) / Math.SQRT2, (x + z - 2 * y) / Math.sqrt(6), (x + y + z) / Math.sqrt(3)];
+    }
+    for (const { g, delta } of parts)
+      S.each(g, (...tri) => {
+        const points = tri.map((p) => map(p, delta));
+        const [a, b, c] = points.map((p) => new V(...p)),
+          n = b.sub(a).cross(c.sub(a));
+        if (n.length() < 1e-8) return;
+        n.normalize();
+        for (let i = 0; i < 3; i++) {
+          const p = points[i],
+            q = points[(i + 1) % 3],
+            k = [key(p), key(q)].sort().join(':');
+          const e = edges.get(k);
+          if (e) e.keep = e.keep || n.dot(e.n) < 0.97 || n.z * e.n.z < -1e-8;
+          else edges.set(k, { p, q, n });
+        }
+        const [[x, y, z], [u, v, w], [j, k, l]] = points.map(([x, y, z]) => [
+          x * s + N / 2,
+          y * s + N / 2,
+          z,
+        ]);
+        const det = (u - x) * (k - y) - (j - x) * (v - y);
+        if (Math.abs(det) < 1e-7) return;
+        for (let Y = Math.ceil(Math.min(y, v, k)); Y <= Math.max(y, v, k); Y++)
+          for (let X = Math.ceil(Math.min(x, u, j)); X <= Math.max(x, u, j); X++) {
+            const f = ((X - x) * (k - y) - (Y - y) * (j - x)) / det,
+              t = ((Y - y) * (u - x) - (X - x) * (v - y)) / det;
+            if (f >= 0 && t >= 0 && f + t <= 1)
+              depth[Y * N + X] = Math.max(depth[Y * N + X], z + f * (w - z) + t * (l - z));
+          }
+      });
+    const out = [];
+    for (const { p, q, keep } of edges.values()) {
+      if (!keep) continue;
+      const len = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      if (len < 1e-5) continue;
+      const steps = Math.ceil(len * s);
+      const point = (t) => p.map((x, i) => x + t * (q[i] - x));
+      let start = -1;
+      for (let j = 0; j <= steps; j++) {
+        const [x, y, z] = point((j + 0.5) / steps);
+        const visible =
+          j < steps && depth[Math.round(x * s + N / 2) + N * Math.round(y * s + N / 2)] <= z + 1.7 / s;
+        if (visible && start < 0) start = j;
+        if (!visible && start >= 0) {
+          out.push([point(start / steps).slice(0, 2), point(j / steps).slice(0, 2)]);
+          start = -1;
+        }
+      }
+    }
+    return out;
+  }
+  function drawing(rows, settings = {}) {
+    const opt = { ...defaults, ...settings },
+      n = new V(...[opt.nx, opt.ny, opt.nz].map(S.number));
+    check(
+      n.length() > 1e-7 && ['x', 'y', 'z'].includes(opt.axis),
+      '切断面に垂直なベクトルを指定してください。',
+    );
+    const visible = rows.filter((r) => !r.hidden);
+    const parts = visible.map(({ g }) => ({ g, delta: new V() }));
+    function bounds(a) {
+      const box = new T.Box3();
+      for (const { g, delta } of a) box.union(g.boundingBox.clone().translate(delta));
+      return [box.getCenter(new V()), box.getSize(new V())];
+    }
+    const [center, size] = bounds(parts),
+      span = size.length(),
+      scale = Math.max(0.01, Math.ceil((span / 97) * 100) / 100);
+    const doc = C.empty();
+    doc.paper = 'A3';
+    doc.scale = scale;
+    const insert = (k, p, props = {}) => C.insert(doc, { k, p, ...props });
+    const text = (x, y, s, t = 3) =>
+      insert('text', [[x * scale, y * scale]], { text: s, size: t * scale, layer: 1, weight: 600 });
+    const line = (a, b, layer = 0) => {
+      if (C.dist(a, b) > 1e-6) insert('line', [a, b], { layer });
+    };
+    const frame = (x, y, title) => {
+      text(x - 59, y - 53, title, 3.5);
+      return ([a, b]) => [x * scale + a, y * scale + b];
+    };
+    insert(
+      'box',
+      [
+        [5 * scale, 5 * scale],
+        [415 * scale, 292 * scale],
+      ],
+      { width: 0.3 },
+    );
+    text(
+      13,
+      17,
+      'AltSpice   /   ' + (visible.length === 1 ? visible[0].p.name : '組立図　' + visible.length + ' 部品'),
+      5,
+    );
+    text(305, 16, 'mm     1 : ' + fmt(scale) + '     A3');
+    for (const [i, [x, y, label]] of [
+      [74, 86, '平面図'],
+      [74, 221, '正面図'],
+      [210, 221, '右側面図'],
+      [210, 86, '等角図'],
+    ].entries()) {
+      const at = frame(x, y, label);
+      for (const [a, b] of project(parts, i, center, span)) line(at(a), at(b));
+      if (i < 3) {
+        const w = i === 2 ? size.z : size.x,
+          h = i === 0 ? size.z : size.y;
+        const dim = (a, b, c, axis) => insert('dim', [at(a), at(b), at(c)], { axis, layer: 1 });
+        if (i !== 0) dim([-w / 2, h / 2], [w / 2, h / 2], [0, h / 2 + 8 * scale], 'x');
+        if (i === 1) dim([-w / 2, h / 2], [-w / 2, -h / 2], [-w / 2 - 8 * scale, 0], 'y');
+      }
+    }
+    const cut = frame(346, 86, '断面 A–A');
+    const origin = n.clone().normalize().multiplyScalar(S.number(opt.offset)).add(center);
+    let count = 0;
+    for (const { g } of parts) {
+      const seg = section(g, n, origin);
+      count += seg.length;
+      for (const [a, b] of seg) line(cut(a), cut(b));
+      for (const [a, b] of hatch(seg, 3 * scale)) line(cut(a), cut(b), 1);
+    }
+    text(
+      287,
+      145,
+      count
+        ? '法線 (' + n.toArray().join(', ') + ')　中心から ' + opt.offset + ' mm'
+        : '指定した平面に断面はありません',
+    );
+    const exploded = parts.map(({ g }, i) => {
+      const delta = new V();
+      delta[opt.axis] = i * S.number(opt.gap);
+      return { g, delta };
+    });
+    const [ctr, extent] = bounds(exploded),
+      ratio = span / extent.length();
+    const iso = frame(346, 221, '分解図　' + opt.axis.toUpperCase() + ' 方向　' + opt.gap + ' mm（別縮尺）');
+    for (const [a, b] of project(exploded, 3, ctr, extent.length()))
+      line(iso(C.mul(a, ratio)), iso(C.mul(b, ratio)));
+    text(13, 286, '外形寸法　' + size.toArray().map(fmt).join(' × ') + ' mm');
+    text(280, 286, '分解図　1 : ' + fmt(scale / ratio));
+    return C.valid(doc);
+  }
+  Object.assign(S, { section, drawing });
+  S.extensions.push((ui, tabs) => {
+    const { panel, button, element, input, edit, save } = ui;
+    const preview = element('div', document.getElementById('s-stage'));
+    preview.id = 's-sheet';
+    tabs.図面 = () => {
+      const settings = { ...defaults, ...ui.d.sheet };
+      const doc = drawing(ui.rows, settings),
+        svg = C.sheetSVG(doc, doc.items);
+      preview.replaceChildren(svg);
+      ui.note('図面は設計に連動します。拡大や加筆、印刷は「製図で編集」を押してください。');
+      button(panel, '製図で編集', () => AltDraft.open(doc)).className = 's-primary';
+      button(panel, 'SVG 保存', () =>
+        save(
+          new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }),
+          'AltSpice-views.svg',
+        ),
+      );
+      element('strong', panel, '断面 A–A');
+      element('p', panel, '切断面に垂直な方向を指定します。位置の基準は組立全体の中央です。');
+      const group = element('div', panel);
+      group.className = 's-fields';
+      function set(k, v) {
+        edit((d) => {
+          d.sheet = { ...settings, [k]: v };
+        });
+      }
+      for (const k of ['nx', 'ny', 'nz']) input(group, k.toUpperCase(), settings[k], (v) => set(k, v));
+      input(panel, '中心からの距離 mm', settings.offset, (v) => set('offset', v));
+      element('strong', panel, '分解図');
+      input(panel, '分解する軸', settings.axis, (v) => set('axis', v), 'select', { x: 'X', y: 'Y', z: 'Z' });
+      input(panel, '部品ごとの移動量 mm', settings.gap, (v) => set('gap', v));
+      element(
+        'p',
+        panel,
+        '寸法と配置に合わせて再作図します。「製図で編集」では現在の図面をコピーし、DXF や PDF に出力できます。',
+      );
+    };
+  });
+})(AltSolid, THREE, AltCAD);

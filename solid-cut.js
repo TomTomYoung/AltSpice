@@ -11,6 +11,67 @@
     });
     return out;
   }
+  // A split plane can introduce a vertex on only one side of an edge.
+  // Re-tessellate the affected triangles before extracting drawing edges.
+  function stitch(buf) {
+    const vertices = new Map(),
+      triangles = [];
+    function at(i) {
+      const a = buf.slice(i, i + 3),
+        k = a.map((x) => Math.round(x / eps)).join('/');
+      if (!vertices.has(k)) vertices.set(k, new T.Vector3(...a));
+      return vertices.get(k);
+    }
+    for (let i = 0; i < buf.length; i += 9) triangles.push([at(i), at(i + 3), at(i + 6)]);
+    const sorted = ['x', 'y', 'z'].map((k) => [...vertices.values()].sort((a, b) => a[k] - b[k]));
+    const out = [];
+    let budget = 12000000;
+    for (const tri of triangles) {
+      const ring = [];
+      for (let j = 0; j < 3; j++) {
+        const a = tri[j],
+          b = tri[(j + 1) % 3],
+          dir = b.clone().sub(a),
+          len = dir.length();
+        if (len < eps) continue;
+        dir.normalize();
+        const i = ['x', 'y', 'z'].reduce(
+          (best, k, t) => (Math.abs(dir[k]) > Math.abs(dir[['x', 'y', 'z'][best]]) ? t : best),
+          0,
+        );
+        const k = ['x', 'y', 'z'][i],
+          list = sorted[i],
+          mid = [];
+        const low = Math.min(a[k], b[k]),
+          high = Math.max(a[k], b[k]);
+        let lo = 0,
+          hi = list.length;
+        while (lo < hi) {
+          const m = (lo + hi) >> 1;
+          if (list[m][k] < low) lo = m + 1;
+          else hi = m;
+        }
+        for (let n = lo; n < list.length && list[n][k] <= high; n++) {
+          check(--budget > 0, '交点が多すぎます。形状を簡略化してください。');
+          const v = list[n];
+          if (v === a || v === b) continue;
+          const d = v.clone().sub(a),
+            t = d.dot(dir);
+          if (t > eps && t < len - eps && d.addScaledVector(dir, -t).lengthSq() < eps * eps)
+            mid.push({ t, v });
+        }
+        ring.push(a, ...mid.sort((x, y) => x.t - y.t).map((e) => e.v));
+      }
+      if (ring.length === 3) for (const v of tri) out.push(v.x, v.y, v.z);
+      else if (ring.length > 3) {
+        const center = tri.reduce((c, v) => c.add(v), new T.Vector3()).multiplyScalar(1 / 3);
+        ring.forEach((v, j) =>
+          out.push(...center.toArray(), ...v.toArray(), ...ring[(j + 1) % ring.length].toArray()),
+        );
+      }
+    }
+    return S.triangles(out);
+  }
   function boolean(left, right, op) {
     check(['union', 'subtract', 'intersect'].includes(op));
     let budget = 4000000;
@@ -85,7 +146,7 @@
     clip(A, B, op === 'intersect', true);
     clip(B, A, op !== 'union', false);
     check(buf.length, '加工結果が空です。部品の重なりを確認してください。');
-    const g = S.triangles(buf);
+    const g = stitch(buf);
     check(S.volume(g) > eps, '加工後の体積がありません。');
     return g;
   }
