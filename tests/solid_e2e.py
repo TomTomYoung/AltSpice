@@ -47,6 +47,13 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as td:
         click('#s-clear')
         button('回転体')
         if os.getenv('CAPTURE'):p.screenshot(path=os.getenv('CAPTURE')+str(w)+'.png')
+        click('#s-clear')
+        button('押し出し')
+        button('加工')
+        button('角丸')
+        assert not p.locator('#s-status.error').count(),p.inner_text('#s-status')
+        button('穴をあける')
+        assert p.locator('#s-panel').get_by_text('穴 1 を解除').count(),p.inner_text('#s-status')
         assert not errors,errors
         p.close()
     b.close()
