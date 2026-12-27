@@ -137,11 +137,19 @@
       box.getCenter(target);
       const step = 10 ** Math.floor(Math.log10(size / 6));
       grid = new T.GridHelper(step * 40, 40, 0x8eabb9, 0xc2d3dc);
+      grid.userData.width = step * 40;
       grid.position.copy(target);
       grid.position.y = box.min.y - 0.1;
       grid.material.transparent = true;
       grid.material.opacity = 0.53;
       scene.add(grid);
+      draw();
+    }
+    function trial(bounds) {
+      size = Math.max(1, bounds.getSize(new V()).length() * 1.25);
+      bounds.getCenter(target);
+      grid.position.set(target.x, -0.05, target.z);
+      grid.scale.setScalar(Math.max(1, (4 * size) / grid.userData.width));
       draw();
     }
     function orient(y, p) {
@@ -183,6 +191,7 @@
       update,
       draw,
       orient,
+      trial,
       scale,
       fit() {
         zoom = 1;

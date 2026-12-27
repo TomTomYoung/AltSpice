@@ -132,7 +132,7 @@
         true,
       );
     };
-    document.querySelector('#s-bar select').add(new Option('アーム機構', 'アーム機構'));
+    S.registerExample('アーム機構', S.loadAssembly);
     tabs.機構 = (p, r) => {
       if (ui.d.parts.length < 2) {
         element('p', panel, '部品を2つ以上用意し、動かす側の部品を選んでください。');

@@ -144,3 +144,32 @@ const bore = S.example({ shape: 'box', width: 40, depth: 30, height: 20, bore: 1
 bore.parts.push(box(2));
 assert.equal(S.collisions(S.build(bore)).length, 0);
 console.log('Joint hierarchy, travel and mesh interference OK');
+require('../solid-physics');
+const shape = S.build(project({ ...box(), x: 27 }))[0];
+near(S.summary([shape]).kg, 0.00116);
+near(S.summary([shape]).com.x, 27);
+const off = S.mass(S.machine({ ...drilled, holes: [{ ...drilled.holes[0], a: 2 }] }), S.properties({}));
+assert(off.com.x < 0);
+function drop(kind, physics = {}) {
+  const r = S.build(project({ ...S.part('extrude', 1), finish: { kind }, physics }))[0],
+    s = S.experiment(r);
+  const initial = s.bodies[0].kg;
+  let apex = 0;
+  for (let i = 0; i < 240; i++) {
+    s.step();
+    if (s.peak > 0) apex = Math.max(apex, S.center(s.bodies[0]).y);
+  }
+  near(
+    initial,
+    s.bodies.reduce((v, b) => v + b.kg, 0),
+    1e-8,
+  );
+  for (const b of s.bodies) assert(S.surface(b).boundingBox.min.y > -0.8);
+  return { s, apex, x: S.center(s.bodies[0]).x };
+}
+assert(drop('スライム').s.strain > drop('鋼').s.strain * 3);
+assert(drop('豆腐').s.broken);
+assert(!drop('豆腐', { limit: 150 }).s.broken);
+assert(drop('樹脂', { mu: 0, speed: 450 }).x > drop('樹脂', { mu: 1, speed: 450 }).x);
+assert(drop('樹脂', { bounce: 0.9, tilt: 0 }).apex > drop('樹脂', { bounce: 0, tilt: 0 }).apex);
+console.log('Mass, friction, impact, elastic strain and fracture OK');

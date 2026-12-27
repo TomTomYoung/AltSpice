@@ -121,11 +121,17 @@
     samples.setAttribute('aria-label', '寸法付き作例');
     for (const t of ['寸法付き作例', '中空円筒', '穴付きプレート', '製図の部品を読込'])
       samples.add(new Option(t, t));
+    S.examples = new Map();
+    S.registerExample = (name, load) => {
+      samples.add(new Option(name, name));
+      S.examples.set(name, load);
+    };
     samples.onchange = () =>
       ui.guard(() => {
-        const i = samples.selectedIndex;
+        const i = samples.selectedIndex,
+          selected = samples.value;
         samples.selectedIndex = 0;
-        if (i === 4) return S.loadAssembly();
+        if (S.examples.has(selected)) return S.examples.get(selected)();
         if (i)
           load(
             i === 3
