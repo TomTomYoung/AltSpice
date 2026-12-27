@@ -237,6 +237,7 @@
           p.name.length <= 80,
       );
       ids.add(p.id);
+      if (S.appearance) S.appearance(p);
       const g = (S.machine ? S.machine(p) : make(p)).applyMatrix4(placement(p));
       check(volume(g) > 1e-6, '立体の体積を確認してください。');
       return { p, g };

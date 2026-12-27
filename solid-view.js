@@ -124,7 +124,7 @@
             new T.LineBasicMaterial({
               color: active ? 0x06495b : 0x465772,
               transparent: true,
-              opacity: 0.48,
+              opacity: (active ? 0.64 : 0.28) * mesh.material.opacity,
             }),
           ),
         );

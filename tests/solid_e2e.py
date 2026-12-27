@@ -66,6 +66,13 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as td:
         button('製図で編集')
         assert p.locator('#cad').is_visible()
         click('#solid-mode')
+        button('外観')
+        p.select_option('#s-panel select',label='ガラス')
+        fill('[data-finish="alpha"]',.46)
+        for ext in ['glb','stl']:
+            with p.expect_download() as download:button(ext.upper()+' 保存')
+            assert download.value.suggested_filename=='AltSpice.'+ext
+            download.value.save_as(Path(os.getenv('SOLID_OUT',td))/('AltSpice.'+ext))
         assert not errors,errors
         p.close()
     b.close()
