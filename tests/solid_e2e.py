@@ -1,0 +1,52 @@
+"""Offline Chromium. Run with CHROMIUM=/path/to/chromium python tests/solid_e2e.py."""
+from pathlib import Path
+import math,os,tempfile
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as pw, tempfile.TemporaryDirectory() as td:
+    b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or None,args=['--enable-unsafe-swiftshader'])
+    for w,h in [(1365,850),(390,844)]:
+        p=b.new_page(viewport=dict(width=w,height=h),has_touch=w<500,locale='ja-JP')
+        errors=[]
+        p.on('pageerror',lambda e:errors.append(str(e)))
+        p.set_default_timeout(4000)
+        p.goto(os.getenv('ALTSPICE_URL',(Path(__file__).resolve().parents[1]/'index.html').as_uri()))
+        clicks=[]
+        def click(s):
+            l=p.locator(s).first
+            l.scroll_into_view_if_needed()
+            r=l.bounding_box()
+            clicks.append((r['x']+r['width']/2,r['y']+r['height']/2))
+            if w<500:l.tap()
+            else:l.click()
+        def button(label):
+            click('#solid button:text-is("'+label+'")')
+        def fill(sel,v):
+            p.locator(sel).first.fill(str(v))
+            p.locator(sel).first.press('Tab')
+        click('#solid-mode')
+        assert p.locator('#s-canvas canvas').is_visible(),errors
+        assert '糸巻き' in p.inner_text('#s-info')
+        button('押し出し')
+        assert '押し出し' in p.inner_text('#s-info')
+        print(w,'3D → extrude',clicks,sum(math.dist(a,b) for a,b in zip([(w/2,h/2)]+clicks,clicks)))
+        fill('[data-field="height"]',31)
+        assert '31' in p.inner_text('#s-info')
+        click('#s-undo')
+        assert '31' not in p.inner_text('#s-info')
+        for name in ['回転体','掃引','ロフト']:
+            button(name)
+            assert name in p.inner_text('#s-info'),p.inner_text('#s-status')
+        with p.expect_download() as f:click('#s-save')
+        path=Path(td)/'test.json'
+        f.value.save_as(path)
+        click('#s-clear')
+        p.set_input_files('#s-file',path)
+        p.wait_for_function('document.querySelector("#s-parts").options.length===5')
+        assert p.evaluate('document.body.scrollWidth<=innerWidth'),(w,p.evaluate('document.body.scrollWidth'))
+        click('#s-clear')
+        button('回転体')
+        if os.getenv('CAPTURE'):p.screenshot(path=os.getenv('CAPTURE')+str(w)+'.png')
+        assert not errors,errors
+        p.close()
+    b.close()
