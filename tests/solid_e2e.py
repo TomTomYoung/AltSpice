@@ -60,6 +60,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as td:
         assert p.inner_text('#s-info')!=old,p.inner_text('#s-status')
         p.select_option('[aria-label="寸法付き作例"]',label='穴付きプレート')
         assert '穴付き' in p.inner_text('#s-info')
+        button('図面')
+        assert p.locator('#s-sheet svg').count(),p.inner_text('#s-status')
+        if os.getenv('CAPTURE'):p.screenshot(path=os.getenv('CAPTURE')+'sheet'+str(w)+'.png')
+        button('製図で編集')
+        assert p.locator('#cad').is_visible()
+        click('#solid-mode')
         assert not errors,errors
         p.close()
     b.close()
