@@ -1275,6 +1275,14 @@ document.addEventListener(
       }
       fit();
     }
+    window.AltDraft = {
+      selection: () => clone(selected()),
+      document: () => clone(d),
+      open(doc) {
+        $('mode').click();
+        return replace(C.valid(clone(doc)), '3D設計から転送しました。戻すと前の製図に戻ります。');
+      },
+    };
     panel.addEventListener('cadshow', activate);
     if (!panel.hidden) activate();
     if (window.ResizeObserver)

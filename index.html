@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="builder.css">
   <link rel="stylesheet" href="simulation.css">
   <link rel="stylesheet" href="cad.css">
+  <link rel="stylesheet" href="solid.css">
 </head>
 <body>
   <header>
@@ -23,7 +24,13 @@
       <button id="text-mode" aria-pressed="true">原文から描画</button>
       <button id="draw-mode" aria-pressed="false">回路を作る</button>
       <button id="cad-mode" aria-pressed="false">製図</button>
+      <button id="solid-mode" aria-pressed="false">3D設計</button>
     </nav>
+    <div class="actions" id="solid-actions" hidden>
+      <input type="file" id="s-file" accept=".json" hidden>
+      <button id="s-open">開く</button><button id="s-save">設計を保存</button>
+      <button id="s-undo">戻す</button><button id="s-redo">やり直す</button>
+    </div>
     <div id="cad-actions" class="actions" hidden>
       <input type="file" id="cad-file" accept=".json,.dxf,application/json" hidden>
       <button id="cad-open" data-icon="folder" title="製図 JSON または DXF を開く">開く</button>
@@ -46,6 +53,25 @@
       <button id="draft-save" data-icon="save">図面保存</button>
     </div>
   </header>
+  <section id="solid" hidden aria-label="3D設計">
+    <div id="s-bar">
+      <strong>部品を追加</strong><div id="s-add"></div>
+      <button id="s-import">製図の選択から作成</button>
+      <button id="s-clear">新規</button>
+    </div>
+    <div id="s-desk">
+      <div id="s-stage">
+        <div id="s-views"><button id="s-fit">全体</button><button id="s-iso">等角</button><button id="s-front">正面</button><button id="s-top">平面</button><button id="s-right">右側面</button></div>
+        <div id="s-canvas"></div><div id="s-info"></div>
+      </div>
+      <div id="s-tools">
+        <div id="s-head"><select id="s-parts" aria-label="編集部品"></select><button id="s-copy">複製</button><button id="s-delete">削除</button></div>
+        <div id="s-tabs"></div>
+        <div id="s-panel"></div>
+      </div>
+    </div>
+    <div id="s-status" role="status"></div>
+  </section>
   <section id="cad" hidden aria-label="製図">
     <div id="cad-bar">
       <div class="cad-row">
@@ -406,6 +432,10 @@ RL OUT 0 10k
   <script src="cad-io.js"></script>
   <script src="cad-examples.js"></script>
   <script src="cad.js"></script>
+  <script src="three.r160.js"></script>
+  <script src="solid-core.js"></script>
+  <script src="solid-view.js"></script>
+  <script src="solid-ui.js"></script>
   <script src="simulation.js"></script>
   <script src="ng-runner.js"></script>
   <script src="learning-solver.js"></script>

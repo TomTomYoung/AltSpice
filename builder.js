@@ -60,23 +60,27 @@ document.addEventListener('DOMContentLoaded', function setupBuilder() {
     update();
     if (wasEmpty || !board.parts.length) fit();
   }
-  function show(enabled, mechanical=false) {
+  function show(enabled, mechanical=false, solid=false) {
+    ui('solid').hidden = ui('solid-actions').hidden = !solid;
+    ui('solid-mode').setAttribute('aria-pressed', String(solid));
+    ui('solid').dispatchEvent(new Event(solid?'solidshow':'solidhide'));
     ui('cad').hidden = ui('cad-actions').hidden = !mechanical;
     ui('cad-mode').setAttribute('aria-pressed', String(mechanical));
     document.body.classList.toggle('cad-active',mechanical);
     stop();
     panel.hidden = ui('draft-actions').hidden = !enabled;
-    ui('reader').hidden = ui('text-actions').hidden = enabled || mechanical;
+    ui('reader').hidden = ui('text-actions').hidden = enabled || mechanical || solid;
     ui('draw-mode').setAttribute('aria-pressed', String(enabled));
-    if (location.protocol.startsWith('http') && ['','#draw','#cad','#cad-umbrella'].includes(location.hash)) {
-      history.replaceState(history.state,'',location.pathname+location.search+(mechanical?(location.hash==='#cad-umbrella'?'#cad-umbrella':'#cad'):enabled?'#draw':''));
+    if (location.protocol.startsWith('http') && ['','#draw','#cad','#cad-umbrella','#solid'].includes(location.hash)) {
+      history.replaceState(history.state,'',location.pathname+location.search+(solid?'#solid':mechanical?(location.hash==='#cad-umbrella'?'#cad-umbrella':'#cad'):enabled?'#draw':''));
     }
-    ui('text-mode').setAttribute('aria-pressed', String(!enabled && !mechanical));
+    ui('text-mode').setAttribute('aria-pressed', String(!enabled && !mechanical && !solid));
     if (enabled) { update(); transform(); }
     else if (mechanical) ui('cad').dispatchEvent(new Event('cadshow'));
-    else resetView();
+    else if (!solid) resetView();
     if (window.scrollY) window.scrollTo(0,0);
   }
+  ui('solid-mode').onclick = () => show(false,false,true);
   ui('cad-mode').onclick = () => show(false,true);
   ui('draw-mode').onclick = () => show(true);
   ui('text-mode').onclick = () => show(false);
@@ -665,7 +669,8 @@ document.addEventListener('DOMContentLoaded', function setupBuilder() {
     }
   });
   const cadHash=()=>['#cad','#cad-umbrella'].includes(location.hash)||(!location.hash&&document.body.dataset.start==='umbrella');
-  window.addEventListener('hashchange',()=>show(location.hash==='#draw',cadHash()));
+  window.addEventListener('hashchange',()=>show(location.hash==='#draw',cadHash(),location.hash==='#solid'));
+  if (location.hash==='#solid') show(false,false,true);
   if (cadHash()) show(false,true);
   if (location.hash==='#draw') {
     show(true);
