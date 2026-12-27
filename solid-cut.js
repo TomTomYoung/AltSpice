@@ -72,7 +72,7 @@
     }
     return S.triangles(out);
   }
-  function boolean(left, right, op) {
+  function boolean(left, right, op, allowEmpty = false) {
     check(['union', 'subtract', 'intersect'].includes(op));
     let budget = 4000000;
     function split(faces, plane) {
@@ -145,8 +145,10 @@
     check(A.length && B.length);
     clip(A, B, op === 'intersect', true);
     clip(B, A, op !== 'union', false);
+    if (allowEmpty && !buf.length) return null;
     check(buf.length, '加工結果が空です。部品の重なりを確認してください。');
     const g = stitch(buf);
+    if (allowEmpty && Math.abs(S.volume(g)) <= eps) return null;
     check(S.volume(g) > eps, '加工後の体積がありません。');
     return g;
   }

@@ -124,3 +124,23 @@ assert.equal(spec.materials[0].alphaMode, 'BLEND');
 assert.equal(stl.length, 84 + new DataView(stl.buffer).getUint32(80, true) * 50);
 assert.throws(() => S.appearance({ finish: { alpha: 2 } }));
 console.log('GLB and STL OK');
+require('../solid-assembly');
+const mech = S.mechanism(),
+  pose = S.build(mech);
+assert.equal(S.collisions(pose).length, 0);
+const arm = mech.parts[2],
+  knob = mech.parts[3];
+arm.joint.value = 17.5;
+assert(S.collisions(S.build(mech)).some((hit) => hit.volume > 0 && [hit.a, hit.b].includes(3)));
+const origin = new THREE.Vector3().setFromMatrixPosition(S.assembly(mech).get(4));
+S.reparent(mech, knob, 0);
+near(origin.distanceTo(new THREE.Vector3(knob.x, knob.y, knob.z)), 0);
+mech.parts[4].joint.value = 10;
+near(S.assembly(mech).get(5).elements[14], -5);
+arm.joint.value = 200;
+assert.throws(() => S.build(mech));
+assert.equal(S.collisions(S.build(project(box(), { ...B, x: 10 }))).length, 0);
+const bore = S.example({ shape: 'box', width: 40, depth: 30, height: 20, bore: 18 });
+bore.parts.push(box(2));
+assert.equal(S.collisions(S.build(bore)).length, 0);
+console.log('Joint hierarchy, travel and mesh interference OK');
