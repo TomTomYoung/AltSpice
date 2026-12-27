@@ -278,3 +278,35 @@
   height: 40px;
   cursor: pointer;
 }
+#s-panel input[type='range'] {
+  cursor: ew-resize;
+  padding: 0;
+}
+#s-panel .s-readout {
+  background: #e8f6f4;
+  border-radius: 6px;
+  color: #0a534f;
+  font: 12px/1.7 var(--mono);
+  padding: 8px;
+  margin-bottom: 8px;
+  white-space: pre-line;
+}
+#s-tabs {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  padding: 6px;
+}
+#solid #s-tabs button {
+  padding: 7px 0;
+  justify-content: center;
+}
+@media (max-width: 370px) {
+  #solid-actions button {
+    font-size: 10px;
+    padding: 3px;
+  }
+  body:has(#solid:not([hidden])) .brand svg {
+    display: none;
+  }
+}

@@ -244,7 +244,9 @@
       check(volume(g) > 1e-6, '立体の体積を確認してください。');
       return { p, g, matrix };
     });
-    return S.combine ? S.combine(rows) : rows;
+    if (S.combine) S.combine(rows);
+    if (S.properties) for (const r of rows) S.mass(r.g, S.properties(r.p));
+    return rows;
   }
   Object.assign(S, { types, part, number, parse, trace, triangles, make, placement, build, each, volume });
 })((globalThis.AltSolid = {}), THREE, AltCAD);

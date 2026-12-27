@@ -8,7 +8,7 @@
 
 ## 3D設計
 
-[3D設計を開く](https://tomtomyoung.github.io/AltSpice/#solid) と、糸巻きの作例を回して編集できます。[モデルの作り方](docs/SOLID.md)
+[3D設計を開く](https://tomtomyoung.github.io/AltSpice/#solid) と、断面から立体を作り、寸法や材質を変更できます。「寸法付き作例」でアーム機構や豆腐の落下試験も開けます。[モデルの作り方](docs/SOLID.md)
 
 ## 寸法入りの図面を描く
 

@@ -156,6 +156,7 @@
         (kind) =>
           edit((_, q) => {
             q.finish = { kind };
+            delete q.physics;
           }),
         'select',
         Object.fromEntries(Object.keys(presets).map((k) => [k, k])),

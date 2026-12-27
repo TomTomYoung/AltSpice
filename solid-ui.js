@@ -65,10 +65,12 @@ document.addEventListener(
       setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     }
     function pick(key) {
+      panel.scrollTop = 0;
       id = key;
       refresh();
     }
     function refresh(fit = false, msg) {
+      S.stopTrial?.();
       if (!current()) id = d.parts.at(-1)?.id;
       $('parts').replaceChildren(
         ...d.parts.map(
@@ -97,6 +99,7 @@ document.addEventListener(
       $('tabs').replaceChildren();
       for (const name of Object.keys(tabs))
         button($('tabs'), name, () => {
+          panel.scrollTop = 0;
           tab = name;
           refresh();
         }).setAttribute('aria-pressed', name === tab);
@@ -326,6 +329,7 @@ document.addEventListener(
       refresh();
     }
     root.addEventListener('solidshow', start);
+    root.addEventListener('solidhide', () => S.stopTrial?.());
     if (!root.hidden) start();
   },
   { once: true },
