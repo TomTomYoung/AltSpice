@@ -72,3 +72,14 @@ for (const [x, z] of [
     );
   }
 assert.throws(() => S.build(project({ ...box(), ops: [{ kind: 'union', id: 1 }] })));
+require('../solid-params');
+const model = S.example({ width: 30, height: 24, shape: 'round', bore: 10 });
+const v1 = S.volume(S.build(model)[0].g);
+model.params += '\n肉厚=5';
+model.params = model.params.replace('穴径=10', '穴径=幅-2*肉厚');
+near(S.volume(S.build(model)[0].g) / v1, 5 / 8);
+assert.throws(() => S.parameters('A=B\nB=A'));
+assert.throws(() => S.parameters('x=1/0'));
+assert.throws(() => S.parameters('x=alert(1)'));
+near(S.parameters('a=3\nb=-(a+1)*2').evaluate('b/a'), -8 / 3);
+console.log('Dimension dependencies OK');

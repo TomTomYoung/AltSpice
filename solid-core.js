@@ -225,6 +225,7 @@
       d?.format === 'AltSpice-3D-1' && Array.isArray(d.parts) && d.parts.length <= 64,
       'AltSpiceの3D設計データを選択してください。部品は64点までです。',
     );
+    if (S.resolve) d = S.resolve(d);
     const ids = new Set();
     const rows = d.parts.map((p) => {
       check(

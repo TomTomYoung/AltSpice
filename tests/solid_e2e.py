@@ -54,6 +54,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as td:
         assert not p.locator('#s-status.error').count(),p.inner_text('#s-status')
         button('穴をあける')
         assert p.locator('#s-panel').get_by_text('穴 1 を解除').count(),p.inner_text('#s-status')
+        p.select_option('[aria-label="寸法付き作例"]',label='中空円筒')
+        old=p.inner_text('#s-info')
+        fill('[data-param="穴径"]',26)
+        assert p.inner_text('#s-info')!=old,p.inner_text('#s-status')
+        p.select_option('[aria-label="寸法付き作例"]',label='穴付きプレート')
+        assert '穴付き' in p.inner_text('#s-info')
         assert not errors,errors
         p.close()
     b.close()
