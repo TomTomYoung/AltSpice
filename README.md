@@ -62,3 +62,13 @@ node tools/standalone.js
 - [検証結果と残る制約](docs/PROGRESS.md) には、改修前後の比較と再現手順があります。
 - [開発とテスト](docs/HANDOFF.md) に、変更箇所と回帰試験の実行方法があります。
 - [資料一覧](docs/README.md) から過去の監査記録を参照できます。
+
+## 時計と接触の動力学
+
+[動力学実験室](https://tomtomyoung.github.io/AltSpice/dynamics.html) で CLK-H03B〜H05B の摩擦、駆動トルク、爪軸位置、離脱速度を変え、定常周期、ポアンカレ写像と回復過程を CSV に出せます。[論文と式の解説](https://tomtomyoung.github.io/library/clock-dynamics/) と [3D設計例](https://tomtomyoung.github.io/AltSpice/#solid-clock4) もあります。
+
+- 3D設計の「接触」は部品ごとの凸包に対して GJK / EPA で距離と貫入量を計算します。連続衝突判定は一定の並進・角速度のときの保守的前進法です。穴や歯間を個別に調べる場合は凸部品に分けてください。
+- `escapement-map.js` は対称な改訂B専用のイベント駆動解析です。離脱断面に縮約し、接触反力・摩擦を含む運動を積分します。大きな擾乱や任意形状の安定保証には使えません。
+- `solid-contact.js` の `step` は接触ごとに接線1方向、反発なし、対角質量行列で最大5接触を扱います。接触状態を列挙し、両側拘束と合わせて解ける一解を返します。`impact` は剛体球と一次元弾性棒の独立した検算例です。
+
+ローカルでは `dynamics.html` を開きます。回帰試験は `node tests/contact.test.js` または `node tests/solid.test.js` で実行できます。

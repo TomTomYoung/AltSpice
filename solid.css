@@ -293,7 +293,7 @@
 }
 #s-tabs {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 2px;
   padding: 6px;
 }
@@ -434,7 +434,7 @@
   }
 }
 #s-tabs.s-bound {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 .s-link-title,
 .s-link-values div {
@@ -557,4 +557,11 @@
   width: 38px;
   height: 32px;
   background: linear-gradient(#d18b27, #d18b27) right center / 24px 2px no-repeat;
+}
+#s-bar a, #s-panel a {
+  color: #0a6575;
+  font-size: 12px;
+  font-weight: bold;
+  white-space: nowrap;
+  margin: 0 6px;
 }

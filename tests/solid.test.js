@@ -173,3 +173,4 @@ assert(!drop('豆腐', { limit: 150 }).s.broken);
 assert(drop('樹脂', { mu: 0, speed: 450 }).x > drop('樹脂', { mu: 1, speed: 450 }).x);
 assert(drop('樹脂', { bounce: 0.9, tilt: 0 }).apex > drop('樹脂', { bounce: 0, tilt: 0 }).apex);
 console.log('Mass, friction, impact, elastic strain and fracture OK');
+require('./contact.test.js');

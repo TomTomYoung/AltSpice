@@ -669,7 +669,7 @@ document.addEventListener('DOMContentLoaded', function setupBuilder() {
     }
   });
   const cadHash=()=>['#cad','#cad-umbrella'].includes(location.hash)||(!location.hash&&document.body.dataset.start==='umbrella');
-  const solidHash=()=>['#solid','#solid-umbrella'].includes(location.hash)||(!location.hash&&document.body.dataset.start==='mechanism');
+  const solidHash=()=>['#solid','#solid-umbrella'].includes(location.hash)||/^#solid-clock[345]$/.test(location.hash)||(!location.hash&&document.body.dataset.start==='mechanism');
   window.addEventListener('hashchange',()=>show(location.hash==='#draw',cadHash(),solidHash()));
   if (solidHash()) show(false,false,true);
   if (cadHash()) show(false,true);
