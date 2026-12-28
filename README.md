@@ -72,3 +72,5 @@ node tools/standalone.js
 - `solid-contact.js` の `step` は接触ごとに接線1方向、反発なし、対角質量行列で最大5接触を扱います。接触状態を列挙し、両側拘束と合わせて解ける一解を返します。`impact` は剛体球と一次元弾性棒の独立した検算例です。
 
 ローカルでは `dynamics.html` を開きます。回帰試験は `node tests/contact.test.js` または `node tests/solid.test.js` で実行できます。
+
+[歯と爪の三次元接触応力解析](https://tomtomyoung.github.io/library/clock-dynamics/#clock-fem) は原寸の改訂Bで計算した結果です。各機種の基準条件で4姿勢を解き、接触付近の分割を6段階に変えています。[再計算コード](https://github.com/TomTomYoung/tomtomyoung.github.io/tree/master/tools/altspice/clocks/fem) から各要素の応力テンソルも出力できます。
