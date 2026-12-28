@@ -346,6 +346,13 @@ document.addEventListener(
           tab = '機構';
           saved = JSON.stringify(d);
         }
+        const clock = location.hash.match(/^#solid-clock([345])$/);
+        if (clock && S.verges) {
+          d = clone(S.verges[Number(clock[1]) - 3].doc);
+          id = 11;
+          tab = '接触';
+          saved = JSON.stringify(d);
+        }
         rows = S.build(d);
       }
       refresh();

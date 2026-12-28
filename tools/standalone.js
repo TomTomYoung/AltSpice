@@ -7,6 +7,7 @@ const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8'
 const umbrella = process.argv.includes('--umbrella');
 const mechanism = process.argv.includes('--mechanism');
 const html = read('index.html')
+  .replace('href="dynamics.html"', 'href="https://tomtomyoung.github.io/AltSpice/dynamics.html"')
   .replace('<body>', mechanism ? '<body data-start="mechanism">' : umbrella ? '<body data-start="umbrella">' : '<body>')
   .replace(/<link rel="stylesheet" href="([\w.-]+\.css)">/g, (_, name) => `<style>\n${read(name)}\n</style>`)
   .replace(/<script src="([\w.-]+\.js)"><\/script>/g, (_, name) =>

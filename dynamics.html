@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>時計の周期と接触力を調べる | AltSpice 動力学実験室</title>
+<link rel="stylesheet" href="dynamics.css">
+</head>
+<body>
+<header><nav><a href="index.html#solid" class="brand">AltSpice <small>動力学実験室</small></a><a href="/library/clock-dynamics/">論文を読む ↗</a></nav></header>
+<main>
+<section id="clock">
+<div class="kicker">01　／　時計の脱進機</div>
+<h1>乱れた振れは、何周期で戻るか。</h1>
+<p>歯が爪 A を離れた直後の角速度を変え、次の爪 A の離脱で測り直します。駆動を弱めれば、始動できない場合もあります。</p>
+<nav class="modes"><button data-n="3">H03<span>棒テンプ</span></button><button data-n="4">H04<span>振り子</span></button><button data-n="5">H05<span>ひげぜんまい</span></button></nav>
+<div class="box">
+<div class="line"><strong id="name"></strong><div><a id="design" target="_blank" rel="noopener">3D設計・凸包検査 ↗</a>　<a id="mesh">歯と爪の3D再生 ↗</a></div></div>
+<form id="settings">
+<div class="fields">
+<label>接触摩擦係数 μ<input id="mu" type="number" required step="any" min="0" max=".8"></label>
+<label>駆動トルク (N·m)<input id="torque" type="number" required step="any" min="0.00000001" max="2"></label>
+<label>爪軸の上げ幅 (mm)<input id="off" type="number" required step="any" min="0"></label>
+<label>離脱速度の変化 (%)<input id="kick" type="number" required step="any" min="-20" max="20"></label>
+<button class="primary">計算する</button>
+</div></form>
+<div class="choices"><button id="base">基準条件</button><button id="rough">摩擦 μ = 0.35</button><button id="weak">弱い駆動</button><button id="gap">爪軸を上げる</button></div>
+<div id="state" role="status">計算準備中</div>
+</div>
+<div id="results" hidden>
+<div class="metrics" id="numbers"></div>
+<div class="graphs">
+<article><h2>一周期後の角速度</h2><p>緑が戻り写像 P、破線は入出力が同じ線。交点が定常速度です。軸は定常値からの変化率で示します。</p><div id="map"></div></article>
+<article><h2>乱れを加えたあとの回復</h2><p>各周期で実際に再計算した速度のずれです。定常値から ±0.1% 以内に初めて入るまでを数えます。</p><div id="recovery"></div><label>周期を選ぶ<input type="range" id="cycle" min="0" value="0"></label><output id="inspect"></output></article>
+</div>
+<article class="wide"><div class="line"><h2>定常時の一往復</h2><button id="csv">結果を CSV 保存</button></div>
+<div id="wave"></div>
+<label>時刻を選ぶ<input type="range" id="instant" min="0" value="0"></label><output id="moment"></output>
+<p>角度の原点は左右の爪の中立位置です。歯車の角度は一往復の始点からの差です。</p></article>
+<article class="wide"><h2>周期が安定していても、時刻が合うとは限りません</h2><p id="timing"></p><div id="errors"></div></article>
+</div>
+<details><summary>何を仮定して計算しているか</summary>
+<p>原寸の改訂Bで15枚の同じ歯と対称な2枚の爪を仮定。歯先と爪の接触位置を断面寸法から求めます。離脱時の歯車角は歯のピッチを法として固定し、接触拘束から速度比が決まるため一変数に縮約できます。任意に編集した形状へは適用できません。</p>
+<p>接触中は反力・クーロン摩擦と回転慣性を含め、衝突時は反発係数0の力積を解きます。連続区間は4次ルンゲクッタ法、接触や反転の時刻は二分法。静止から始動し最大640周期まで反復。速度の相対変化が 10⁻⁹ 以下で反復を打ち切ります。収束しない場合や想定外の接触は判定を保留します。</p>
+<p>傾き λ は固定点の前後 0.05% での中心差分。幅を2倍にした値と時間刻みを2倍にした値を比較し、最大差が0.01未満、|λ| と最大差の和が1未満、周期の相対差が0.1%未満なら局所安定と表示します。この差は数学的な誤差上限ではありません。</p>
+</details>
+</section>
+<section id="impulse">
+<div class="kicker">02　／　接触力積と拘束</div><h2>棒の両端が同時に床に当たるとき</h2>
+<p>質量 1 kg、回転慣性 0.02 kg·m²。中心から左右 0.2 m、下に 0.015 m の2点を床に置き、下向き 1 m/s、角速度 1 rad/s から 0.01 秒進めます。重力加速度は 9.81 m/s²。反発係数は0です。</p>
+<article><form id="jointForm" class="fields">
+<label>横速度 (m/s)<input id="vx" type="number" value="0.3" step="any" required min="-20" max="20"></label>
+<label>床の摩擦係数<input id="fric" type="number" value="0.2" step="any" required min="0" max="1"></label>
+<label><input id="joint" type="checkbox"> 横方向を固定</label><button class="primary">力積を解く</button></form>
+<p id="jointOut" role="status"></p></article>
+</section>
+<section id="impact">
+<div class="kicker">03　／　弾性衝突</div><h2>衝突の瞬間に、どれだけ力がかかるか</h2>
+<p>半径 3 mm・質量 2 g の剛体球を、長さ 20 mm・断面積 4 mm² の片端固定棒に当てます。Hertz 接触に Hunt–Crossley 型の減衰を加え、棒の縦振動を一次元有限要素法で解きます。時計の歯面応力はこの試験からは求まりません。</p>
+<article><form id="impactForm" class="fields">
+<label>ヤング率 (GPa)<input id="mod" type="number" value="70" step="any" min="1" max="300" required></label>
+<label>衝突速度 (m/s)<input id="speed" type="number" value="0.35" step="any" min=".01" max="2" required></label>
+<label>減衰係数 (s/m)<input id="damp" type="number" value=".6" step="any" min="0" max="2" required></label>
+<label>棒の要素数<select id="meshN"><option>8</option><option selected>16</option><option>32</option><option>64</option></select></label>
+<button class="primary">衝突を計算</button></form>
+<div id="impactOut" role="status"></div><div id="contactPlot"></div>
+<p>密度 2700 kg/m³、ポアソン比 0.33。変形は弾性域を仮定。緑が指定分割数の2倍、破線が指定分割数です。力のピークは描画用の間引き前に集計します。</p></article>
+</section>
+<footer><a href="/library/clock-dynamics/">論文と計算方法の解説</a>　<a href="https://github.com/TomTomYoung/AltSpice">ソースコード</a>　<a href="#clock">上へ ↑</a></footer>
+</main>
+<script>globalThis.AltSolid = {}</script>
+<script src="solid-contact.js"></script><script src="escapement-models.js"></script><script src="escapement-map.js"></script><script src="dynamics-ui.js"></script>
+</body>
+</html>
