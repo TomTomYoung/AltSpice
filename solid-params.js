@@ -60,6 +60,10 @@
     const { evaluate } = parameters(doc.params),
       d = C.clone(doc);
     for (const p of d.parts) {
+      if (p.link != null || p.type === 'linkage') {
+        check(d.linkage && p.type === 'linkage' && typeof p.link === 'string', '機構定義が必要です。');
+        continue;
+      }
       for (const k of ['height', 'twist', 'x', 'y', 'z', 'rx', 'ry', 'rz']) p[k] = evaluate(p[k]);
       for (const k of ['profile', 'end', 'path']) {
         check(typeof p[k] === 'string' && p[k].length < 40000);
@@ -111,6 +115,7 @@
         (d) => {
           Object.assign(d, example(t));
           delete d.sheet;
+          delete d.linkage;
           return 1;
         },
         '作例を開きました。前の設計は「戻す」で復元できます。',
@@ -145,13 +150,19 @@
       const grid = element('div', panel);
       grid.className = 's-fields';
       for (const [k, v] of values)
-        if (Number.isFinite(+defs.get(k)))
-          input(grid, k, v, (x) =>
-            edit((d) => {
-              defs.set(k, String(x));
-              d.params = Array.from(defs, (e) => e.join('=')).join('\n');
-            }),
-          ).dataset.param = k;
+        if (Number.isFinite(+defs.get(k))) {
+          const field = input(grid, k, v, (x) => {
+            const next = new Map(defs);
+            next.set(k, String(x));
+            if (
+              !edit((d) => {
+                d.params = Array.from(next, (e) => e.join('=')).join('\n');
+              })
+            )
+              field.value = v;
+          });
+          field.dataset.param = k;
+        }
       let text = input(panel, '名前と式　1行に1件', ui.d.params || '', () => {}, 'textarea');
       text.placeholder = '幅=52\n肉厚=4\n穴径=幅-2*肉厚';
       button(panel, '式を反映', () =>
@@ -166,6 +177,7 @@
         panel,
         '形状の座標や配置、下の入力欄でも寸法名と四則演算を使えます。座標列の式には空白を入れません。',
       );
+      if (p.link) return;
       const bind = (label, old, fn) =>
         input(
           panel,

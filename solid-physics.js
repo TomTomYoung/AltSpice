@@ -303,6 +303,7 @@
       edit(
         (d) => {
           delete d.sheet;
+          delete d.linkage;
           d.params = '幅=48\n奥行=38\n高さ=28';
           d.parts = [tofu];
           return 1;

@@ -26,7 +26,8 @@
       w = 0,
       h = 0,
       down,
-      grid;
+      grid,
+      lastMechanism;
     function draw() {
       if (!host.clientWidth || !host.clientHeight) return;
       if (w !== host.clientWidth || h !== host.clientHeight) {
@@ -54,13 +55,14 @@
       camera.lookAt(target);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
+      S.projectLinkage?.(camera, host);
       if (gl) gl.render(scene, camera);
       else {
         // Offline fallback for machines without WebGL2.
         const faces = [];
         group.updateMatrixWorld(true);
         for (const mesh of group.children)
-          if (mesh.isMesh)
+          if (mesh.isMesh && mesh.visible)
             S.each(mesh.geometry, (...v) => {
               const [a, b, c] = v.map((p) => p.applyMatrix4(mesh.matrixWorld));
               const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
@@ -118,6 +120,7 @@
               }),
         );
         mesh.userData.id = p.id;
+        if (rows.motion) mesh.userData.rest = row.matrix.clone().invert();
         mesh.add(
           new T.LineSegments(
             new T.EdgesGeometry(g, 24),
@@ -135,13 +138,25 @@
       size = Math.max(1, box.getSize(new V()).length() * 1.22);
       if (fit) zoom = 1;
       box.getCenter(target);
+      if (rows.motion && rows.motion.kind !== lastMechanism) {
+        yaw = rows.motion.kind === 'umbrella' ? 0.47 : 0.1;
+        pitch = rows.motion.kind === 'umbrella' ? 0.32 : 0.13;
+        zoom = 1;
+      }
+      lastMechanism = rows.motion?.kind;
+      if (rows.motion && rows.every((r) => r.p.link)) {
+        const [x, y, diameter] = rows.motion.frame;
+        target.set(x, y, 0);
+        size = diameter * 1.06;
+      }
+      S.decorateLinkage?.(rows, group);
       const step = 10 ** Math.floor(Math.log10(size / 6));
       grid = new T.GridHelper(step * 40, 40, 0x8eabb9, 0xc2d3dc);
       grid.userData.width = step * 40;
       grid.position.copy(target);
       grid.position.y = box.min.y - 0.1;
       grid.material.transparent = true;
-      grid.material.opacity = 0.53;
+      grid.material.opacity = rows.motion ? 0.28 : 0.53;
       scene.add(grid);
       draw();
     }

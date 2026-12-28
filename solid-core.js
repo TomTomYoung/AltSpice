@@ -227,7 +227,8 @@
     );
     if (S.resolve) d = S.resolve(d);
     const ids = new Set(),
-      transforms = S.assembly?.(d);
+      linkage = d.linkage && S.linkageParts(d),
+      transforms = S.assembly?.(d, linkage);
     const rows = d.parts.map((p) => {
       check(
         Number.isSafeInteger(p.id) &&
@@ -240,12 +241,15 @@
       ids.add(p.id);
       if (S.appearance) S.appearance(p);
       const matrix = transforms?.get(p.id) || placement(p);
-      const g = (S.machine ? S.machine(p) : make(p)).applyMatrix4(matrix);
+      const local = linkage?.parts.get(p.id)?.geometry() || (S.machine ? S.machine(p) : make(p));
+      const g = local.applyMatrix4(matrix);
+      if (!g.boundingBox) g.computeBoundingBox();
       check(volume(g) > 1e-6, '立体の体積を確認してください。');
       return { p, g, matrix };
     });
     if (S.combine) S.combine(rows);
     if (S.properties) for (const r of rows) S.mass(r.g, S.properties(r.p));
+    if (linkage) rows.motion = linkage.state;
     return rows;
   }
   Object.assign(S, { types, part, number, parse, trace, triangles, make, placement, build, each, volume });

@@ -65,12 +65,14 @@ document.addEventListener(
       setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     }
     function pick(key) {
+      S.finishMotion?.();
       panel.scrollTop = 0;
       id = key;
       refresh();
     }
     function refresh(fit = false, msg) {
       S.stopTrial?.();
+      S.cancelMotion?.();
       if (!current()) id = d.parts.at(-1)?.id;
       $('parts').replaceChildren(
         ...d.parts.map(
@@ -78,9 +80,10 @@ document.addEventListener(
         ),
       );
       $('parts').value = id;
-      $('copy').disabled = $('delete').disabled = !current();
+      $('copy').disabled = $('delete').disabled = !current() || !!current()?.link;
       $('undo').disabled = !back.length;
       $('redo').disabled = !forward.length;
+      if (d.linkage && current()?.link && ['形状', '加工'].includes(tab)) tab = '機構';
       view.update(rows, id, fit);
       const r = active(),
         info = $('info');
@@ -97,12 +100,15 @@ document.addEventListener(
           ' mm³'
         : '上のボタンから部品を追加してください';
       $('tabs').replaceChildren();
-      for (const name of Object.keys(tabs))
+      for (const name of Object.keys(tabs)) {
+        if (current()?.link && ['形状', '加工'].includes(name)) continue;
         button($('tabs'), name, () => {
+          S.finishMotion?.();
           panel.scrollTop = 0;
           tab = name;
           refresh();
         }).setAttribute('aria-pressed', name === tab);
+      }
       panel.replaceChildren();
       document.getElementById('s-stage').classList.toggle('drawing', tab === '図面' && !!r);
       note(msg);
@@ -112,6 +118,7 @@ document.addEventListener(
     }
     function edit(fn, msg, fit = false) {
       return guard(() => {
+        S.finishMotion?.();
         const next = clone(d),
           select = fn(next, current(next)),
           result = S.build(next);
@@ -126,6 +133,7 @@ document.addEventListener(
       });
     }
     function history(from, to) {
+      S.finishMotion?.();
       if (!from.length) return;
       to.push([d, id]);
       [d, id] = from.pop();
@@ -265,11 +273,13 @@ document.addEventListener(
         doc.parts = [];
         delete doc.params;
         delete doc.sheet;
+        delete doc.linkage;
       }, '新規設計です。戻すと直前の設計に戻せます。');
     $('parts').onchange = (e) => pick(+e.target.value);
     $('undo').onclick = () => history(back, forward);
     $('redo').onclick = () => history(forward, back);
     $('save').onclick = () => {
+      S.finishMotion?.();
       saved = JSON.stringify(d);
       save(new Blob([saved], { type: 'application/json' }), 'AltSpice-3D.json');
       note('設計データを保存しました。');
@@ -289,6 +299,10 @@ document.addEventListener(
               for (const k of Object.keys(next)) {
                 AltCAD.check(!['__proto__', 'constructor', 'prototype'].includes(k));
                 doc[k] = next[k];
+              }
+              if (doc.linkage) {
+                S.linkageParts(doc);
+                tab = '機構';
               }
               return doc.parts?.[0]?.id;
             },
@@ -322,14 +336,26 @@ document.addEventListener(
       button($('views'), label, () => view.scale(k));
     for (const install of S.extensions || []) install(S.ui, tabs);
     function start() {
+      const requested =
+        location.hash === '#solid-umbrella' ||
+        (!location.hash && document.body.dataset.start === 'mechanism');
       if (!view) {
         view = S.view($('canvas'), pick);
+        if (requested) {
+          d = S.linkageExample('umbrella');
+          tab = '機構';
+          saved = JSON.stringify(d);
+        }
         rows = S.build(d);
       }
       refresh();
     }
     root.addEventListener('solidshow', start);
-    root.addEventListener('solidhide', () => S.stopTrial?.());
+    root.addEventListener('solidhide', () => {
+      S.finishMotion?.();
+      S.stopTrial?.();
+      S.cancelMotion?.();
+    });
     if (!root.hidden) start();
   },
   { once: true },

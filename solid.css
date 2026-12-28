@@ -310,3 +310,251 @@
     display: none;
   }
 }
+/* Closed-chain controls stay with the model while the inspector scrolls. */
+#s-motion,
+#s-grip,
+#s-cover,
+#s-lamp,
+#s-stage.moving #s-info {
+  display: none;
+}
+#s-stage.moving #s-canvas {
+  top: 40px;
+  bottom: 72px;
+}
+#s-stage.moving #s-motion,
+#s-stage.umbrella #s-cover {
+  display: flex;
+  position: absolute;
+  align-items: center;
+  gap: 5px;
+  background: #fffffff5;
+  border: 1px solid #cddde6;
+  box-shadow: 0 4px 14px #183b5410;
+  border-radius: 10px;
+}
+#s-motion {
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(94%, 650px);
+  padding: 9px 12px;
+}
+#s-motion button {
+  background: #e8f1f5;
+  min-height: 34px;
+  justify-content: center;
+}
+#s-motion button:first-child {
+  background: #026d64;
+  color: white;
+  min-width: 76px;
+}
+#s-motion button:hover {
+  background: #00524e;
+}
+#s-motion output {
+  font: 600 14px var(--mono);
+  min-width: 46px;
+  text-align: center;
+}
+#s-travel {
+  flex: 1;
+  min-width: 35px;
+  height: 30px;
+  cursor: ew-resize;
+}
+#s-cover {
+  right: 12px;
+  top: 12px;
+  padding: 2px;
+}
+#solid #s-cover button {
+  font-size: 12px;
+  padding: 5px 8px;
+}
+#solid .umbrella #s-grip:not([hidden]) {
+  display: flex;
+  position: absolute;
+  transform: translate(24px, -50%);
+  border-radius: 7px;
+  background: #ffd886;
+  color: #562908;
+  border: 1px solid #dda349;
+  cursor: ns-resize;
+  font-size: 12px;
+  box-shadow: 0 2px 5px #3026141f;
+  touch-action: none;
+  user-select: none;
+}
+#s-grip:before {
+  content: '';
+  position: absolute;
+  width: 24px;
+  height: 2px;
+  right: 100%;
+  background: #d18b27;
+}
+#s-grip:after {
+  content: '';
+  position: absolute;
+  right: calc(100% + 19px);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e29127;
+}
+.umbrella #s-lamp:not([hidden]) {
+  display: block;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  border-radius: 50%;
+  background: #ffb1a5;
+  box-shadow:
+    0 0 4px 2px #fb2e17,
+    0 0 18px 7px #ff330070;
+  animation: s-blink 0.47723s linear infinite;
+}
+@keyframes s-blink {
+  0%,
+  14.95% {
+    opacity: 1;
+  }
+  15%,
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .umbrella #s-lamp:not([hidden]) {
+    animation: none;
+  }
+}
+#s-tabs.s-bound {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.s-link-title,
+.s-link-values div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.s-link-title span {
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  color: #537089;
+}
+#s-panel .s-link-title strong {
+  font-size: 20px;
+  letter-spacing: 0.035em;
+}
+.s-kin {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+.s-kin div {
+  padding: 9px 10px;
+  background: #e6f6f3;
+  border-radius: 7px;
+  color: #00635b;
+}
+.s-kin span {
+  font-size: 12px;
+  display: block;
+}
+.s-kin b {
+  font: 600 23px/1.45 var(--mono);
+  letter-spacing: -0.04em;
+  margin-right: 4px;
+}
+.s-link-values {
+  font-size: 12px;
+  color: #536b7c;
+  margin: 0 0 13px;
+}
+.s-link-values div {
+  padding: 7px 0;
+  border-bottom: 1px solid #e6ecf2;
+}
+.s-link-values b {
+  font: 600 12px var(--mono);
+  color: #153b51;
+}
+@media (max-width: 1050px) {
+  #s-stage.umbrella #s-cover {
+    top: 52px;
+    right: 7px;
+    gap: 1px;
+  }
+}
+@media (max-width: 730px) {
+  #s-desk:has(.moving) {
+    grid-template-rows: 55% minmax(0, 1fr);
+  }
+  #s-stage.moving #s-canvas {
+    top: 31px;
+    bottom: 48px;
+  }
+  #s-stage.umbrella #s-cover {
+    right: 5px;
+    top: 39px;
+    flex-direction: column;
+    padding: 1px;
+  }
+  #solid #s-cover button {
+    font-size: 11px;
+    min-height: 30px;
+    padding: 4px;
+  }
+  #s-motion {
+    bottom: 4px;
+    width: 98%;
+    padding: 4px;
+    gap: 1px;
+  }
+  #s-motion output {
+    font-size: 12px;
+    min-width: 36px;
+  }
+  #s-motion button:first-child {
+    min-width: 60px;
+  }
+  #solid .umbrella #s-grip:not([hidden]) {
+    font-size: 11px;
+    padding: 5px;
+  }
+  #s-panel .s-link-title strong {
+    font-size: 16px;
+  }
+  .s-kin b {
+    font-size: 18px;
+  }
+  .s-kin div {
+    padding: 4px 8px;
+  }
+}
+#solid select {
+  height: 34px;
+  line-height: 18px;
+  padding-block: 4px;
+}
+@media (max-width: 730px) {
+  #solid select {
+    height: 30px;
+    font-size: 12px;
+  }
+}
+#solid select {
+  font-family: 'Noto Sans CJK JP', 'Yu Gothic UI', sans-serif;
+}
+/* Extend the drag target across the on-model runner and leader line. */
+#s-grip:before {
+  width: 38px;
+  height: 32px;
+  background: linear-gradient(#d18b27, #d18b27) right center / 24px 2px no-repeat;
+}
