@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="dynamics.css">
 </head>
 <body>
-<header><nav><a href="index.html#solid" class="brand">AltSpice <small>動力学実験室</small></a><a href="/library/clock-dynamics/">論文を読む ↗</a></nav></header>
+<header><nav><a href="index.html#solid" class="brand">AltSpice <small>動力学実験室</small></a><a href="https://tomtomyoung.github.io/library/clock-dynamics/">論文を読む ↗</a></nav></header>
 <main>
 <section id="clock">
 <div class="kicker">01　／　時計の脱進機</div>
@@ -14,7 +14,7 @@
 <p>歯が爪 A を離れた直後の角速度を変え、次の爪 A の離脱で測り直します。駆動を弱めれば、始動できない場合もあります。</p>
 <nav class="modes"><button data-n="3">H03<span>棒テンプ</span></button><button data-n="4">H04<span>振り子</span></button><button data-n="5">H05<span>ひげぜんまい</span></button></nav>
 <div class="box">
-<div class="line"><strong id="name"></strong><div><a id="design" target="_blank" rel="noopener">3D設計・凸包検査 ↗</a>　<a id="mesh">歯と爪の3D再生 ↗</a></div></div>
+<div class="line"><strong id="name"></strong><div><a id="design" target="_blank" rel="noopener">3D設計・凸包検査 ↗</a>　<a id="mesh">歯と爪の3D再生 ↗</a>　<a id="fem">基準条件の3D接触FEM ↗</a></div></div>
 <form id="settings">
 <div class="fields">
 <label>接触摩擦係数 μ<input id="mu" type="number" required step="any" min="0" max=".8"></label>
@@ -55,7 +55,7 @@
 </section>
 <section id="impact">
 <div class="kicker">03　／　弾性衝突</div><h2>衝突の瞬間に、どれだけ力がかかるか</h2>
-<p>半径 3 mm・質量 2 g の剛体球を、長さ 20 mm・断面積 4 mm² の片端固定棒に当てます。Hertz 接触に Hunt–Crossley 型の減衰を加え、棒の縦振動を一次元有限要素法で解きます。時計の歯面応力はこの試験からは求まりません。</p>
+<p>半径 3 mm・質量 2 g の剛体球を、長さ 20 mm・断面積 4 mm² の片端固定棒に当てます。Hertz 接触に Hunt–Crossley 型の減衰を加え、棒の縦振動を一次元有限要素法で解きます。時計の歯と爪を使った<a id="femDetail">3D接触応力解析</a>は、各機種の基準条件で行っています。</p>
 <article><form id="impactForm" class="fields">
 <label>ヤング率 (GPa)<input id="mod" type="number" value="70" step="any" min="1" max="300" required></label>
 <label>衝突速度 (m/s)<input id="speed" type="number" value="0.35" step="any" min=".01" max="2" required></label>
@@ -65,7 +65,7 @@
 <div id="impactOut" role="status"></div><div id="contactPlot"></div>
 <p>密度 2700 kg/m³、ポアソン比 0.33。変形は弾性域を仮定。緑が指定分割数の2倍、破線が指定分割数です。力のピークは描画用の間引き前に集計します。</p></article>
 </section>
-<footer><a href="/library/clock-dynamics/">論文と計算方法の解説</a>　<a href="https://github.com/TomTomYoung/AltSpice">ソースコード</a>　<a href="#clock">上へ ↑</a></footer>
+<footer><a href="https://tomtomyoung.github.io/library/clock-dynamics/">論文と計算方法の解説</a>　<a href="https://github.com/TomTomYoung/AltSpice">ソースコード</a>　<a href="#clock">上へ ↑</a></footer>
 </main>
 <script>globalThis.AltSolid = {}</script>
 <script src="solid-contact.js"></script><script src="escapement-models.js"></script><script src="escapement-map.js"></script><script src="dynamics-ui.js"></script>

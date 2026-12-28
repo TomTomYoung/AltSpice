@@ -101,7 +101,8 @@ function preset(m,mu=m.mu,T=m.T,h=0){
   for(const btn of document.querySelectorAll('[data-n]'))btn.setAttribute('aria-pressed',+btn.dataset.n===m.n);
   $('name').textContent=m.id+'　'+m.name;
   $('design').href='index.html#solid-clock'+m.n;
-  $('mesh').href='/tools/altspice/clocks/h0'+m.n+'/';
+  $('mesh').href='https://tomtomyoung.github.io/tools/altspice/clocks/h0'+m.n+'/';
+  $('fem').href=$('femDetail').href=$('mesh').href+'fem.html';
   $('mu').value=mu;$('torque').value=+T.toPrecision(10);
   $('off').max=m.scale*5;$('off').value=+h.toPrecision(6);$('kick').value=5;
   run();
