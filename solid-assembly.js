@@ -16,7 +16,7 @@
     max: 90,
     value: 0,
   });
-  function assembly(d) {
+  function assembly(d, linkage = d.linkage && S.linkageParts(d)) {
     const parts = new Map(d.parts.map((p) => [p.id, p])),
       out = new Map(),
       busy = new Set();
@@ -25,7 +25,7 @@
       if (out.has(p.id)) return out.get(p.id);
       check(!busy.has(p.id), '部品を循環させて接続できません。');
       busy.add(p.id);
-      const m = S.placement(p),
+      const m = linkage?.parts.get(p.id)?.matrix || S.placement(p),
         j = p.joint;
       if (j) {
         const parent = solve(parts.get(j.parent));
@@ -125,6 +125,7 @@
         (d) => {
           delete d.params;
           delete d.sheet;
+          delete d.linkage;
           Object.assign(d, mechanism());
           return 3;
         },

@@ -71,8 +71,8 @@ document.addEventListener('DOMContentLoaded', function setupBuilder() {
     panel.hidden = ui('draft-actions').hidden = !enabled;
     ui('reader').hidden = ui('text-actions').hidden = enabled || mechanical || solid;
     ui('draw-mode').setAttribute('aria-pressed', String(enabled));
-    if (location.protocol.startsWith('http') && ['','#draw','#cad','#cad-umbrella','#solid'].includes(location.hash)) {
-      history.replaceState(history.state,'',location.pathname+location.search+(solid?'#solid':mechanical?(location.hash==='#cad-umbrella'?'#cad-umbrella':'#cad'):enabled?'#draw':''));
+    if (location.protocol.startsWith('http') && ['','#draw','#cad','#cad-umbrella','#solid','#solid-umbrella'].includes(location.hash)) {
+      history.replaceState(history.state,'',location.pathname+location.search+(solid?(location.hash==='#solid-umbrella'?'#solid-umbrella':'#solid'):mechanical?(location.hash==='#cad-umbrella'?'#cad-umbrella':'#cad'):enabled?'#draw':''));
     }
     ui('text-mode').setAttribute('aria-pressed', String(!enabled && !mechanical && !solid));
     if (enabled) { update(); transform(); }
@@ -669,8 +669,9 @@ document.addEventListener('DOMContentLoaded', function setupBuilder() {
     }
   });
   const cadHash=()=>['#cad','#cad-umbrella'].includes(location.hash)||(!location.hash&&document.body.dataset.start==='umbrella');
-  window.addEventListener('hashchange',()=>show(location.hash==='#draw',cadHash(),location.hash==='#solid'));
-  if (location.hash==='#solid') show(false,false,true);
+  const solidHash=()=>['#solid','#solid-umbrella'].includes(location.hash)||(!location.hash&&document.body.dataset.start==='mechanism');
+  window.addEventListener('hashchange',()=>show(location.hash==='#draw',cadHash(),solidHash()));
+  if (solidHash()) show(false,false,true);
   if (cadHash()) show(false,true);
   if (location.hash==='#draw') {
     show(true);

@@ -44,7 +44,7 @@
     return edges;
   }
   // Depth-buffer hidden line removal. Retain planar creases and silhouette edges.
-  function project(parts, view, center, span) {
+  function project(parts, view, center, span, crease = 0.97) {
     const N = 480,
       s = (N - 4) / span,
       depth = new Float32Array(N * N).fill(-Infinity);
@@ -69,7 +69,7 @@
             q = points[(i + 1) % 3],
             k = [key(p), key(q)].sort().join(':');
           const e = edges.get(k);
-          if (e) e.keep = e.keep || n.dot(e.n) < 0.97 || n.z * e.n.z < -1e-8;
+          if (e) e.keep = e.keep || n.dot(e.n) < crease || n.z * e.n.z < -1e-8;
           else edges.set(k, { p, q, n });
         }
         const [[x, y, z], [u, v, w], [j, k, l]] = points.map(([x, y, z]) => [
@@ -108,6 +108,50 @@
     }
     return out;
   }
+  // Join projected outlines at shared vertices before applying the CAD entity
+  // limit. This keeps the vertices and does not bridge hidden-line gaps.
+  function joinSegments(doc) {
+    const points = new Map(),
+      lines = new Map(),
+      paths = [];
+    function vertex(xy, layer) {
+      const k = layer + '/' + xy.map((n) => Math.round(n * 1e4)).join('/');
+      if (!points.has(k)) points.set(k, { xy, k, edges: new Set() });
+      return points.get(k);
+    }
+    for (const e of doc.items) {
+      if (e.k !== 'line') {
+        paths.push(e);
+        continue;
+      }
+      const [a, b] = e.p.map((q) => vertex(q, e.layer));
+      const k = [a.k, b.k].sort().join(':');
+      if (lines.has(k) || a === b) continue;
+      const edge = { a, b, layer: e.layer };
+      lines.set(k, edge);
+      a.edges.add(edge);
+      b.edges.add(edge);
+    }
+    for (const { a, b, layer } of lines.values()) {
+      if (!a.edges.size) continue;
+      function extend(v) {
+        const p = [];
+        while (v.edges.size) {
+          const edge = v.edges.values().next().value;
+          edge.a.edges.delete(edge);
+          edge.b.edges.delete(edge);
+          v = v === edge.a ? edge.b : edge.a;
+          p.push(v.xy);
+        }
+        return p;
+      }
+      const p = extend(a).reverse().concat([a.xy], extend(a));
+      paths.push({ k: p.length > 2 ? 'poly' : 'line', p, layer });
+    }
+    doc.items = [];
+    doc.serial = 0;
+    for (const e of paths) C.insert(doc, e);
+  }
   function drawing(rows, settings = {}) {
     const opt = { ...defaults, ...settings },
       n = new V(...[opt.nx, opt.ny, opt.nz].map(S.number));
@@ -125,6 +169,7 @@
     const [center, size] = bounds(parts),
       span = size.length(),
       scale = Math.max(0.01, Math.ceil((span / 97) * 100) / 100);
+    const crease = rows.motion ? Math.cos((24 * Math.PI) / 180) : 0.97;
     const doc = C.empty();
     doc.paper = 'A3';
     doc.scale = scale;
@@ -160,7 +205,7 @@
       [210, 86, '等角図'],
     ].entries()) {
       const at = frame(x, y, label);
-      for (const [a, b] of project(parts, i, center, span)) line(at(a), at(b));
+      for (const [a, b] of project(parts, i, center, span, crease)) line(at(a), at(b));
       if (i < 3) {
         const w = i === 2 ? size.z : size.x,
           h = i === 0 ? size.z : size.y;
@@ -193,10 +238,11 @@
     const [ctr, extent] = bounds(exploded),
       ratio = span / extent.length();
     const iso = frame(346, 221, '分解図　' + opt.axis.toUpperCase() + ' 方向　' + opt.gap + ' mm（別縮尺）');
-    for (const [a, b] of project(exploded, 3, ctr, extent.length()))
+    for (const [a, b] of project(exploded, 3, ctr, extent.length(), crease))
       line(iso(C.mul(a, ratio)), iso(C.mul(b, ratio)));
     text(13, 286, '外形寸法　' + size.toArray().map(fmt).join(' × ') + ' mm');
     text(280, 286, '分解図　1 : ' + fmt(scale / ratio));
+    if (doc.items.length > 10000) joinSegments(doc);
     return C.valid(doc);
   }
   Object.assign(S, { section, drawing });

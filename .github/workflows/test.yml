@@ -26,6 +26,10 @@ jobs:
         run: node tests/obstacle-router.test.js
       - name: Net trunk tests
         run: node tests/net-trunk.test.js
+      - name: 3D assembly and closed chains
+        run: |
+          node tests/solid.test.js
+          node tests/linkage.test.js
       - name: JavaScript syntax checks
         shell: bash
         run: |
