@@ -46,3 +46,23 @@
 #sew-choice button[aria-pressed=true] {background:var(--swatch);color:white}
 .sew-sizes {border-bottom:1px solid var(--edge);padding-bottom:10px}
 .sew-sizes summary {cursor:pointer;font-size:12px;font-weight:600;margin:4px 0;color:#365369}
+#sew-fit,#sew-flat,#sew-measureFit {background:#0b796f;color:white}
+#sew-fit:hover,#sew-flat:hover,#sew-measureFit:hover {background:#07645e}
+#sew-fittools {overflow:auto;padding:14px 16px}
+#sew-fittools button {border:1px solid #bad1d8;margin:3px 0;font-size:12px}
+#sew-fittools h3 {margin:10px 0}
+#sew-fittools #sew-sizecheck {font-size:13px;border-bottom:1px solid #cddae1;padding-bottom:12px}
+#sew .error {color:#9a3316}
+#sew-fittools input[type=color]{border:0;padding:0;background:none}
+#sew-model {max-width:100%}
+#sew-stage {flex:1;min-height:0}
+#sew-status {font-size:13px;text-align:center;font-variant-numeric:tabular-nums;padding:10px 3px;background:#f3f7f8}
+#sew-fitbar span {margin-right:auto;font-size:12px;color:#4d6375}
+#sew-fitbar {background:#fff}
+@media(max-width:740px){
+  #sew-fitbar span {font-size:10px}
+  #sew-status {font-size:11px}
+  #sew-fittools {padding:5px 12px}
+  #sew-fittools h3 {margin:5px 0}
+  #sew .sew-top select {max-width:36vw}
+}

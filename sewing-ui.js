@@ -7,9 +7,28 @@ document.addEventListener('DOMContentLoaded',()=>{
   dialog.innerHTML=`
     <div class="sew-top"><strong>洋裁・型紙</strong>
       <select id="sew-source" aria-label="輪郭の作り方"><option value="sample">スカートの半身</option><option value="cad">製図の選択線</option></select>
+      <button id="sew-fit" data-sample>3D 試着</button>
       <button id="sew-close">閉じる</button>
     </div>
     <div class="sew-main">
+      <div id="sew-fittools" hidden>
+        <h3>着せる人形</h3>
+        <select id="sew-model" aria-label="人形"><option value="">トルソー</option></select>
+        <button id="sew-import">LH の OBJ を開く</button>
+        <input type="file" hidden id="sew-obj" accept=".obj">
+        <p id="sew-measure"></p>
+        <button id="sew-measureFit">人形に合わせて型紙を引く</button>
+        <button id="sew-original" hidden>前の型紙に戻す</button>
+        <p id="sew-sizecheck"></p>
+        <h3>布と縫い合わせ</h3>
+        <label>生地の近似<select id="sew-fabric"><option value="cotton">綿</option><option value="silk">絹</option><option value="denim">デニム</option></select></label>
+        <label>布の色<input id="sew-color" type="color" value="#137f83"></label>
+        <label>布の網目<input type="checkbox" id="sew-wire"></label>
+        <div class="sew-buttons"><button id="sew-replay">縫い直す</button><button id="sew-pause">一時停止</button><button id="sew-wind">風を送る</button>
+        <button id="sew-settle">1.5 秒後を表示</button><button id="sew-front">正面</button><button id="sew-zoom">腰を拡大</button></div>
+        <p>1.5 秒で自動停止。ドラッグで回転、ホイールで拡大。型紙の縫い線から前後の布を作り、左右の脇を閉じます。腰は固定しています。</p>
+        <p>人形を変えると採寸し直します。LH-187-Kit の Model 内の OBJ に対応。上衣は素体の配色です。</p>
+      </div>
       <div id="sew-controls">
         <div class="sew-sizes" data-sample>
           <select id="sew-size" aria-label="出力するサイズ" hidden></select>
@@ -52,12 +71,16 @@ document.addEventListener('DOMContentLoaded',()=>{
         <button id="sew-reset">初期値に戻す</button>
       </div>
       <div class="sew-view">
+        <div id="sew-stage" hidden></div>
+        <div id="sew-status" hidden aria-live="off"></div>
         <div class="sew-key"><b>━　裁断線</b><b>┄　縫い線</b><b data-sample style="color:#a23e22">印・ダーツ</b><span id="sew-info"></span></div>
         <div id="sew-paper"></div>
         <div id="sew-note" role="status"></div>
       </div>
     </div>
-    <div class="sew-bottom">
+    <div id="sew-fitbar" class="sew-bottom" hidden><span>静止姿勢・簡易布計算</span>
+      <button id="sew-export">着装 OBJ</button><button id="sew-flat">型紙を見る</button></div>
+    <div class="sew-bottom" id="sew-actions">
       <button id="sew-print">A4 分割印刷</button>
       <button id="sew-svg">実寸 SVG</button>
       <button id="sew-dxf">DXF</button>
@@ -89,6 +112,86 @@ document.addEventListener('DOMContentLoaded',()=>{
     for(const e of items) svg.append(C.drawItem(e,{scale:1,layers:S.layers()}));
     return svg;
   }
+  let fitting=false, viewer, previousPattern, mannequin;
+  const models=new Map();
+  for(const [name,obj] of Object.entries(window.SewModels||{})){
+    models.set(name,obj);
+    $('model').add(new Option(name,name));
+  }
+  const controls=Object.fromEntries(['fabric','color','wire','pause','wind','zoom','front','replay','settle','status'].map(k=>[k,$(k)]));
+  function switchMode(on){
+    fitting=on;
+    for(const id of ['fittools','fitbar','stage','status']) $(id).hidden=!on;
+    for(const id of ['controls','actions','source','paper','note']) $(id).hidden=on;
+    dialog.querySelector('.sew-key').hidden=on;
+    $('fit').textContent=on?'型紙に戻る':'3D 試着';
+    if(!on){
+      viewer?.close();viewer=null;
+      $('controls').scrollTop=0;
+    }
+  }
+  function showBody(){
+    viewer?.close();viewer=null;
+    $('export').disabled=true;
+    $('stage').replaceChildren();
+    $('zoom').textContent='腰を拡大';
+    const b=mannequin,m=result.measure;
+    $('measure').textContent='人形　胴 '+Math.ceil(b.waist.length)+' / 腰 '+Math.ceil(b.hip.length)+' mm';
+    const tight=m.waist+m.easeW<b.waist.length||m.hip+m.easeH<b.hip.length;
+    $('sizecheck').textContent=S.sizes[m.size+2]+'　仕上がり　胴 '+(m.waist+m.easeW)+' / 腰 '+(m.hip+m.easeH)+' mm　丈 '+m.length+
+      ' mm'+(tight?'　寸法不足。布が伸びます。':'');
+    $('sizecheck').classList.toggle('error',tight);
+    if(m.length>=b.belt){
+      $('status').textContent='裾が床に届きます。人形に合わせて型紙を引くか、丈を短くしてください。';
+      return;
+    }
+    try{
+      viewer=SewView($('stage'),b,m,controls);
+      $('export').disabled=false;
+    }catch(e){$('status').textContent='3D 表示に必要な WebGL を確認してください。'+e.message;}
+  }
+  function fit(){
+    if(!previousPattern) previousPattern={...settings};
+    load(AltCloth.measurements(mannequin));
+    $('original').hidden=false;
+    if(result) showBody();else switchMode(false);
+  }
+  $('fit').onclick=()=>{
+    if(fitting){switchMode(false);return;}
+    switchMode(true);
+    if(!mannequin) mannequin=AltCloth.form();
+    showBody();
+  };
+  $('flat').onclick=()=>switchMode(false);
+  $('measureFit').onclick=fit;
+  $('original').onclick=()=>{
+    load(previousPattern);previousPattern=null;
+    $('original').hidden=true;
+    if(result) showBody();else switchMode(false);
+  };
+  $('model').onchange=()=>{
+    const name=$('model').value;
+    mannequin=name?AltCloth.readLH(models.get(name),name):AltCloth.form();
+    fit();
+  };
+  $('import').onclick=()=>$('obj').click();
+  $('obj').onchange=async()=>{
+    const file=$('obj').files[0];
+    $('obj').value='';
+    if(!file)return;
+    try{
+      C.check(file.size<120000);
+      const obj=await file.text(),name=file.name;
+      const b=AltCloth.readLH(obj,name);
+      AltCloth.cloth(b,AltCloth.measurements(b));
+      if(!models.has(name)) $('model').add(new Option(name,name));
+      models.set(name,obj);
+      $('model').value=name;
+      mannequin=b;
+      fit();
+    }catch(e){$('measure').textContent='読込エラー。LH-187-Kit の Model 内の OBJ を選んでください。';}
+  };
+  $('export').onclick=()=>save('AltSpice-Outfit.obj',viewer.exportOBJ());
   function draw(){
     dialog.querySelectorAll('[data-custom]').forEach(e=>e.hidden=!custom());
     dialog.querySelectorAll('[data-sample]').forEach(e=>e.hidden=custom());
@@ -127,7 +230,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       }catch(e){$('note').textContent=e.message;}
     } catch(e){$('note').textContent=e.message;}
     $('note').classList.toggle('error',!result);
-    for(const id of ['apply','svg','dxf','save']) $(id).disabled=!result;
+    for(const id of ['apply','svg','dxf','save','fit']) $(id).disabled=!result;
   }
   function save(name,data){
     const link=document.createElement('a');
@@ -235,13 +338,22 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   $('open').onclick=open;
   function route(){
-    if(location.hash==='#sewing'){
+    if(location.hash==='#sewing'||location.hash==='#fitting'||(!location.hash&&document.body.dataset.start==='fitting')){
+      const tryOn=location.hash==='#fitting'||(!location.hash&&document.body.dataset.start==='fitting');
       document.getElementById('cad-mode').click();
       open();
+      if(tryOn){
+        if(models.size){
+          switchMode(true);
+          $('model').selectedIndex=1;
+          $('model').onchange();
+        }else $('fit').click();
+      }
     }
   }
   dialog.onclose=()=>{
-    if(location.hash==='#sewing'&&location.protocol.startsWith('http')) history.replaceState(null,'','#cad');
+    switchMode(false);
+    if(['#sewing','#fitting'].includes(location.hash)&&location.protocol.startsWith('http')) history.replaceState(null,'','#cad');
   };
   window.addEventListener('hashchange',route);
   route();
