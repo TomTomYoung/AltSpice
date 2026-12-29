@@ -79,4 +79,4 @@ node tools/standalone.js
 
 ## 機械要素実験室
 
-[ねじ・ボルト・ナット・歯車](https://tomtomyoung.github.io/AltSpice/elements.html) で日米の呼び径、断面、製造公差を比較できます。S0.3 と 0.30 UNM の比較にも対応します。[計算範囲とテスト](docs/ELEMENTS.md)
+[ねじ・ボルト・ナット・歯車](https://tomtomyoung.github.io/AltSpice/elements.html) で日米の呼び径、断面、製造公差、繰返し荷重での疲労寿命を比較できます。S0.3 と 0.30 UNM の比較にも対応します。[計算範囲とテスト](docs/ELEMENTS.md)
