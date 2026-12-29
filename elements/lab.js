@@ -145,7 +145,7 @@ el('fields').oninput=e=>{if(e.target.dataset.key)refresh()};
 });
 [...el('view').children].forEach((b,i)=>b.onclick=()=>{mode=i;refresh(true)});
 el('reset').onclick=()=>{pause();angle=0;mode=0;
- grade=6;fitClass='4H5';lifeKey='';inspectKey='';
+ grade=6;fitClass='4H5';lifeKey='';inspectKey='';testContext='';publicPrograms.clear();
  if(page===3){gus=false;states[3]=structuredClone(start[3])}
  else{us=false;fine=false;size=1;for(let j=0;j<3;j++)states[j]=structuredClone(start[j])}
  controls()
