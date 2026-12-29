@@ -968,7 +968,12 @@ function bind(p,id){
 }
 function assemble(id,detail=true){
  const panels=draft(id,detail),binding=panels.map(p=>bind(p,id));
- return {id,panels,binding,update(frames){for(let b of binding)b.apply(frames)}}
+ const sim={id,panels,binding,update(frames,dt=0,playing=true){
+   for(let b of binding)b.apply(frames);
+   sim.drape?.update(frames,dt,playing)
+ },reset(){sim.drape?.reset()}};
+ if(root.SewDrape)sim.drape=SewDrape.build(sim);
+ return sim
 }
 function bakeForm(form){
  let positions=[],normals=[],colors=[],indices=[],v=new T.Vector3();form.group.updateMatrixWorld(true);
