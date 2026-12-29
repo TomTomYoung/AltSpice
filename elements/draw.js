@@ -14,16 +14,16 @@ function diagram(p,r,t=0){
    circle(x,y,79,col.a,'#285060');circle(x,y,r.d2*v/2,col.b,'none','6 4');circle(x,y,r.rootD*v/2);
    line(x-95,y,x+95,y,col.grid,'8 3 2 3');line(x,y-91,x,y+91,col.grid,'8 3 2 3');
    tx(x,32,'ねじ部のみ',col.a,17);tx(x,256,'d = '+fmt(r.d,5));
-   const h=78,scale=2*h/r.d,pts=[];
+   const scale=90/r.P,crest=85,pts=[];
    for(let j=0;j<=360;j++){
      const u=j/360*4,w=Math.max(r.rootD/2,r.d/2-root(3)*r.P*Math.max(0,Math.abs(u-Math.round(u))-1/16));
-     pts.push([260+j,y-w*scale])
+     pts.push([260+j,crest+(r.d/2-w)*scale])
    }
-   poly([...pts,[620,y+16],[260,y+16]]);line(241,y,643,y,col.grid,'8 3 2 3');
-   line(248,y-r.d2/2*scale,632,y-r.d2/2*scale,col.b,'6 3');
-   hd(350,440,y-r.d/2*scale,43,'P = '+fmt(r.P,5));
+   poly([...pts,[620,y+16],[260,y+16]]);
+   line(248,crest+(r.d-r.d2)/2*scale,632,crest+(r.d-r.d2)/2*scale,col.b,'6 3');
+   hd(350,440,crest,43,'P = '+fmt(r.P,5));
    tx(440,201,'有効径 '+fmt(r.d2,4)+'　谷径 '+fmt(r.rootD,4),col.b);
-   tx(440,240,'軸断面の上半分 ・ 4山を拡大　mm',col.ink,15);
+   tx(440,240,'軸断面の山形 ・ 4山を拡大　mm',col.ink,15);
    return s+'</g></svg>';
  }
  if(p===3){
