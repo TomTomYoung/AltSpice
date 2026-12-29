@@ -1,0 +1,177 @@
+// WebGL preview uses the same scene units and seam-index pairs as the solver.
+(function(root,T,B){
+  'use strict';
+  function view(host,body,m,controls){
+    const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+    const canvas=renderer.domElement,scene=new T.Scene(),camera=new T.OrthographicCamera();
+    host.replaceChildren(canvas);
+    canvas.style.cssText='width:100%;height:100%;display:block;touch-action:none;cursor:grab';
+    renderer.setPixelRatio(Math.min(2,window.devicePixelRatio));
+    scene.background=new T.Color(0xe5edf0);
+    scene.add(new T.HemisphereLight(0xfffaf4,0xb5cada,1.8));
+    for(const [x,y,z,power] of [[-3,5,4,2.1],[2,2,-4,1.65],[3,2,2,.4]]){
+      const light=new T.DirectionalLight(0xfff8ee,power);
+      light.position.set(x,y,z);
+      scene.add(light);
+    }
+    let yaw=.38,pitch=.105,zoom=1,drag=null,run=true,disposed=false;
+    const geometry=new T.BufferGeometry();
+    const raw=[],colors=[],color=new T.Color();
+    for(const face of body.faces){
+      const y=face.map(i=>body.vertices[i][1]).reduce((a,b)=>a+b)/3;
+      const hand=face.some(i=>(i>=49&&i<78)||(i>=143&&i<172));
+      const head=face.some(i=>(i>=78&&i<105)||i>=172);
+      const shirt=!head&&!hand&&y>body.belt-body.span*.88;
+      const tint=body.name==='トルソー'?0x9daebc:shirt?0x244166:
+        y<body.belt*.1?0x243952:head?0xe4b596:0xdab090;
+      color.setHex(tint);
+      for(const i of face){
+        raw.push(...body.vertices[i]);
+        colors.push(color.r,color.g,color.b);
+      }
+    }
+    geometry.setAttribute('position',new T.Float32BufferAttribute(raw,3));
+    geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    geometry.computeVertexNormals();
+    scene.add(new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.85})));
+    const base=new T.Mesh(new T.CylinderGeometry(390,396,18,72),new T.MeshStandardMaterial({color:0xb3c6cd}));
+    base.position.y=-11;
+    scene.add(base);
+    const disk=new T.Mesh(new T.RingGeometry(354,357,96),new T.MeshBasicMaterial({color:0x819aa6,side:T.DoubleSide}));
+    disk.position.y=-1;disk.rotation.x=-Math.PI/2;scene.add(disk);
+    const fabric=new T.MeshStandardMaterial({color:controls.color.value,side:T.DoubleSide,roughness:.74});
+    const braid=new T.MeshStandardMaterial({color:0xeec174,side:T.DoubleSide});
+    const belt=new T.MeshStandardMaterial({color:0x172f49,side:T.DoubleSide});
+    let sim,cloth,position,stitches,frame,previous=0,carry=0,windTime=0,stopAt=0;
+    function updateCamera(){
+      const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight),ratio=w/h;
+      const half=Math.max(body.height*.555,680/ratio)/zoom;
+      camera.left=-half*ratio;camera.right=-camera.left;
+      camera.top=half;camera.bottom=-half;
+      camera.near=5;camera.far=8500;
+      camera.updateProjectionMatrix();
+      const centre=body.height*.49+(body.belt-m.length*.5-body.height*.49)*Math.min(1,zoom-1);
+      camera.position.set(3500*Math.sin(yaw)*Math.cos(pitch),centre+3500*Math.sin(pitch),3500*Math.cos(yaw)*Math.cos(pitch));
+      camera.lookAt(0,centre,0);
+      renderer.setSize(w,h,false);
+    }
+    const resize=new ResizeObserver(()=>{if(!disposed){updateCamera();paint();}});
+    resize.observe(host);
+    function paint(){
+      if(!sim||disposed)return;
+      const a=position.array;
+      sim.nodes.forEach((v,i)=>{a[i*3]=v.x;a[i*3+1]=v.y;a[i*3+2]=v.z;});
+      position.needsUpdate=true;
+      cloth.geometry.computeVertexNormals();
+      stitches.visible=controls.wire.checked;
+      renderer.render(scene,camera);
+      const s=sim.stats();
+      controls.status.textContent=(s.time<.52?'縫合中':'着装')+'　脇の隙間 '+s.seam.toFixed(1)+
+        ' mm　最大伸び '+(100*s.peak).toFixed(1)+'%　'+s.time.toFixed(2)+' 秒';
+      controls.status.classList.toggle('error',s.time>.75&&s.peak>.18);
+    }
+    function start(settle){
+      if(cloth){
+        scene.remove(cloth,stitches);
+        cloth.geometry.dispose();stitches.geometry.dispose();stitches.material.dispose();
+      }
+      sim=B.cloth(body,m,controls.fabric.value);
+      const g=new T.BufferGeometry();
+      position=new T.BufferAttribute(new Float32Array(3*sim.nodes.length),3);
+      g.setAttribute('position',position);
+      const idx=[],last=sim.rows-1;
+      // Keep one draw group for each colour, with the same vertices at material boundaries.
+      const groups=[[],[],[]];
+      sim.faces.forEach((f,i)=>{
+        const row=Math.floor(i/(2*sim.cols))%sim.rows;
+        groups[row===0?1:row===last?2:0].push(...f);
+      });
+      groups.forEach((ids,i)=>{g.addGroup(idx.length,ids.length,i);idx.push(...ids);});
+      g.setIndex(idx);
+      cloth=new T.Mesh(g,[fabric,belt,braid]);
+      cloth.frustumCulled=false;
+      const lineGeom=new T.BufferGeometry();
+      lineGeom.setAttribute('position',position);
+      const indices=[],stride=sim.cols+1,count=stride*(sim.rows+1);
+      for(const off of [0,count]) for(const i of [0,sim.cols]){
+        for(let j=0;j<sim.rows;j++) indices.push(off+i+j*stride,off+i+(j+1)*stride);
+      }
+      lineGeom.setIndex(indices);
+      stitches=new T.LineSegments(lineGeom,new T.LineBasicMaterial({color:0xffdd95}));
+      stitches.frustumCulled=false;scene.add(cloth,stitches);
+      if(settle) for(let i=0;i<180;i++) sim.step();
+      carry=windTime=previous=0;
+      stopAt=180;
+      run=!settle;
+      controls.pause.textContent=run?'一時停止':'再生';
+      paint();
+    }
+    function tick(now){
+      if(disposed) return;
+      frame=requestAnimationFrame(tick);
+      if(run){
+        carry+=Math.min(.045,(now-(previous||now))/1000);
+        let dirty=false;
+        while(carry>=1/120){
+          sim.step(windTime>0?3200:0);
+          if(--stopAt===0){run=false;controls.pause.textContent='再生';dirty=true;carry=0;break;}
+          windTime-=1/120;
+          carry-=1/120;dirty=true;
+        }
+        if(dirty) paint();
+      }
+      previous=now;
+    }
+    canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};
+    canvas.onlostpointercapture=()=>drag=null;
+    canvas.onpointermove=e=>{
+      if(!drag) return;
+      yaw-=(e.clientX-drag[0])*.012;
+      pitch=Math.max(-.9,Math.min(.9,pitch+(e.clientY-drag[1])*.01));
+      drag=[e.clientX,e.clientY];updateCamera();paint();
+    };
+    canvas.onwheel=e=>{
+      e.preventDefault();zoom=Math.max(1,Math.min(4,zoom*Math.exp(-e.deltaY*.0015)));updateCamera();paint();
+    };
+    controls.pause.onclick=()=>{
+      if(!run&&!stopAt) stopAt=180;
+      run=!run;controls.pause.textContent=run?'一時停止':'再生';
+    };
+    controls.replay.onclick=()=>start(false);
+    controls.settle.onclick=()=>start(true);
+    controls.wind.onclick=()=>{windTime=.52;stopAt=240;run=true;controls.pause.textContent='一時停止';};
+    controls.zoom.onclick=()=>{
+      zoom=zoom===1?Math.min(4,body.height*.75/m.length):1;
+      controls.zoom.textContent=zoom===1?'腰を拡大':'全身';updateCamera();paint();
+    };
+    controls.front.onclick=()=>{yaw=pitch=0;updateCamera();paint();};
+    controls.fabric.onchange=()=>start(false);
+    controls.color.oninput=()=>{fabric.color.set(controls.color.value);paint();};
+    controls.wire.onchange=()=>{fabric.wireframe=controls.wire.checked;paint();};
+    fabric.wireframe=controls.wire.checked;
+    updateCamera();start(false);frame=requestAnimationFrame(tick);
+    return {
+      exportOBJ(){
+        const lines=['# AltSpice, metres, Y up','o Body'];
+        const v=p=>lines.push('v '+p.map(x=>(x/1000).toFixed(8)).join(' '));
+        const f=(tri,off)=>lines.push('f '+tri.map(i=>i+off+1).join(' '));
+        body.vertices.forEach(v);
+        body.faces.forEach(tri=>f(tri,0));
+        lines.push('o Skirt');
+        sim.nodes.forEach(a=>v([a.x,a.y,a.z]));
+        sim.faces.forEach(tri=>f(tri,body.vertices.length));
+        return lines.join('\n')+'\n';
+      },
+      close(){
+        disposed=true;cancelAnimationFrame(frame);resize.disconnect();
+        scene.traverse(o=>{
+          if(o.geometry) o.geometry.dispose();
+          if(o.material) [o.material].flat().forEach(x=>x.dispose());
+        });
+        renderer.dispose();renderer.forceContextLoss();canvas.remove();
+        for(const el of Object.values(controls)) el.onclick=el.onchange=el.oninput=null;
+      }
+    };
+  }
+  root.SewView=view;
+})(globalThis,THREE,AltCloth);
