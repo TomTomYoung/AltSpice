@@ -32,3 +32,25 @@
 .work .actions button:hover,#mini button:hover{background:#e8f3f0}
 .work .actions button:focus-visible,.work input:focus-visible{outline:2px solid #a4551e;outline-offset:1px}
 @media(max-width:600px){#inspection td input{min-width:75px}#inspection .frame th:first-child{white-space:normal;min-width:87px;max-width:112px}#inspection .frame{scrollbar-width:thin}}
+.lifeSwitch{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0 17px}
+.lifeSwitch button{padding:8px 15px;font-weight:bold}
+.lifeSwitch button[aria-pressed=true],.testChips button.active{background:var(--dark);color:white}
+.presetFields{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:end}
+.presetFields label{display:grid;min-width:0;font-weight:600;font-size:14px;gap:4px}
+.presetFields select{padding:9px 6px;font-size:15px}
+.dataKind{display:inline-block;color:white;background:#00615b;border-radius:4px;padding:2px 7px;margin-right:6px}
+.testMeta{font-size:13px;margin:12px 0 6px}.scopeNote,.anchorFact{padding:9px 13px;font-size:14px;background:#e6efe9;border-left:3px solid #609587;margin:8px 0}
+.scopeNote{background:#faf0df;border-color:#b87232}.testChips,.transferTest{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0;font-size:13px}
+.testChips button:hover,.transferTest button:hover{background:#e0f2eb}
+.trialForm{display:grid;grid-template-columns:48px repeat(4,minmax(0,1fr));gap:7px 12px;padding:12px 14px;background:white;border:1px solid var(--line);border-radius:8px;margin:10px 0;align-items:center;text-align:right;font-size:14px}
+.trialForm input{text-align:right;font-variant-numeric:tabular-nums}
+.trialForm b{font-size:13px}.trialForm strong{color:#006761}
+.trialViz{display:grid;grid-template-columns:1.1fr 1fr;gap:20px;margin:18px 0}
+.trialViz>div{min-width:0}
+.trialViz .frame table{min-width:350px}
+.trialViz .frame td,.trialViz .frame th{padding:5px 8px;font-size:13px}
+.trialViz h3{margin:0 0 8px}
+#trialResult .banner{margin:10px 0}#trialResult .banner>b{font-size:19px}
+@media(max-width:890px){.trialViz{grid-template-columns:1fr}.trialForm{grid-template-columns:32px repeat(4,minmax(0,1fr));gap:8px;padding:8px}}
+@media(max-width:690px){.presetFields{grid-template-columns:1fr;gap:8px}.lifeSwitch button{padding:7px;font-size:13px}.trialForm{grid-template-columns:24px 1fr 1fr 1.15fr;gap:6px 4px;font-size:12px;padding:6px}.trialForm input{padding:5px 2px;font-size:13px}.trialForm b{font-size:11px}.trialForm :nth-child(5n){display:none}.testMeta{line-height:2}.trialViz .frame table{min-width:319px}.trialViz .frame td,.trialViz .frame th{padding:5px;font-size:12px}.testChips button{padding:4px 6px}}
+@media print{.trialForm :nth-child(5n){display:block}.trialForm{grid-template-columns:28px repeat(4,1fr)}.testChips,.lifeSwitch{display:none}}

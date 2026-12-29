@@ -90,3 +90,50 @@ assert.equal(inspect(male,data,true,checks).result,'不適合');
 data.evidence=['未確認'];data.readings.d1=[.279,.003];
 assert.equal(inspect(male,data,true,checks).result,'不適合');
 console.log('measurement uncertainty, evidence, traceability, and exclusions passed');
+loadLab('public-data');
+loadLab('public-life');
+const series=id=>publicTests.find(t=>t.id===id);
+assert.equal(publicTests.length,47);
+assert.equal(new Set(publicTests.map(t=>t.id)).size,47);
+for(const t of publicTests){
+ const m=calibrateTest(t);
+ assert(testSources[t.source][1].startsWith('https://'));
+ assert(!publicEstimate(t,newProgram(t)).issue,t.id);
+ if(t.method==='fixed'){
+  assert.equal(publicEstimate(t,[[t.anchor[0]]]).ratio,1);
+  assert.equal(testCycles(m,t.anchor[0]),null);
+  continue;
+ }
+ assert(m.levels.length>=2);
+ for(const x of m.levels){
+  assert(Number.isFinite(testCycles(m,x.s)));
+  if(t.method==='segments')close(testCycles(m,x.s),x.n);
+ }
+ assert.equal(testCycles(m,m.bounds[0]*.99),null);
+ assert.equal(testCycles(m,m.bounds[1]*1.01),null);
+ assert(publicEstimate(t,[[m.bounds[1]+1,10]]).issue);
+ if(t.method==='fit')assert(m.b<0&&m.r2>0&&m.r2<=1);
+}
+const t8=series('m8_88_225_1'),n8=calibrateTest(t8);
+close(testCycles(n8,6),(33692+31729+29231)/3);
+close(testCycles(n8,Math.sqrt(4.5*6)),Math.sqrt(testCycles(n8,4.5)*testCycles(n8,6)));
+assert.equal(testCycles(calibrateTest(series('m8_109_195_1')),8),null);
+assert.equal(series('m24t').obs.length,20);
+assert.equal(series('m24h10').obs.length,13);
+assert.equal(series('m24h8').obs.length,21);
+assert.equal(testCycles(calibrateTest(series('m20')),210.2),195176.5);
+assert.equal(series('stbf').obs.flatMap(x=>x.slice(1)).length,11);
+const tNASA=series('nasa10');
+close(publicEstimate(tNASA,[[1710,1000]]).cycles,11400000);
+close(publicEstimate(tNASA,[[1710,1000]]).hours,19);
+close(publicEstimate(series('nasa50'),[[1710,1000]]).cycles,23800000);
+assert.equal(publicEstimate(tNASA,[[1500,500]]).cycles,undefined);
+assert.equal(publicEstimate(tNASA,[[1710,0]]).cycles,undefined);
+assert.equal(publicEstimate(tNASA,[[1710,-1]]).cycles,undefined);
+assert.equal(publicEstimate(tNASA,[[1710,.1]]).cycles,undefined);
+assert.equal(publicEstimate(series('lock_150'),[[100,null]]).cycles,undefined);
+assert.equal(defaultSeries(0,spec('M4')),'s45c_4_42.5');
+assert.equal(designTestLevel(t8,0,spec('M3')),null);
+close(designTestLevel(t8,0,{...spec('M8'),F:20.8}).s,6);
+assert.equal(series('AZ31_1').anchor[0],9.56);
+console.log('47 experimental conditions, bounds, grouped levels, exclusions and unit conversions passed');
