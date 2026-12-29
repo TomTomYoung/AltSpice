@@ -1,0 +1,134 @@
+// Sewing patterns. Points and every allowance are in model millimetres.
+(function (root, C) {
+  'use strict';
+  const {add, sub, mul, unit, dist, cross, left, check, mix} = C;
+  const same = (a,b) => dist(a,b) < 1e-5;
+  const last = a => a[a.length-1];
+  const len = p => p.slice(1).reduce((s,b,i)=>s+dist(p[i],b),0);
+  function flatten(e) {
+    if (e.k === 'bezier') {
+      const out = [e.p[0]];
+      function split(a,b,c,d,n) {
+        const chord = sub(d,a), t = unit(chord);
+        const flat = x => dist(x, add(a, mul(t, Math.max(0, Math.min(C.norm(chord),C.dot(t,sub(x,a))))))) < .04;
+        if (flat(b) && flat(c)) { out.push(d); return; }
+        check(n < 14,'曲線が大きすぎます。');
+        const ab=mix(a,b), bc=mix(b,c), cd=mix(c,d), u=mix(ab,bc), v=mix(bc,cd), m=mix(u,v);
+        split(a,ab,u,m,n+1);
+        split(m,v,cd,d,n+1);
+      }
+      split(...e.p,0);
+      return out;
+    }
+    if (C.round(e)) {
+      const {r,w}=C.circle(e);
+      const n=Math.ceil(Math.abs(w)/(2*Math.acos(Math.max(-1,1-.04/r))));
+      check(n<=2000,'円弧が大きすぎます。');
+      return C.sample(e,Math.max(12,n));
+    }
+    check(['line','box','poly'].includes(e.k),'直線・円・円弧・ベジェ・折れ線・長方形を選択してください。');
+    const p=C.sample(e).slice();
+    if (e.closed || e.k==='box') p.push(p[0]);
+    return p;
+  }
+  // Join unordered CAD entities without assuming the user's drawing direction.
+  function chain(items) {
+    check(items.length,'製図で縫い線を選択してから開いてください。');
+    const paths=items.map(flatten), p=paths.shift();
+    while(paths.length) {
+      let joined=false;
+      for(const reverse of [false,true]) {
+        if(reverse) p.reverse();
+        const i=paths.findIndex(q=>same(last(p),q[0])||same(last(p),last(q)));
+        if(i>=0){
+          const q=paths.splice(i,1)[0];
+          if(!same(last(p),q[0])) q.reverse();
+          p.push(...q.slice(1));
+          if(reverse) p.reverse();
+          joined=true;
+          break;
+        }
+      }
+      check(joined,'端点がつながった輪郭を1つ選んでください。');
+    }
+    const points=p.filter((v,i)=>!i||!same(v,p[i-1]));
+    const closed=same(points[0],last(points));
+    if(closed) points.pop();
+    return {points,closed};
+  }
+  function simple(p,closed) {
+    const n=p.length, m=closed?n:n-1;
+    check(n<3000 && m>=(closed?3:1),'輪郭の点数を確認してください（上限2999点）。');
+    for(let i=0;i<m;i++){
+      const a=p[i],b=p[(i+1)%n],v=sub(b,a);
+      check(!same(a,b),'重なる点があります。幅を調整してください。');
+      for(let j=i+2;j<m;j++){
+        if(closed && !i && j===m-1) continue;
+        const c=p[j],d=p[(j+1)%n];
+        if(Math.max(a[0],b[0])<Math.min(c[0],d[0])||Math.min(a[0],b[0])>Math.max(c[0],d[0])||
+           Math.max(a[1],b[1])<Math.min(c[1],d[1])||Math.min(a[1],b[1])>Math.max(c[1],d[1])) continue;
+        const w=sub(d,c);
+        check(cross(v,sub(c,a))*cross(v,sub(d,a))>0 || cross(w,sub(a,c))*cross(w,sub(b,c))>0,
+          '線が交差します。輪郭または縫い代を調整してください。');
+      }
+    }
+  }
+  function offset(p,closed,widths,flip=false) {
+    simple(p,closed);
+    const n=p.length, count=closed?n:n-1;
+    const area=p.reduce((sum,v,i)=>sum+cross(v,p[(i+1)%n]),0);
+    const sign=(closed&&area>0?-1:1)*(flip?-1:1);
+    const edges=p.slice(0,count).map((a,i)=>{
+      const b=p[(i+1)%n], t=unit(sub(b,a)), w=widths[i];
+      check(w>=0 && w<=100,'縫い代は0〜100 mmです。');
+      const shift=mul(left(t),w*sign);
+      return {a:add(a,shift),b:add(b,shift),t,w};
+    });
+    const out=[];
+    for(let i=0;i<n;i++){
+      const u=edges[(i+count-1)%count],v=edges[i];
+      if(!closed && !i) {out.push(v.a);continue;}
+      if(!v) {out.push(u.b);continue;}
+      const det=cross(u.t,v.t);
+      check(C.dot(u.t,v.t)>-.9999,'折り返しが鋭すぎます。');
+      const join=Math.abs(det)<1e-8?null:add(u.b,mul(u.t,cross(sub(v.a,u.b),v.t)/det));
+      if(join && dist(p[i],join)<=4*Math.max(.01,u.w,v.w)) out.push(join);
+      else {out.push(u.b);if(!same(u.b,v.a)) out.push(v.a);}
+    }
+    simple(out,closed);
+    // A folded-back edge signals collapse at a tight inside radius.
+    if(out.length===n) for(let i=0;i<count;i++)
+      check(C.dot(sub(out[(i+1)%n],out[i]),edges[i].t)>0,'曲線の内側で縫い代が折り返します。幅を小さくしてください。');
+    return out;
+  }
+  const defaults={allow:10,hem:30,flip:false};
+  function panel(s) {
+    const side=flatten({k:'bezier',p:[[198,0],[225,50],[242,120],[242,180]]});
+    return {points:[[0,0],...side,[320,560],[0,560]],closed:true};
+  }
+  function pattern(s,custom) {
+    const {points:p,closed}=custom||panel(s);
+    const widths=p.slice(0,closed?p.length:p.length-1).map(()=>s.allow);
+    if(!custom){ widths[p.length-2]=s.hem; widths[p.length-1]=0; }
+    const cut=offset(p,closed,widths,custom&&s.flip);
+    const items=[{k:'poly',p:cut,closed,layer:0,width:.5},{k:'poly',p,closed,layer:1,width:.36}];
+    return {items,p,cut,closed,length:len(closed?[...p,p[0]]:p)};
+  }
+  const layers=()=>[C.baseLayer('裁断線','#173a59'),C.baseLayer('縫い線','#00796e','dash')];
+  function documentFor(items,source) {
+    const d=source?C.clone(source):C.empty();
+    const start=source?d.layers.length:0;
+    d.layers=source?[...d.layers,...layers()]:layers();
+    if(!source){d.paper='A1';d.portrait=true;d.scale=1;}
+    const [x,y,x1,y1]=C.bounds(items);
+    if(!source) d.scale=Math.max(1,Math.ceil(Math.max((x1-x+40)/594,(y1-y+40)/841)*100)/100);
+    for(const e of items) {
+      if(source&&e.layer===1) continue;
+      C.insert(d,{...e,layer:start+e.layer,p:e.p.map(q=>source?q:add(q,[20-x,20-y]))});
+    }
+    return C.valid(d);
+  }
+  const api={flatten,chain,offset,defaults,pattern,panel,documentFor,layers,len};
+  root.AltSew=api;
+  if(typeof module!=='undefined') module.exports=api;
+})(globalThis,globalThis.AltCAD);

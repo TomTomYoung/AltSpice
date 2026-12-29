@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="builder.css">
   <link rel="stylesheet" href="simulation.css">
   <link rel="stylesheet" href="cad.css">
+  <link rel="stylesheet" href="sewing.css">
   <link rel="stylesheet" href="solid.css">
 </head>
 <body>
@@ -82,6 +83,7 @@
     <div id="cad-bar">
       <div class="cad-row">
         <button id="cad-new" title="白紙に戻す。取り消し可能">新規</button>
+        <button id="sew-open">洋裁・型紙</button>
         <button id="cad-umbrella">長傘の図面</button>
         <button id="cad-solid">部品の三面図</button>
         <button id="cad-undo" data-icon="undo" title="取り消す (Ctrl+Z)" aria-label="取り消す"></button>
@@ -438,6 +440,8 @@ RL OUT 0 10k
   <script src="cad-io.js"></script>
   <script src="cad-examples.js"></script>
   <script src="cad.js"></script>
+  <script src="sewing.js"></script>
+  <script src="sewing-ui.js"></script>
   <script src="three.r160.js"></script>
   <script src="solid-core.js"></script>
   <script src="rotor-contact.js"></script>
