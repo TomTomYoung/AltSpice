@@ -1,13 +1,13 @@
 document.addEventListener('DOMContentLoaded',()=>{
   'use strict';
   const S=AltSew,C=AltCAD, $=id=>document.getElementById('sew-'+id);
-  const D={...S.defaults,...SewTop.defaults};
+  const D={...S.defaults,...SewTop.defaults,...SewShirt.defaults};
   const dialog=document.createElement('dialog');
   dialog.id='sew';
   dialog.setAttribute('aria-label','洋裁・型紙');
   dialog.innerHTML=`
     <div class="sew-top"><strong>洋裁・型紙</strong>
-      <select id="sew-source" aria-label="輪郭の作り方"><option value="sample">スカートの半身</option><option value="front">上衣・前身頃</option><option value="back">上衣・後身頃</option><option value="cad">製図の選択線</option></select>
+      <select id="sew-source" aria-label="輪郭の作り方"><option value="sample">スカートの半身</option><option value="front">上衣・前身頃</option><option value="back">上衣・後身頃</option><option value="sleeve">長袖・袖山と袖口</option><option value="cad">製図の選択線</option></select>
       <button id="sew-fit" data-sample>3D 試着</button>
       <button id="sew-close">閉じる</button>
     </div>
@@ -23,6 +23,7 @@ document.addEventListener('DOMContentLoaded',()=>{
           <button id="sew-profile">横から</button>
           <p id="sew-how"></p>
         </div>
+        <label>上衣<select id="sew-topStyle"><option value="long">長袖シャツ</option><option value="bare">ノースリーブ</option></select></label>
         <p id="sew-measure"></p>
         <button id="sew-measureFit">人形に合わせて型紙を引く</button>
         <button id="sew-original" hidden>前の型紙に戻す</button>
@@ -37,7 +38,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         <div class="sew-buttons"><button id="sew-replay">縫い直す</button><button id="sew-pause">一時停止</button><button id="sew-wind">風を送る</button>
         <button id="sew-settle">1.5 秒後を表示</button><button id="sew-front">正面</button><button id="sew-zoom">腰を拡大</button></div>
         <p>ドラッグで回転、ホイールで拡大。歩行時は肩と腰が動きます。「1.5 秒後を表示」で静止姿勢に戻ります。</p>
-        <p>人形を変えると採寸し直します。歩行は LH-187-Kit の Game 内の GLB、静止姿勢は Model 内の OBJ に対応。上衣は肩と脇で前後を縫い、袖ぐりは開けます。</p>
+        <p>人形を変えると採寸し直します。歩行は LH-187-Kit の Game 内の GLB、静止姿勢は Model 内の OBJ に対応。長袖は身頃の袖ぐりに左右の袖を付け、袖下を縫い閉じます。</p>
       </div>
       <div id="sew-controls">
         <div class="sew-sizes" data-sample>
@@ -50,6 +51,17 @@ document.addEventListener('DOMContentLoaded',()=>{
             <label>丈の差<input id="sew-stepL" type="number" min="-100" max="100"></label>
           </details>
         </div>
+        <section data-upper>
+          <label>長袖にする<input type="checkbox" id="sew-sleeves"></label>
+          <div data-sleeve>
+            <h3>袖の寸法　M 基準 <small>mm</small></h3>
+            <label>袖丈<input id="sew-sleeveLength" type="number" min="110" max="950"></label>
+            <label>袖幅（全周）<input id="sew-bicep" type="number" min="120" max="900"></label>
+            <label>袖口まわり<input id="sew-cuff" type="number" min="70" max="650"></label>
+            <label>袖口の折り返し<input id="sew-cuffHem" type="number" min="0" max="70"></label>
+            <p>肩の合印を基準に左右を反転して 2 枚。袖山を前後の袖ぐりに合わせ、袖下から脇を閉じます。</p>
+          </div>
+        </section>
         <section data-upper><h3>上衣の原型　M 基準 <small>mm</small></h3>
           <label>胸囲<input id="sew-chest" type="number" min="360" max="2000"></label>
           <label>胸のゆとり<input id="sew-easeC" type="number" min="0" max="450"></label>
@@ -110,8 +122,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     </div>`;
   document.body.append(dialog);
   let selection=[], result, settings;
-  const upper=()=>['front','back'].includes($('source').value);
-  const piece=(m,chain)=>upper()?SewTop.draft(SewTop.graded(m),$('source').value==='back'):S.pattern(m,chain);
+  const sleeve=()=>$('source').value==='sleeve';
+  const upper=()=>['front','back','sleeve'].includes($('source').value);
+  const piece=(m,chain)=>sleeve()?SewShirt.draft(m):upper()?SewTop.draft(SewTop.graded(m),$('source').value==='back'):S.pattern(m,chain);
   const custom=()=>$('source').value==='cad';
   const colors=['#7647af','#166fac','#087566','#bb5824','#b13573'];
   S.sizes.forEach((name,i)=>{
@@ -160,6 +173,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     $('stage').replaceChildren();
     $('zoom').textContent='腰を拡大';
     const b=mannequin,m=result.measure;
+    $('topStyle').value=m.sleeves?'long':'bare';
     $('walk').disabled=$('speed').disabled=!b.motion;
     $('how').textContent=b.motion?'左右の肩と腰が Walk に追従します。':'歩かせるには Game 内の LH 187 頂点版 GLB を開いてください。';
     $('measure').textContent='人形　胴 '+Math.ceil(b.waist.length)+' / 腰 '+Math.ceil(b.hip.length)+' mm';
@@ -179,10 +193,15 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   function fit(){
     if(!previousPattern) previousPattern={...settings};
-    load({...AltCloth.measurements(mannequin),...SewTop.measure(mannequin)});
+    load({...AltCloth.measurements(mannequin),...SewTop.measure(mannequin),...SewShirt.measure(mannequin),sleeves:settings.sleeves});
     $('original').hidden=false;
     if(result) showBody();else switchMode(false);
   }
+  function restyle(){
+    load({...settings,sleeves:$('topStyle').value==='long'});
+    if(result)showBody();else switchMode(false);
+  }
+  $('topStyle').onchange=restyle;
   $('fit').onclick=()=>{
     if(fitting){switchMode(false);return;}
     switchMode(true);
@@ -229,6 +248,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     dialog.querySelectorAll('[data-custom]').forEach(e=>e.hidden=!custom());
     dialog.querySelectorAll('[data-sample]').forEach(e=>e.hidden=custom());
     dialog.querySelectorAll('[data-skirt]').forEach(e=>e.hidden=custom()||upper());
+    dialog.querySelectorAll('[data-sleeve]').forEach(e=>e.hidden=!sleeve());
     dialog.querySelectorAll('[data-upper]').forEach(e=>e.hidden=!upper());
     result=null;
     $('print').disabled=true;
@@ -245,7 +265,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       }
       const m=custom()?settings:S.grade(settings);
       const r=piece(m,custom()?S.chain(selection):null);
-      if(!custom()){SewTop.block(SewTop.graded(m));S.panel(m);}
+      if(!custom()){SewTop.block(SewTop.graded(m));S.panel(m);if(m.sleeves)SewShirt.block(m);}
       r.measure=m;
       const more=[];
       [...$('choice').children].forEach((b,i)=>{
@@ -261,6 +281,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         const t=SewTop.graded(m);
         $('info').textContent=S.sizes[m.size+2]+'　胸 '+(t.chest+t.easeC)+'　肩 '+t.shoulder+'　着丈 '+t.topLength+' mm';
       }
+      if(sleeve())$('info').textContent=S.sizes[m.size+2]+'　袖丈 '+r.g.h+'　袖山・袖ぐり '+r.g.hole.toFixed(1)+' mm';
       $('note').textContent=custom()?'選択した線を残して裁断線を追加します。':settings.compare?'色別の破線は比較用の裁断線です。選択サイズだけを出力します。':'反映すると製図が切り替わります。「戻す」で元の図面に戻せます。';
       result=r;
       try {
@@ -281,7 +302,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   function printHTML(r){
     const pages=S.tiles(r.items), drawing=render(r.items);
-    const name=custom()?'製図':upper()?($('source').value==='back'?'後身頃 ':'前身頃 ')+S.sizes[r.measure.size+2]+'　着丈 '+SewTop.graded(r.measure).topLength+' mm':S.sizes[r.measure.size+2]+'　丈 '+r.measure.length+' mm';
+    const name=custom()?'製図':sleeve()?'長袖 '+S.sizes[r.measure.size+2]+'　袖丈 '+r.g.h+' mm':upper()?($('source').value==='back'?'後身頃 ':'前身頃 ')+S.sizes[r.measure.size+2]+'　着丈 '+SewTop.graded(r.measure).topLength+' mm':S.sizes[r.measure.size+2]+'　丈 '+r.measure.length+' mm';
     const content=pages.map(({x,y,w,h,col,row,cols,rows},i)=>{
       const sheet=C.svg('svg',{xmlns:'http://www.w3.org/2000/svg',viewBox:'0 0 210 297',width:'210mm',height:'297mm'});
       const ink='#163651';
@@ -337,7 +358,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       C.check(file.size<65536);
       const data=JSON.parse(await file.text());
       C.check(['AltSpice-Skirt-1','AltSpice-Outfit-1'].includes(data.format));
-      const options={...D};
+      const options={...D,sleeves:false};
       for(const [key,v] of Object.entries(options)){
         if(!Object.hasOwn(data.settings,key)) continue;
         const x=data.settings[key];
@@ -351,7 +372,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       }
       S.pattern(S.grade(options));
       SewTop.draft(SewTop.graded(options));
-      $('source').value=['front','back'].includes(data.piece)?data.piece:'sample';
+      if(options.sleeves)SewShirt.draft(S.grade(options));
+      $('source').value=['front','back','sleeve'].includes(data.piece)?data.piece:'sample';
       load(options);
     }catch(e){$('note').textContent='型紙 JSON の形式・数値を確認してください。現在の型紙を保持しました。';}
   };
@@ -368,7 +390,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   };
   $('close').onclick=()=>dialog.close();
   dialog.addEventListener('keydown',e=>e.stopPropagation());
-  $('source').onchange=()=>{$('controls').scrollTop=0;draw();};
+  $('source').onchange=()=>{if(sleeve())$('sleeves').checked=true;$('controls').scrollTop=0;draw();};
   $('controls').oninput=draw;
   $('reset').onclick=()=>load(S.defaults);
   function open(){

@@ -168,7 +168,7 @@
       const groupsTop=[[],[]];
       top.faces.forEach((face,i)=>{
         const row=Math.floor(i/(top.cols*2))%top.rows;
-        groupsTop[row===top.rows-1?1:0].push(...face);
+        groupsTop[top.trim?top.trim[i]:row===top.rows-1?1:0].push(...face);
       });
       shirt.setIndex(groupsTop.flat());
       shirt.addGroup(0,groupsTop[0].length,0);shirt.addGroup(groupsTop[0].length,groupsTop[1].length,1);
