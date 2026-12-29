@@ -58,6 +58,10 @@
       <strong>部品を追加</strong><div id="s-add"></div>
       <button id="s-import">製図の選択から作成</button>
       <button id="s-clear">新規</button>
+      <select aria-label="標準ぜんまいを追加" id="s-spring">
+        <option value="">ぜんまいを追加</option><option value="main">主ぜんまい</option><option value="hair">ひげぜんまい</option>
+      </select>
+      <a href="spring.html" target="_blank" rel="noopener">ぜんまい実験 ↗</a>
       <a href="dynamics.html" target="_blank" rel="noopener">周期・衝突の実験 ↗</a>
     </div>
     <div id="s-desk">
@@ -435,6 +439,7 @@ RL OUT 0 10k
   <script src="cad.js"></script>
   <script src="three.r160.js"></script>
   <script src="solid-core.js"></script>
+  <script src="spring-core.js"></script>
   <script src="solid-view.js"></script>
   <script src="solid-cut.js"></script>
   <script src="solid-params.js"></script>
