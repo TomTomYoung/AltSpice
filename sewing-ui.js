@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     <div class="sew-top"><strong>洋裁・型紙</strong>
       <select id="sew-source" aria-label="輪郭の作り方"><option value="pantFront">ズボン・前身頃</option><option value="pantBack">ズボン・後ろ身頃</option><option value="sample">スカートの半身</option><option value="front">上衣・前身頃</option><option value="back">上衣・後身頃</option><option value="sleeve">長袖・袖山と袖口</option><option value="cad">製図の選択線</option></select>
       <button id="sew-fit" data-sample>3D 試着</button>
+      <button id="sew-studio">立体試着室</button>
       <button id="sew-close">閉じる</button>
     </div>
     <div class="sew-main">
