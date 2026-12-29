@@ -16,12 +16,21 @@ document.addEventListener('DOMContentLoaded',()=>{
           <label data-sample>裾の折り返し<input type="number" id="sew-hem" min="0" max="100" step=".5"></label>
           <label data-custom>逆側へ付ける<input type="checkbox" id="sew-flip"></label>
           <p data-custom>直線や曲線を選択して開きます。閉じた輪郭では外側、開いた線では進行方向の右側が基準です。</p>
-          <p data-sample>中心は布の折り目に合わせ、縫い代を付けません。</p>
+          </section>
+        <section data-sample>
+          <h3>印と裁ち方</h3>
+          <label>中心をわ裁ち<input id="sew-fold" type="checkbox"></label>
+          <label>地の目を表示<input id="sew-grain" type="checkbox"></label>
+          <label>合印　脇の上から %<input id="sew-notch" type="number" min="5" max="95"></label>
+          <label>ダーツ幅 mm<input id="sew-dart" type="number" min="0" max="50"></label>
+          <label>中心からの位置 %<input id="sew-dartAt" type="number" min="10" max="85"></label>
+          <label>ダーツ長 mm<input id="sew-depth" type="number" min="20" max="250"></label>
+          <p>幅 0 でダーツを省略。わ裁ちを外すと中心に縫い代が付きます。左右を反転して裁ってください。</p>
         </section>
         <button id="sew-reset">初期値に戻す</button>
       </div>
       <div class="sew-view">
-        <div class="sew-key"><b>━　裁断線</b><b>┄　縫い線</b><span id="sew-info"></span></div>
+        <div class="sew-key"><b>━　裁断線</b><b>┄　縫い線</b><b data-sample style="color:#a23e22">印・ダーツ</b><span id="sew-info"></span></div>
         <div id="sew-paper"></div>
         <div id="sew-note" role="status"></div>
       </div>
@@ -58,7 +67,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       settings={};
       for(const [k,v] of Object.entries(S.defaults)){
         const el=$(k);
-        C.check(el.checkValidity() && (el.type!=='number'||el.value!==''||el.closest('[hidden]')),
+        C.check(el.closest('[hidden]') || el.checkValidity() && (el.type!=='number'||el.value!==''||el.closest('[hidden]')),
           '「'+el.parentNode.textContent.trim()+'」の範囲と入力値を確認してください。');
         settings[k]=typeof v==='boolean'?el.checked:Number(el.value);
       }

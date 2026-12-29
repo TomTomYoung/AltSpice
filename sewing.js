@@ -101,20 +101,64 @@
       check(C.dot(sub(out[(i+1)%n],out[i]),edges[i].t)>0,'曲線の内側で縫い代が折り返します。幅を小さくしてください。');
     return out;
   }
-  const defaults={allow:10,hem:30,flip:false};
+  const defaults={allow:10,hem:30,flip:false,fold:true,dart:18,dartAt:45,depth:115,notch:35,grain:true};
   function panel(s) {
     const side=flatten({k:'bezier',p:[[198,0],[225,50],[242,120],[242,180]]});
     return {points:[[0,0],...side,[320,560],[0,560]],closed:true};
   }
+  function annotate(s,p,cut,items){
+    const line=(p,layer=2)=>items.push({k:'poly',p,layer,width:.42});
+    const label=(x,y,text,size=9)=>items.push({k:'text',p:[[x,y]],text,layer:2,size,anchor:'middle'});
+    const waist=p[1][0],h=last(p)[1],x=waist*s.dartAt/100,d=s.dart/2;
+    if(s.dart>0){
+      check(x>d+3 && x+d<waist-3 && s.depth<h*.6,'ダーツの位置・長さを調整してください。');
+      line([[x-d,0],[x,s.depth],[x+d,0]]);
+      line([[x,-s.allow],[x,s.depth]],3);
+      for(const a of [x-d,x+d]) line([[a,-s.allow],[a,-s.allow+5]]);
+      label(x,s.depth+14,'ダーツ '+s.dart);
+    }
+    // The matching mark is measured along the side seam, not in screen Y.
+    const side=p.slice(1,-1);
+    let left=len(side)*s.notch/100;
+    for(let i=1;i<side.length;i++){
+      const a=side[i-1],b=side[i],m=dist(a,b);
+      if(left<=m){
+        const at=mix(a,b,left/m), normal=mul(C.left(unit(sub(b,a))),-1);
+        const tips=cut.map((c,j)=>{
+          const v=sub(cut[(j+1)%cut.length],c),den=cross(normal,v);
+          if(Math.abs(den)<1e-8) return Infinity;
+          const t=cross(sub(c,at),v)/den,u=cross(sub(c,at),normal)/den;
+          return u>=-1e-6&&u<=1.000001&&t>=-1e-6?t:Infinity;
+        });
+        const reach=Math.min(...tips);
+        check(Number.isFinite(reach),'合印の位置を変更してください。');
+        line([add(at,mul(normal,reach)),add(at,mul(normal,Math.max(-4,reach-6)))]);
+        label(at[0]-22,at[1]+3,'合印');
+        break;
+      }
+      left-=m;
+    }
+    if(s.grain){
+      const a=waist*.69,t=h*.5,b=h*.83;
+      line([[a,t],[a,b]]);
+      for(const [y,dir] of [[t,1],[b,-1]]) line([[a-5,y+dir*10],[a,y],[a+5,y+dir*10]]);
+      label(a+20,(t+b)/2,'地の目');
+    }
+    if(s.fold) for(const y of [h*.23,h*.81]) line([[0,y-5],[10,y-5],[10,y+5],[0,y+5]]);
+    label(28,h*.5,s.fold?'わ裁ち':'中心縫い');
+    label(waist*.47,h*.90,s.fold?'前・後　各1枚':'前・後　各左右1組',11);
+  }
   function pattern(s,custom) {
     const {points:p,closed}=custom||panel(s);
     const widths=p.slice(0,closed?p.length:p.length-1).map(()=>s.allow);
-    if(!custom){ widths[p.length-2]=s.hem; widths[p.length-1]=0; }
+    if(!custom){ widths[p.length-2]=s.hem; widths[p.length-1]=s.fold?0:s.allow; }
     const cut=offset(p,closed,widths,custom&&s.flip);
     const items=[{k:'poly',p:cut,closed,layer:0,width:.5},{k:'poly',p,closed,layer:1,width:.36}];
+    if(!custom) annotate(s,p,cut,items);
     return {items,p,cut,closed,length:len(closed?[...p,p[0]]:p)};
   }
-  const layers=()=>[C.baseLayer('裁断線','#173a59'),C.baseLayer('縫い線','#00796e','dash')];
+  const layers=()=>[C.baseLayer('裁断線','#173a59'),C.baseLayer('縫い線','#00796e','dash'),
+    C.baseLayer('洋裁記号','#a23e22'),C.baseLayer('ダーツ中心','#aa5736','center')];
   function documentFor(items,source) {
     const d=source?C.clone(source):C.empty();
     const start=source?d.layers.length:0;
