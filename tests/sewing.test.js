@@ -36,3 +36,13 @@ for (const dart of [0,12,24]){
 }
 assert.throws(()=>S.pattern({...S.defaults,length:200}));
 console.log('Measurement drafting OK');
+for(let i=-2;i<=2;i++){
+  const m=S.grade({...S.defaults,stepH:32,stepL:5},i);
+  const r=S.pattern(m);
+  assert.equal((r.p[1][0]-m.dart)*4,720+i*40);
+  assert.equal(r.p.at(-2)[0]*4,1280+i*32);
+  assert.equal(r.p.at(-1)[1],560+i*5);
+  assert.equal(Math.min(...r.cut.map(a=>a[1])),-10);
+}
+assert.throws(()=>S.grade({...S.defaults,waist:310},-2));
+console.log('Five grades OK');

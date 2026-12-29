@@ -41,3 +41,8 @@
   #sew-note,.sew-key {font-size:11px;padding:6px 10px}
   .sew-top strong {font-size:15px}
 }
+#sew-choice {display:flex;gap:4px;margin:5px 0}
+#sew-choice button {flex:1;justify-content:center;padding:6px;background:#f1f4f6;color:var(--swatch);border-bottom:3px solid var(--swatch)}
+#sew-choice button[aria-pressed=true] {background:var(--swatch);color:white}
+.sew-sizes {border-bottom:1px solid var(--edge);padding-bottom:10px}
+.sew-sizes summary {cursor:pointer;font-size:12px;font-weight:600;margin:4px 0;color:#365369}
