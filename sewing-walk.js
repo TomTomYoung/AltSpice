@@ -289,9 +289,10 @@
     };
   }
   function outfit(body,m,material){
-    const skirt=AltCloth.cloth(body,m,material),top=SewTop.mesh(body,m,material);
-    const playerState=player(body,top);
-    const solve=layers(top,skirt),upperSelf=selfContact(top),lowerSelf=selfContact(skirt);
+    const skirt=AltCloth.cloth(body,m,material),base=SewTop.mesh(body,m,material);
+    const top=m.sleeves?SewShirt.attach(body,m,material,base):base;
+    const playerState=player(body,base);
+    const solve=layers(base,skirt),upperSelf=selfContact(top),lowerSelf=selfContact(skirt);
     let folds=0;
     let steps=0,pose=null,contacts=0;
     function step(wind=0,walk=false,speed=1,contact=true,self=true){
@@ -307,6 +308,7 @@
         folds=u+l;
       }
       contacts=contact&&steps>=63?solve():0;
+      if(top.bindings)top.stitch();
     }
     function resume(t){
       steps=120;skirt.resume(1);

@@ -35,7 +35,8 @@
     const p=[];
     for(let i=0;i<=24;i++)p.push(edge(i/48));
     p.push(edge(1));
-    for(let j=1;j<=28;j++)p.push(arm(j/28));
+    const segments=s.sleeves?10:28;
+    for(let j=1;j<=segments;j++)p.push(arm(j/segments));
     p.push(side(1),[0,h]);
     return {p,edge,arm,side,c,h,d,depth,fall,b,a};
   }
@@ -58,6 +59,7 @@
     label(24,(base+low)/2,'わ裁ち');
     const q=g.side(.48);
     line([[q[0]-4,q[1]],[q[0]+s.allow,q[1]]]);
+    if(s.sleeves){const [x,y]=g.arm(.5);line([[x-4,y],[x+s.allow,y]]);}
     const mid=g.edge(.75);
     line([[mid[0],mid[1]-s.allow],[mid[0],mid[1]+4]]);
     label(x,base+(low-base)*.22,back?'後身頃':'前身頃',13);
