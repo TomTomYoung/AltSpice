@@ -4,16 +4,17 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
+const couture = process.argv.includes('--couture');
 const umbrella = process.argv.includes('--umbrella');
 const mechanism = process.argv.includes('--mechanism');
 const html = read('index.html')
   .replace('href="spring.html"', 'href="https://tomtomyoung.github.io/AltSpice/spring.html"')
   .replace('href="dynamics.html"', 'href="https://tomtomyoung.github.io/AltSpice/dynamics.html"')
-  .replace('<body>', mechanism ? '<body data-start="mechanism">' : umbrella ? '<body data-start="umbrella">' : '<body>')
+  .replace('<body>', couture ? '<body data-start="couture">' : mechanism ? '<body data-start="mechanism">' : umbrella ? '<body data-start="umbrella">' : '<body>')
   .replace(/<link rel="stylesheet" href="([\w.-]+\.css)">/g, (_, name) => `<style>\n${read(name)}\n</style>`)
   .replace(/<script src="([\w.-]+\.js)"><\/script>/g, (_, name) =>
     `<script>\n${read(name).replace(/<\/script/gi, '<\\/script')}\n</script>`);
 if (/<script src=|<link rel="stylesheet"/.test(html)) throw new Error('Unbundled dependency');
-const output = path.resolve(mechanism ? 'AltSpice-Umbrella-3D.html' : umbrella ? 'AltSpice-CAD.html' : 'Spice.html');
+const output = path.resolve(couture ? 'AltSpice-HD-Walk.html' : mechanism ? 'AltSpice-Umbrella-3D.html' : umbrella ? 'AltSpice-CAD.html' : 'Spice.html');
 fs.writeFileSync(output, html, { flag: 'wx' });
 console.log(output);

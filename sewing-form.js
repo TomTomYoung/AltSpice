@@ -9,21 +9,21 @@ function joint(parent,origin,rx=0,ry=0,rz=0){
 function pose(phase=0,amount=0,look=0){
  const t=phase*tau,A=amount,swing=sin(t),wide=look===11||look===12,wideSleeve=look===6||look===10;
  // Foot contact lasts half a stride. Two-link IK keeps the support sole at y=0.
- const lift=(-35-15*cos(2*t))*A,shift=20*A*sin(t);
+ const lift=(-28+5*cos(2*t))*A,shift=20*A*sin(t);
  const root=tr(shift,lift,0);
  const chest=joint(root,[0,970,0],-.018*A,.102*swing*A,.024*A*sin(t));
  const frames={root,chest,head:joint(chest,[0,1430,0],.014*A,-.069*A*swing,-.018*A*sin(t))};
  for(let s of [-1,1]){
    const k=s===1?'L':'R',swingTime=(phase+(s<0?.5:0)+1)%1,contact=swingTime<.5,
    h=contact?0:sin((swingTime-.5)*tau)**2,step=(contact?1-4*swingTime:-cos((swingTime-.5)*tau))*182*A;
-   let dy=790+lift-111*h*A,dz=step,dist=Math.hypot(dy,dz,shift),bend=Math.acos(min(1,dist/790));
+   let dy=790+lift-(wide||wideSleeve?58:78)*h*A,dz=step,dist=Math.hypot(dy,dz,shift),bend=Math.acos(min(1,dist/790));
    const hip=joint(root,[s*89,866,0],0,0,-Math.atan2(shift,dy));
    const upper=joint(hip,[s*89,866,0],-Math.atan2(dz,dy)-bend);
    const lower=joint(upper,[s*89,471,0],2*bend);
    frames[k+'Thigh']=upper;frames[k+'Shin']=lower;
    const heel=V(s*89,76,0).applyMatrix4(lower);
    frames[k+'Foot']=joint(tr(heel.x-s*89,heel.y-76,heel.z),[s*89,76,0],.23*h*A);
-   const armSwing=s*cos(t)*A,arm=joint(chest,[s*171,1302,0],(wide?.045:wideSleeve?.15:.32)*armSwing,0,-s*(wide?0:A*(wideSleeve?.11:.36)));
+   const armSwing=s*cos(t)*A,arm=joint(chest,[s*171,1302,0],(wide?.045:wideSleeve?.15:.32)*armSwing,0,-s*(wide?0:A*(wideSleeve?.095:look===16?.17:.285)));
    frames[k+'Arm']=arm;
    // Flex about an axis perpendicular to the rest forearm.
    const pivot=[s*342,1105,-6],a=wide?1.33+.07*armSwing:A*(.18-.10*armSwing);
@@ -130,7 +130,7 @@ function create(){
  // A short swept cap with individually traced grooves and tapered side locks.
  surface('Hair • swept crop',128,44,(u,v)=>{
    let a=tau*u,b=a+.3*(1-v),t=v*(1.83-.61*cos(a)+.13*sin(3*a)),r=sin(t),w=2.1*cos(29*b)*r;
-   return [(83+w)*sin(a)*r-6*(1-v),1560+132*cos(t),(106+w)*cos(a)*r-8]
+   return [(86+w)*sin(a)*r-5*(1-v),1560+132*cos(t),(109+w)*cos(a)*r-7]
  },hair);
  for(let s of [-1,1])for(let k=0;k<3;k++)
    pipe('Temple lock',[[s*(40+6*k),1647,-3+14*k,9],[s*69,1610,31+k*6,14],[s*(75-k*3),1570,24+11*k,10],[s*(75-k*5),1518+k*19,15+k*13,.8]],k===1?0x36323c:hair,12,20);

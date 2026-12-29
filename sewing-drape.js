@@ -40,7 +40,7 @@ function build(sim){
         }
         return total
       }
-      const U=min(n,max(2,round(length(false)/66))),V=min(h,max(2,round(length(true)/70))),ids=[];
+      const U=min(n,max(2,round(length(false)/(sim.id===6?105:66)))),V=min(h,max(2,round(length(true)/(sim.id===6?110:70)))),ids=[];
       const at=(i,j)=>ids[j*(U+1)+i];
       for(let j=0;j<=V;j++)for(let i=0;i<=U;i++){
         const k=node(part,vertex(round(i*n/U),round(j*h/V)));ids.push(k);
@@ -64,7 +64,8 @@ function build(sim){
  const N=samples.length,L=3*N,arr=()=>new Float32Array(L);
  const x=arr(),prev=arr(),base=arr(),target=arr(),delta=arr(),guide=arr(),mass=Float32Array.from(samples,s=>s.mobility),links=new Float32Array(edges);
  let initialized=false,acc=0,time=0,wind=0,enabled=true;
- const state={x,prev,base,target,delta,samples,mass,faces:new Uint32Array(faces),links,count:N,panels:P,ticks:0};
+ const state={x,prev,base,target,delta,samples,mass,faces:new Uint32Array(faces),links,count:N,panels:P,ticks:0,look:sim.id};
+ state.contacts=root.SewProxy?.create(state);
  function solve(){
   for(let e=0;e<links.length;e+=4){
     const a=links[e],b=links[e+1],ma=mass[a],mb=mass[b];
@@ -100,6 +101,7 @@ function build(sim){
      if(d>r){x[i]=base[i]+r*u/d;x[i+1]=base[i+1]+r*v/d;x[i+2]=base[i+2]+r*w/d}
      if(x[i+1]<3)x[i+1]=3
    }
+   state.contacts?.solve(frames);
  }
  function update(frames,dt=0,playing=true){
     if(!enabled)return;
@@ -117,14 +119,28 @@ function build(sim){
       guide.set(target)
     }
     for(let k=0;k<L;k++)delta[k]=x[k]-base[k];
+    // Couple corresponding layers of the five nested robes to resist differential sliding.
+    const shared=sim.id===6&&state.contacts?.flags.layers;
     for(let i=0;i<P.length;i++){
       const {stride:s,w}=maps[i],v=sim.binding[i].out;
       for(let k=0,j=0;k<v.length;k+=3,j+=4){
-        for(let c=0;c<3;c++)v[k+c]+=w[j]*delta[s[j]+c]+w[j+1]*delta[s[j+1]+c]+w[j+2]*delta[s[j+2]+c]+w[j+3]*delta[s[j+3]+c]
+        for(let c=0;c<3;c++){
+           let amount=w[j]*delta[s[j]+c]+w[j+1]*delta[s[j+1]+c]+w[j+2]*delta[s[j+2]+c]+w[j+3]*delta[s[j+3]+c];
+           v[k+c]+=shared?max(-18,min(18,amount))*.45:amount
+        }
       }
     }
+    if(shared)for(let i=0;i<8;i++){
+      let group=[0,8,16,24,32].map(n=>sim.binding[n+i]);
+      for(let j=0;j<group[0].out.length;j++){
+         let mean=0;
+         for(let g of group)mean+=g.out[j]-g.rest[j];
+         for(let g of group)g.out[j]=g.rest[j]+.06*(g.out[j]-g.rest[j])+.188*mean
+      }
+    }
+    if(state.contacts?.flags.body)state.contacts.envelope(sim.binding,frames);
  }
- function reset(){initialized=false;acc=0;time=0;state.ticks=0;delta.fill(0)}
+ function reset(){initialized=false;acc=0;time=0;state.ticks=0;state.contacts?.reset();delta.fill(0)}
  return Object.assign(state,{reset,update,configure(options){if(options.wind!=null)wind=max(-3,min(3,Number(options.wind)||0));if(options.active!=null&&enabled!==options.active){enabled=!!options.active;reset()}}})
 }
 root.SewDrape={build};if(typeof module!=='undefined')module.exports=root.SewDrape

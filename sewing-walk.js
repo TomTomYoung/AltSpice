@@ -210,14 +210,14 @@
   }
   // Search each surface against itself. Treat sewn pairs as a single logical
   // vertex and omit the one-ring so a local fold can bend around its hinge.
-  function selfContact({nodes,faces,seams=[]},gap=3){
+  function selfContact({nodes,faces,seams=[],cellSize=21,filter,onHit},gap=3){
     const ids=new Map(nodes.map((p,i)=>[p,i])),parent=nodes.map((_,i)=>i);
     const find=i=>parent[i]===i?i:(parent[i]=find(parent[i]));
     for(const [a,b] of seams)parent[find(ids.get(a))]=find(ids.get(b));
     const group=parent.map((_,i)=>find(i)),near=nodes.map((_,i)=>new Set([i]));
     for(const t of faces)for(const i of t)for(const j of t)near[group[i]].add(group[j]);
     const local=group.map(i=>near[i]);
-    const cell=21,head=new Int32Array(32768),next=new Int32Array(nodes.length);
+    const cell=Math.max(1,cellSize),head=new Int32Array(32768),next=new Int32Array(nodes.length);
     const key=(x,y,z)=>(x*73856093^y*19349663^z*83492791)&32767;
     // Barycentric coordinates of the closest point, including edges and corners.
     function separate(p,a,b,c){
@@ -238,7 +238,7 @@
         if(uu-2*du+k*(h*k-2*(dv-du+uu-uv))<best){s=1-k;t=k;}
       }
       const r=1-s-t,weight=p.w+r*r*a.w+s*s*b.w+t*t*c.w;
-      if(!weight)return 0;
+      if(weight<1e-10)return 0;
       let x=dx-s*ux-t*vx,y=dy-s*uy-t*vy,z=dz-s*uz-t*vz;
       const d2=x*x+y*y+z*z;
       if(d2>=gap*gap)return 0;
@@ -251,7 +251,8 @@
       }
       // Restore the side occupied before a small crossing.
       if(X*x+Y*y+Z*z<0){x=-x;y=-y;z=-z;d=-d;}
-      const delta=(gap-d)/weight;
+      // A nearly pinned barycentric corner must not launch a free vertex.
+      const delta=Math.min((gap-d)/weight,2*gap/Math.max(p.w,r*a.w,s*b.w,t*c.w));
       function move(q,f){
         f*=delta*q.w;
         q.x+=x*f;q.y+=y*f;q.z+=z*f;
@@ -281,7 +282,8 @@
                 if(p.x<x0||p.x>x1||p.y<y0||p.y>y1||p.z<z0||p.z>z1)continue;
                 const g=group[h];
                 if(local[i].has(g)||local[j].has(g)||local[k].has(g))continue;
-                hits+=separate(p,a,b,c);
+                if(filter&&!filter(p,a,b,c))continue;
+                if(separate(p,a,b,c)){hits++;onHit?.(p,a,b,c)}
               }
             }
       }
