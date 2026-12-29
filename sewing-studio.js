@@ -20,7 +20,7 @@ function open(){
  #view{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
  .shadow{position:absolute;bottom:3.7%;left:27%;width:46%;height:4%;background:radial-gradient(ellipse,#291c1135,transparent 70%)}
  aside{padding:18px 21px;border-left:1px solid #d1cec3;overflow:auto}
- h2{font:700 24px/1.45 "Yu Mincho","Noto Serif CJK JP",serif;margin:4px 0 11px}
+ summary{cursor:pointer;color:#8e462e}a{color:#135e61} h2{font:700 24px/1.45 "Yu Mincho","Noto Serif CJK JP",serif;margin:4px 0 11px}
  p{margin:8px 0 13px}small,#stats{font-size:12px;color:#53625e}
  h3{font-size:14px;color:#8e462e;margin:15px 0 6px}
  label{display:block;margin:6px 0}footer{padding:8px 14px 15px;justify-content:center}#stats{padding-top:12px;border-top:1px solid #ded8ce;margin-top:16px}
@@ -81,7 +81,54 @@ function open(){
  canvas.onpointermove=e=>{if(pointer&&pointer.pointerId===e.pointerId){az-=(e.clientX-pointer.clientX)*.01;el=Math.max(-1.4,Math.min(1.4,el+(e.clientY-pointer.clientY)*.009));pointer=e;request()}};
  canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=()=>pointer=null;
  canvas.onwheel=e=>{e.preventDefault();$('zoom').value=$('zoom').value*Math.exp(-e.deltaY*.001);request()};
- const observer=new ResizeObserver(resize);observer.observe(view);resize();stats();
+ const W=SewWardrobe;
+ $('options').innerHTML=`<div class="row"><button id="prev" aria-label="前の服">‹</button><select id="garment" aria-label="服飾の歴史"><option value="0">人形のみ</option></select><button id="next" aria-label="次の服">›</button></div>
+ <label><input type="checkbox" id="fine" checked> 衣服の高精細表示</label><div id="solver"></div>`;
+ for(let e of W.catalog)$('garment').add(new Option(String(e.id).padStart(2,'0')+'　'+e.title,e.id));
+ function wardrobe(n){
+   outfit?.dispose();outfit=null;look=n;$('garment').value=n;$('cloth').innerHTML='';$('error').textContent='';
+   let e=W.catalog[n-1];$('date').textContent=e?e.date+'　／　'+e.area:'LH01-F　／　高精細モデル';
+   $('title').textContent=e?e.title:'洋裁用の人形';$('story').textContent=e?e.focus:'顔や指先を拡大して、表面の形と関節を確認できます。';
+   if(e){
+     outfit=W.display(n,$('fine').checked,scene);
+     $('cloth').innerHTML=`<details id="pattern"><summary>型紙・展開図　${outfit.ps.length}点</summary>
+     <div style="margin:6px 0;background:#efeadd" id="plan">${outfit.figure()}</div>
+     <div class="row"><select id="piece" aria-label="布を選んで表示"><option value="-1">全部品を表示</option></select></div>
+     <div class="row"><button id="draft">製図で開く</button><button data-save="svg">SVG</button><button data-save="dxf">DXF</button></div>
+     <small>復元模式図・mm・縫い代なし。朱線は首の開き、破線は折り位置の目安です。</small>
+     <p>${e.how}</p><p>${e.body}</p><small>${e.limit}</small>
+     <p>${e.refs.map(r=>'<a href="'+r.url+'" target="_blank" rel="noreferrer">'+r.label+'</a>').join('<br>')}</p></details>
+     <div class="row"><button data-save="glb">現在の全身を GLB 保存</button></div>`;
+     const svg=$('plan').querySelector('svg');svg.style.cssText='width:100%;height:185px;cursor:pointer';
+     outfit.ps.forEach((p,i)=>$('piece').add(new Option((i+1)+'　'+p.name,i)));
+     $('piece').onchange=()=>{outfit.select(+$('piece').value);request()};
+     svg.onclick=ev=>{let hit=ev.target.closest('[data-i]');if(hit){$('piece').value=hit.dataset.i;$('piece').onchange()}};
+     $('draft').onclick=()=>{
+        document.getElementById('cad-mode').click();
+        if(AltDraft.open(W.cad(outfit.ps),'服飾史の展開図を反映しました。取り消し可能です。')){
+         dlg.close();document.getElementById('sew')?.close()
+        }
+     };
+     ui.querySelectorAll('[data-save]').forEach(btn=>btn.onclick=()=>{
+       const fmt=btn.dataset.save,a=document.createElement('a');
+       if(fmt==='glb')play(false);
+       const binary=outfit.exportFile(fmt,form);
+       a.download='HD-'+String(n).padStart(2,'0')+'.'+fmt;
+       a.href=URL.createObjectURL(new Blob([binary],{type:fmt==='glb'?'model/gltf-binary':fmt==='svg'?'image/svg+xml':'application/dxf'}));a.click();
+       setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+     })
+   }
+   $('caption').textContent=e?String(n).padStart(2,'0')+'　'+e.title:'';
+   stats();if(outfit)$('stats').textContent+='　衣服　'+outfit.tris.toLocaleString()+' 三角形';
+   last=0;request()
+ }
+ $('garment').onchange=()=>wardrobe(+$('garment').value);
+ $('prev').onclick=()=>wardrobe(look<=1?18:look-1);
+ $('next').onclick=()=>wardrobe(look%18+1);
+ $('fine').onchange=()=>wardrobe(look);
+ wardrobe(10);
+
+ const observer=new ResizeObserver(resize);observer.observe(view);resize();
  dlg.onclose=()=>{cancelAnimationFrame(raf);observer.disconnect();outfit?.dispose();form.dispose();renderer.dispose();renderer.forceContextLoss();dlg.remove()};
  return {ui,form,scene}
 }
