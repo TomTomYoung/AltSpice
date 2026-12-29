@@ -27,3 +27,12 @@ assert.equal(Math.min(...split.cut.map(a=>a[0])),-10);
 assert(!split.items.some(e=>e.layer===3||e.text==='地の目'));
 assert.equal(C.valid(JSON.parse(JSON.stringify(d))).items.length,base.items.length);
 console.log('Pattern marks OK');
+for (const dart of [0,12,24]){
+  const s={...S.defaults,waist:740,hip:960,rise:195,dart};
+  const {p}=S.pattern(s);
+  assert.equal((p[1][0]-dart)*4,760);
+  assert.equal(p.find(q=>q[1]===195)[0]*4,1008);
+  assert.equal(p.at(-2)[0]*4,1320);
+}
+assert.throws(()=>S.pattern({...S.defaults,length:200}));
+console.log('Measurement drafting OK');

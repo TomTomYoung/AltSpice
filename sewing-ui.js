@@ -11,6 +11,16 @@ document.addEventListener('DOMContentLoaded',()=>{
     </div>
     <div class="sew-main">
       <div id="sew-controls">
+        <section data-sample><h3>採寸とゆとり <small>mm</small></h3>
+          <label>胴囲<input type="number" id="sew-waist" min="300" max="2000"></label>
+          <label>腰囲<input type="number" id="sew-hip" min="350" max="2400"></label>
+          <label>腰丈<input type="number" id="sew-rise" min="45" max="500"></label>
+          <label>スカート丈<input type="number" id="sew-length" min="140" max="1500"></label>
+          <label>胴のゆとり<input type="number" id="sew-easeW" min="0" max="250"></label>
+          <label>腰のゆとり<input type="number" id="sew-easeH" min="0" max="350"></label>
+          <label>裾の広がり（片脇）<input type="number" id="sew-flare" min="0" max="420"></label>
+          <p>腰丈は胴から腰の最も太い位置までの高さです。前後共通の試作用原型です。</p>
+        </section>
         <section><h3>縫い代 <small>mm</small></h3>
           <label>基本幅<input type="number" id="sew-allow" min="0" max="100" step=".5"></label>
           <label data-sample>裾の折り返し<input type="number" id="sew-hem" min="0" max="100" step=".5"></label>
@@ -27,6 +37,8 @@ document.addEventListener('DOMContentLoaded',()=>{
           <label>ダーツ長 mm<input id="sew-depth" type="number" min="20" max="250"></label>
           <p>幅 0 でダーツを省略。わ裁ちを外すと中心に縫い代が付きます。左右を反転して裁ってください。</p>
         </section>
+        <div data-sample><button id="sew-save">型紙を保存</button><button id="sew-read">開く</button>
+        <input type="file" accept=".json" hidden id="sew-file"></div>
         <button id="sew-reset">初期値に戻す</button>
       </div>
       <div class="sew-view">
@@ -73,12 +85,13 @@ document.addEventListener('DOMContentLoaded',()=>{
       }
       const r=S.pattern(settings,custom()?S.chain(selection):null);
       $('paper').append(render(r.items));
-      $('info').textContent='輪郭長 '+r.length.toFixed(1)+' mm';
+      $('info').textContent=custom()?'輪郭長 '+r.length.toFixed(1)+' mm':
+        '仕上がり　胴 '+(settings.waist+settings.easeW)+'　腰 '+(settings.hip+settings.easeH)+'　裾 '+(settings.hip+settings.easeH+settings.flare*4)+' mm';
       $('note').textContent=custom()?'選択した線を残して裁断線を追加します。':'反映すると製図が切り替わります。「戻す」で元の図面に戻せます。';
       result=r;
     } catch(e){$('note').textContent=e.message;}
     $('note').classList.toggle('error',!result);
-    for(const id of ['apply','svg','dxf']) $(id).disabled=!result;
+    for(const id of ['apply','svg','dxf','save']) $(id).disabled=!result;
   }
   function save(name,data){
     const link=document.createElement('a');
@@ -87,6 +100,32 @@ document.addEventListener('DOMContentLoaded',()=>{
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),10000);
   }
+  $('save').onclick=()=>save('Skirt.json',JSON.stringify({format:'AltSpice-Skirt-1',settings},null,2));
+  $('read').onclick=()=>$('file').click();
+  $('file').onchange=async()=>{
+    const file=$('file').files[0];
+    $('file').value='';
+    if(!file) return;
+    try{
+      C.check(file.size<65536);
+      const data=JSON.parse(await file.text());
+      C.check(data.format==='AltSpice-Skirt-1');
+      const options={...S.defaults};
+      for(const [key,v] of Object.entries(options)){
+        if(!Object.hasOwn(data.settings,key)) continue;
+        const x=data.settings[key];
+        C.check(typeof x===typeof v);
+        if(typeof v==='number'){
+          const test=$(key).cloneNode();
+          test.value=String(x);
+          C.check(test.checkValidity()&&Number.isFinite(x));
+        }
+        options[key]=x;
+      }
+      S.pattern(options);
+      load(options);
+    }catch(e){$('note').textContent='型紙 JSON の形式・数値を確認してください。現在の型紙を保持しました。';}
+  };
   $('svg').onclick=()=>save('Pattern.svg',new XMLSerializer().serializeToString(render(result.items)));
   $('dxf').onclick=()=>{
     const d=S.documentFor(result.items);
