@@ -46,3 +46,12 @@ for(let i=-2;i<=2;i++){
 }
 assert.throws(()=>S.grade({...S.defaults,waist:310},-2));
 console.log('Five grades OK');
+const sheets=S.tiles(base.items);
+assert.equal(sheets.length,6);
+assert.equal(sheets[0].x+sheets[0].w-sheets[1].x,10);
+assert.equal(sheets[0].y+sheets[0].h-sheets[2].y,10);
+const bounds=C.bounds(base.items);
+assert(sheets.at(-1).y+sheets[0].h>=bounds[3]+4);
+assert(sheets.at(-1).x+sheets[0].w>=bounds[2]+4);
+assert.throws(()=>S.tiles([{k:'line',p:[[0,0],[5000,4000]]}]));
+console.log('A4 tiling OK');
