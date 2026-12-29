@@ -135,6 +135,9 @@
   }
   function attach(body,m,material,base){
     const g=block(m),cloth=fabric(material),cols=20,rows=Math.max(10,Math.min(36,Math.round(g.h/18)));
+    // When a narrow armpit leaves too little space to move radially,
+    // keep the two sides of the sleeve clear of the axillary crease.
+    const narrow=body.vertices.length===187&&body.vertices[48][0]-body.vertices[32][0]<30;
     const parts=[],bindings=[],stride=base.cols+1,half=stride*(base.rows+1),capRows=Math.max(3,Math.round(rows*.21));
     for(const side of [1,-1]){
       const at=cloth.panel(cols,rows,(i,j)=>{
@@ -189,6 +192,10 @@
             if(v.length===187&&Math.abs(theta)>pi*.72){
               const flank=v[side>0?32:131];
               if(Math.abs(dest[2]-flank[2])<72)dest[0]=side*Math.max(side*dest[0],side*flank[0]+5);
+            }
+            if(narrow&&j<=capRows+2&&Math.abs(theta)>pi*.47){
+              const f=Math.max(0,1-Math.abs(j-capRows)/3);
+              dest[2]+=25*f*Math.sin(theta);
             }
             q.slack=Math.abs(theta)>pi*.72&&j<=capRows+2?1.8:j<=capRows?4:Math.min(9,5+u*4);
             q.guide=j<=capRows?.21:.085;

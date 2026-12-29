@@ -289,7 +289,7 @@
     };
   }
   function outfit(body,m,material){
-    const skirt=AltCloth.cloth(body,m,material),base=SewTop.mesh(body,m,material);
+    const skirt=m.pants?SewTrousers.mesh(body,m,material):AltCloth.cloth(body,m,material),base=SewTop.mesh(body,m,material);
     const top=m.sleeves?SewShirt.attach(body,m,material,base):base;
     const playerState=player(body,base);
     const solve=layers(base,skirt),upperSelf=selfContact(top),lowerSelf=selfContact(skirt);
