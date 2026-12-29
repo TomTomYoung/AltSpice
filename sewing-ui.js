@@ -1,12 +1,13 @@
 document.addEventListener('DOMContentLoaded',()=>{
   'use strict';
   const S=AltSew,C=AltCAD, $=id=>document.getElementById('sew-'+id);
+  const D={...S.defaults,...SewTop.defaults};
   const dialog=document.createElement('dialog');
   dialog.id='sew';
   dialog.setAttribute('aria-label','洋裁・型紙');
   dialog.innerHTML=`
     <div class="sew-top"><strong>洋裁・型紙</strong>
-      <select id="sew-source" aria-label="輪郭の作り方"><option value="sample">スカートの半身</option><option value="cad">製図の選択線</option></select>
+      <select id="sew-source" aria-label="輪郭の作り方"><option value="sample">スカートの半身</option><option value="front">上衣・前身頃</option><option value="back">上衣・後身頃</option><option value="cad">製図の選択線</option></select>
       <button id="sew-fit" data-sample>3D 試着</button>
       <button id="sew-close">閉じる</button>
     </div>
@@ -22,12 +23,13 @@ document.addEventListener('DOMContentLoaded',()=>{
         <p id="sew-sizecheck"></p>
         <h3>布と縫い合わせ</h3>
         <label>生地の近似<select id="sew-fabric"><option value="cotton">綿</option><option value="silk">絹</option><option value="denim">デニム</option></select></label>
-        <label>布の色<input id="sew-color" type="color" value="#137f83"></label>
+        <label>上衣の色<input id="sew-shirtColor" type="color" value="#263f63"></label>
+        <label>スカートの色<input id="sew-color" type="color" value="#137f83"></label>
         <label>布の網目<input type="checkbox" id="sew-wire"></label>
         <div class="sew-buttons"><button id="sew-replay">縫い直す</button><button id="sew-pause">一時停止</button><button id="sew-wind">風を送る</button>
         <button id="sew-settle">1.5 秒後を表示</button><button id="sew-front">正面</button><button id="sew-zoom">腰を拡大</button></div>
         <p>1.5 秒で自動停止。ドラッグで回転、ホイールで拡大。型紙の縫い線から前後の布を作り、左右の脇を閉じます。腰は固定しています。</p>
-        <p>人形を変えると採寸し直します。LH-187-Kit の Model 内の OBJ に対応。上衣は素体の配色です。</p>
+        <p>人形を変えると採寸し直します。LH-187-Kit の Model 内の OBJ に対応。上衣は肩と脇で前後を縫い、袖ぐりは開けます。</p>
       </div>
       <div id="sew-controls">
         <div class="sew-sizes" data-sample>
@@ -40,7 +42,18 @@ document.addEventListener('DOMContentLoaded',()=>{
             <label>丈の差<input id="sew-stepL" type="number" min="-100" max="100"></label>
           </details>
         </div>
-        <section data-sample><h3>M 基準の採寸とゆとり <small>mm</small></h3>
+        <section data-upper><h3>上衣の原型　M 基準 <small>mm</small></h3>
+          <label>胸囲<input id="sew-chest" type="number" min="360" max="2000"></label>
+          <label>胸のゆとり<input id="sew-easeC" type="number" min="0" max="450"></label>
+          <label>肩幅<input id="sew-shoulder" type="number" min="120" max="750"></label>
+          <label>着丈<input id="sew-topLength" type="number" min="130" max="950"></label>
+          <label>衿ぐりの幅<input id="sew-neck" type="number" min="60" max="500"></label>
+          <label>前衿の深さ<input id="sew-plunge" type="number" min="10" max="350"></label>
+          <label>袖ぐりの深さ<input id="sew-armDepth" type="number" min="55" max="450"></label>
+          <label>裾の広がり（片脇）<input id="sew-topSweep" type="number" min="0" max="160"></label>
+          <p>中心をわ裁ちし、前後各1枚を左右の肩と脇で縫い合わせます。後衿の深さは前の32%です。</p>
+        </section>
+        <section data-skirt><h3>M 基準の採寸とゆとり <small>mm</small></h3>
           <label>胴囲<input type="number" id="sew-waist" min="300" max="2000"></label>
           <label>腰囲<input type="number" id="sew-hip" min="350" max="2400"></label>
           <label>腰丈<input type="number" id="sew-rise" min="45" max="500"></label>
@@ -52,19 +65,20 @@ document.addEventListener('DOMContentLoaded',()=>{
         </section>
         <section><h3>縫い代 <small>mm</small></h3>
           <label>基本幅<input type="number" id="sew-allow" min="0" max="100" step=".5"></label>
-          <label data-sample>裾の折り返し<input type="number" id="sew-hem" min="0" max="100" step=".5"></label>
+          <label data-upper>上衣裾の折り返し<input id="sew-topHem" type="number" min="0" max="70"></label>
+          <label data-skirt>裾の折り返し<input type="number" id="sew-hem" min="0" max="100" step=".5"></label>
           <label data-custom>逆側へ付ける<input type="checkbox" id="sew-flip"></label>
           <p data-custom>直線や曲線を選択して開きます。閉じた輪郭では外側、開いた線では進行方向の右側が基準です。</p>
           </section>
         <section data-sample>
           <h3>印と裁ち方</h3>
-          <label>中心をわ裁ち<input id="sew-fold" type="checkbox"></label>
+          <label data-skirt>中心をわ裁ち<input id="sew-fold" type="checkbox"></label>
           <label>地の目を表示<input id="sew-grain" type="checkbox"></label>
-          <label>合印　脇の上から %<input id="sew-notch" type="number" min="5" max="95"></label>
+          <div data-skirt><label>合印　脇の上から %<input id="sew-notch" type="number" min="5" max="95"></label>
           <label>ダーツ幅 mm<input id="sew-dart" type="number" min="0" max="50"></label>
           <label>中心からの位置 %<input id="sew-dartAt" type="number" min="10" max="85"></label>
           <label>ダーツ長 mm<input id="sew-depth" type="number" min="20" max="250"></label>
-          <p>幅 0 でダーツを省略。わ裁ちを外すと中心に縫い代が付きます。左右を反転して裁ってください。</p>
+          <p>幅 0 でダーツを省略。わ裁ちを外すと中心に縫い代が付きます。左右を反転して裁ってください。</p></div>
         </section>
         <div data-sample><button id="sew-save">型紙を保存</button><button id="sew-read">開く</button>
         <input type="file" accept=".json" hidden id="sew-file"></div>
@@ -88,6 +102,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     </div>`;
   document.body.append(dialog);
   let selection=[], result, settings;
+  const upper=()=>['front','back'].includes($('source').value);
+  const piece=(m,chain)=>upper()?SewTop.draft(SewTop.graded(m),$('source').value==='back'):S.pattern(m,chain);
   const custom=()=>$('source').value==='cad';
   const colors=['#7647af','#166fac','#087566','#bb5824','#b13573'];
   S.sizes.forEach((name,i)=>{
@@ -99,7 +115,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     $('choice').append(b);
   });
   function load(values){
-    for(const [k,v] of Object.entries(S.defaults)){
+    for(const [k,v] of Object.entries(D)){
       const el=$(k);
       el[typeof v==='boolean'?'checked':'value']=values[k]??v;
     }
@@ -118,7 +134,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     models.set(name,obj);
     $('model').add(new Option(name,name));
   }
-  const controls=Object.fromEntries(['fabric','color','wire','pause','wind','zoom','front','replay','settle','status'].map(k=>[k,$(k)]));
+  const controls=Object.fromEntries(['fabric','shirtColor','color','wire','pause','wind','zoom','front','replay','settle','status'].map(k=>[k,$(k)]));
   function switchMode(on){
     fitting=on;
     for(const id of ['fittools','fitbar','stage','status']) $(id).hidden=!on;
@@ -140,6 +156,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     const tight=m.waist+m.easeW<b.waist.length||m.hip+m.easeH<b.hip.length;
     $('sizecheck').textContent=S.sizes[m.size+2]+'　仕上がり　胴 '+(m.waist+m.easeW)+' / 腰 '+(m.hip+m.easeH)+' mm　丈 '+m.length+
       ' mm'+(tight?'　寸法不足。布が伸びます。':'');
+    $('sizecheck').textContent+='　上衣丈 '+SewTop.graded(m).topLength+' mm';
     $('sizecheck').classList.toggle('error',tight);
     if(m.length>=b.belt){
       $('status').textContent='裾が床に届きます。人形に合わせて型紙を引くか、丈を短くしてください。';
@@ -152,7 +169,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   function fit(){
     if(!previousPattern) previousPattern={...settings};
-    load(AltCloth.measurements(mannequin));
+    load({...AltCloth.measurements(mannequin),...SewTop.measure(mannequin)});
     $('original').hidden=false;
     if(result) showBody();else switchMode(false);
   }
@@ -195,6 +212,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   function draw(){
     dialog.querySelectorAll('[data-custom]').forEach(e=>e.hidden=!custom());
     dialog.querySelectorAll('[data-sample]').forEach(e=>e.hidden=custom());
+    dialog.querySelectorAll('[data-skirt]').forEach(e=>e.hidden=custom()||upper());
+    dialog.querySelectorAll('[data-upper]').forEach(e=>e.hidden=!upper());
     result=null;
     $('print').disabled=true;
     $('print').textContent='A4 分割印刷';
@@ -202,25 +221,30 @@ document.addEventListener('DOMContentLoaded',()=>{
     $('paper').replaceChildren();
     try {
       settings={};
-      for(const [k,v] of Object.entries(S.defaults)){
+      for(const [k,v] of Object.entries(D)){
         const el=$(k);
         C.check(el.closest('[hidden]') || el.checkValidity() && (el.type!=='number'||el.value!==''||el.closest('[hidden]')),
           '「'+el.parentNode.textContent.trim()+'」の範囲と入力値を確認してください。');
         settings[k]=typeof v==='boolean'?el.checked:Number(el.value);
       }
       const m=custom()?settings:S.grade(settings);
-      const r=S.pattern(m,custom()?S.chain(selection):null);
+      const r=piece(m,custom()?S.chain(selection):null);
+      if(!custom()){SewTop.block(SewTop.graded(m));S.panel(m);}
       r.measure=m;
       const more=[];
       [...$('choice').children].forEach((b,i)=>{
         b.setAttribute('aria-pressed',String(i-2===settings.size));
         if(custom()||!settings.compare||i-2===settings.size) return;
-        const alt=S.pattern(S.grade(settings,i-2));
+        const alt=piece(S.grade(settings,i-2));
         more.push({...alt.items[0],color:colors[i],dash:'dash'});
       });
       $('paper').append(render([...more,...r.items]));
       $('info').textContent=custom()?'輪郭長 '+r.length.toFixed(1)+' mm':
         S.sizes[m.size+2]+'　胴 '+(m.waist+m.easeW)+'　腰 '+(m.hip+m.easeH)+'　丈 '+m.length+' mm';
+      if(upper()){
+        const t=SewTop.graded(m);
+        $('info').textContent=S.sizes[m.size+2]+'　胸 '+(t.chest+t.easeC)+'　肩 '+t.shoulder+'　着丈 '+t.topLength+' mm';
+      }
       $('note').textContent=custom()?'選択した線を残して裁断線を追加します。':settings.compare?'色別の破線は比較用の裁断線です。選択サイズだけを出力します。':'反映すると製図が切り替わります。「戻す」で元の図面に戻せます。';
       result=r;
       try {
@@ -241,7 +265,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   function printHTML(r){
     const pages=S.tiles(r.items), drawing=render(r.items);
-    const name=custom()?'製図':S.sizes[r.measure.size+2]+'　丈 '+r.measure.length+' mm';
+    const name=custom()?'製図':upper()?($('source').value==='back'?'後身頃 ':'前身頃 ')+S.sizes[r.measure.size+2]+'　着丈 '+SewTop.graded(r.measure).topLength+' mm':S.sizes[r.measure.size+2]+'　丈 '+r.measure.length+' mm';
     const content=pages.map(({x,y,w,h,col,row,cols,rows},i)=>{
       const sheet=C.svg('svg',{xmlns:'http://www.w3.org/2000/svg',viewBox:'0 0 210 297',width:'210mm',height:'297mm'});
       const ink='#163651';
@@ -287,7 +311,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     dialog.append(frame);
     $('note').textContent='A4 縦・倍率 100%・余白なしで印刷し、確認線が 50 mm か測ってください。';
   };
-  $('save').onclick=()=>save('Skirt.json',JSON.stringify({format:'AltSpice-Skirt-1',settings},null,2));
+  $('save').onclick=()=>save('Outfit.json',JSON.stringify({format:'AltSpice-Outfit-1',piece:$('source').value,settings},null,2));
   $('read').onclick=()=>$('file').click();
   $('file').onchange=async()=>{
     const file=$('file').files[0];
@@ -296,8 +320,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     try{
       C.check(file.size<65536);
       const data=JSON.parse(await file.text());
-      C.check(data.format==='AltSpice-Skirt-1');
-      const options={...S.defaults};
+      C.check(['AltSpice-Skirt-1','AltSpice-Outfit-1'].includes(data.format));
+      const options={...D};
       for(const [key,v] of Object.entries(options)){
         if(!Object.hasOwn(data.settings,key)) continue;
         const x=data.settings[key];
@@ -310,6 +334,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         options[key]=x;
       }
       S.pattern(S.grade(options));
+      SewTop.draft(SewTop.graded(options));
+      $('source').value=['front','back'].includes(data.piece)?data.piece:'sample';
       load(options);
     }catch(e){$('note').textContent='型紙 JSON の形式・数値を確認してください。現在の型紙を保持しました。';}
   };
@@ -326,7 +352,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   };
   $('close').onclick=()=>dialog.close();
   dialog.addEventListener('keydown',e=>e.stopPropagation());
-  $('source').onchange=draw;
+  $('source').onchange=()=>{$('controls').scrollTop=0;draw();};
   $('controls').oninput=draw;
   $('reset').onclick=()=>load(S.defaults);
   function open(){

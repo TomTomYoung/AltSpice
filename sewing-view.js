@@ -21,8 +21,8 @@
       const y=face.map(i=>body.vertices[i][1]).reduce((a,b)=>a+b)/3;
       const hand=face.some(i=>(i>=49&&i<78)||(i>=143&&i<172));
       const head=face.some(i=>(i>=78&&i<105)||i>=172);
-      const shirt=!head&&!hand&&y>body.belt-body.span*.88;
-      const tint=body.name==='トルソー'?0x9daebc:shirt?0x244166:
+
+      const tint=body.name==='トルソー'?0x9daebc:
         y<body.belt*.1?0x243952:head?0xe4b596:0xdab090;
       color.setHex(tint);
       for(const i of face){
@@ -42,6 +42,12 @@
     const fabric=new T.MeshStandardMaterial({color:controls.color.value,side:T.DoubleSide,roughness:.74});
     const braid=new T.MeshStandardMaterial({color:0xeec174,side:T.DoubleSide});
     const belt=new T.MeshStandardMaterial({color:0x172f49,side:T.DoubleSide});
+    const blouse=new T.MeshStandardMaterial({color:controls.shirtColor.value,side:T.DoubleSide,roughness:.8});
+    let top,topMesh,topPosition;
+    function integrate(wind=0){
+      sim.step(wind);
+      top.step(wind);
+    }
     let sim,cloth,position,stitches,frame,previous=0,carry=0,windTime=0,stopAt=0;
     function updateCamera(){
       const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight),ratio=w/h;
@@ -63,6 +69,9 @@
       sim.nodes.forEach((v,i)=>{a[i*3]=v.x;a[i*3+1]=v.y;a[i*3+2]=v.z;});
       position.needsUpdate=true;
       cloth.geometry.computeVertexNormals();
+      top.nodes.forEach((p,i)=>topPosition.setXYZ(i,p.x,p.y,p.z));
+      topPosition.needsUpdate=true;
+      topMesh.geometry.computeVertexNormals();
       stitches.visible=controls.wire.checked;
       renderer.render(scene,camera);
       const s=sim.stats();
@@ -72,10 +81,23 @@
     }
     function start(settle){
       if(cloth){
-        scene.remove(cloth,stitches);
+        scene.remove(cloth,stitches,topMesh);topMesh.geometry.dispose();
         cloth.geometry.dispose();stitches.geometry.dispose();stitches.material.dispose();
       }
       sim=B.cloth(body,m,controls.fabric.value);
+      top=SewTop.mesh(body,m,controls.fabric.value);
+      const shirt=new T.BufferGeometry();
+      topPosition=new T.BufferAttribute(new Float32Array(3*top.nodes.length),3);
+      shirt.setAttribute('position',topPosition);
+      const groupsTop=[[],[]];
+      top.faces.forEach((face,i)=>{
+        const row=Math.floor(i/(top.cols*2))%top.rows;
+        groupsTop[row===top.rows-1?1:0].push(...face);
+      });
+      shirt.setIndex(groupsTop.flat());
+      shirt.addGroup(0,groupsTop[0].length,0);shirt.addGroup(groupsTop[0].length,groupsTop[1].length,1);
+      topMesh=new T.Mesh(shirt,[blouse,braid]);
+      topMesh.frustumCulled=false;scene.add(topMesh);
       const g=new T.BufferGeometry();
       position=new T.BufferAttribute(new Float32Array(3*sim.nodes.length),3);
       g.setAttribute('position',position);
@@ -99,7 +121,7 @@
       lineGeom.setIndex(indices);
       stitches=new T.LineSegments(lineGeom,new T.LineBasicMaterial({color:0xffdd95}));
       stitches.frustumCulled=false;scene.add(cloth,stitches);
-      if(settle) for(let i=0;i<180;i++) sim.step();
+      if(settle) for(let i=0;i<180;i++) integrate();
       carry=windTime=previous=0;
       stopAt=180;
       run=!settle;
@@ -113,7 +135,7 @@
         carry+=Math.min(.045,(now-(previous||now))/1000);
         let dirty=false;
         while(carry>=1/120){
-          sim.step(windTime>0?3200:0);
+          integrate(windTime>0?3200:0);
           if(--stopAt===0){run=false;controls.pause.textContent='再生';dirty=true;carry=0;break;}
           windTime-=1/120;
           carry-=1/120;dirty=true;
@@ -147,8 +169,9 @@
     controls.front.onclick=()=>{yaw=pitch=0;updateCamera();paint();};
     controls.fabric.onchange=()=>start(false);
     controls.color.oninput=()=>{fabric.color.set(controls.color.value);paint();};
-    controls.wire.onchange=()=>{fabric.wireframe=controls.wire.checked;paint();};
-    fabric.wireframe=controls.wire.checked;
+    controls.shirtColor.oninput=()=>{blouse.color.set(controls.shirtColor.value);paint();};
+    controls.wire.onchange=()=>{blouse.wireframe=fabric.wireframe=controls.wire.checked;paint();};
+    blouse.wireframe=fabric.wireframe=controls.wire.checked;
     updateCamera();start(false);frame=requestAnimationFrame(tick);
     return {
       exportOBJ(){
@@ -160,6 +183,9 @@
         lines.push('o Skirt');
         sim.nodes.forEach(a=>v([a.x,a.y,a.z]));
         sim.faces.forEach(tri=>f(tri,body.vertices.length));
+        lines.push('o Top');
+        top.nodes.forEach(a=>v([a.x,a.y,a.z]));
+        top.faces.forEach(tri=>f(tri,body.vertices.length+sim.nodes.length));
         return lines.join('\n')+'\n';
       },
       close(){
