@@ -60,3 +60,22 @@ console.log(result.events.length, result.samples.at(-1).residual);
 ```
 
 1秒を120,000分割する標準条件と、240,000分割する比較条件で、上下の交代、停止回数、時刻差、エネルギー残差を tests/spring-drive.test.js で検査します。
+
+## 支点まわりの接触
+
+[機構図鑑の接触実験](https://tomtomyoung.github.io/tools/altspice/watches/brands/mechanisms/#omega/contact) では、ガンギ車、アンクル、テンプの3軸を扱います。従来の直動爪の比較実験はそのまま使えます。
+
+`rotor-contact.js` は平行な固定軸の平面運動に用いる共通関数です。図鑑の計算にも同じ関数を使用しています。ブラウザーでは solid-core.js の後に読み込むと AltSolid.rotorContact から利用できます。CADに描いた任意の組立から接触対を推定する処理はありません。
+
+```js
+const R = require('./rotor-contact');
+const a = R.polygon([[0,0],[2,0],[2,1],[0,1]], [0,0]);
+const b = R.polygon([[1.99,.2],[1.99,.8],[3,.8],[3,.2]], [3,1.5]);
+const q = [0,0], v = [-2,-1], I = [2e-10,5e-10];
+const c = R.detect(R.move(a,q[0]),R.move(b,q[1]));
+if (c) R.resolve(c,0,1,q,v,I);
+```
+
+- 輪郭を凸多角形に分割し、高さが重なる対だけ渡します。各頂点と支点は同じ座標系を使います。角度は反時計回りを正とする rad、角速度は rad/s、慣性は kg·m² です。
+- 分離軸定理で食い込みの最も浅い向きを選び、支点から接触点までの腕の長さを法線方向の速度に換算します。面どうしの接触は代表点1点による近似です。
+- resolve は角度と角速度をその場で更新します。相対法線速度が閉じる場合だけ非弾性衝突の力積を加えます。複数の接触は姿勢を更新して再検出します。離散判定のため時間刻みの検査が必要です。応力や歯先の局所変形は計算しません。
