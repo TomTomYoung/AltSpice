@@ -66,3 +66,8 @@
   #sew-fittools h3 {margin:5px 0}
   #sew .sew-top select {max-width:36vw}
 }
+#sew-gait {padding:5px 0;margin:6px 0;border-block:1px solid #e0e9ed}
+#sew-walk:not(:disabled) {color:#fff;background:#08786c}
+#sew-speed {font-size:12px;padding:6px}
+#sew-gait p {margin:3px 0}
+#sew-fittools h3:first-child {margin-top:0}

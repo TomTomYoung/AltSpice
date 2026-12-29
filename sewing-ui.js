@@ -15,8 +15,14 @@ document.addEventListener('DOMContentLoaded',()=>{
       <div id="sew-fittools" hidden>
         <h3>着せる人形</h3>
         <select id="sew-model" aria-label="人形"><option value="">トルソー</option></select>
-        <button id="sew-import">LH の OBJ を開く</button>
-        <input type="file" hidden id="sew-obj" accept=".obj">
+        <button id="sew-import">LH の GLB / OBJ を開く</button>
+        <input type="file" hidden id="sew-obj" accept=".obj,.glb">
+        <div id="sew-gait">
+          <button id="sew-walk" aria-pressed="false">歩行開始</button>
+          <select id="sew-speed" aria-label="歩行速度"><option value=".5">0.5 倍速</option><option value="1" selected>標準速度</option><option value="1.25">1.25 倍速</option></select>
+          <button id="sew-profile">横から</button>
+          <p id="sew-how"></p>
+        </div>
         <p id="sew-measure"></p>
         <button id="sew-measureFit">人形に合わせて型紙を引く</button>
         <button id="sew-original" hidden>前の型紙に戻す</button>
@@ -28,8 +34,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         <label>布の網目<input type="checkbox" id="sew-wire"></label>
         <div class="sew-buttons"><button id="sew-replay">縫い直す</button><button id="sew-pause">一時停止</button><button id="sew-wind">風を送る</button>
         <button id="sew-settle">1.5 秒後を表示</button><button id="sew-front">正面</button><button id="sew-zoom">腰を拡大</button></div>
-        <p>1.5 秒で自動停止。ドラッグで回転、ホイールで拡大。型紙の縫い線から前後の布を作り、左右の脇を閉じます。腰は固定しています。</p>
-        <p>人形を変えると採寸し直します。LH-187-Kit の Model 内の OBJ に対応。上衣は肩と脇で前後を縫い、袖ぐりは開けます。</p>
+        <p>ドラッグで回転、ホイールで拡大。歩行時は肩と腰が動きます。「1.5 秒後を表示」で静止姿勢に戻ります。</p>
+        <p>人形を変えると採寸し直します。歩行は LH-187-Kit の Game 内の GLB、静止姿勢は Model 内の OBJ に対応。上衣は肩と脇で前後を縫い、袖ぐりは開けます。</p>
       </div>
       <div id="sew-controls">
         <div class="sew-sizes" data-sample>
@@ -92,7 +98,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         <div id="sew-note" role="status"></div>
       </div>
     </div>
-    <div id="sew-fitbar" class="sew-bottom" hidden><span>静止姿勢・簡易布計算</span>
+    <div id="sew-fitbar" class="sew-bottom" hidden><span>上下の布を計算</span>
       <button id="sew-export">着装 OBJ</button><button id="sew-flat">型紙を見る</button></div>
     <div class="sew-bottom" id="sew-actions">
       <button id="sew-print">A4 分割印刷</button>
@@ -134,7 +140,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     models.set(name,obj);
     $('model').add(new Option(name,name));
   }
-  const controls=Object.fromEntries(['fabric','shirtColor','color','wire','pause','wind','zoom','front','replay','settle','status'].map(k=>[k,$(k)]));
+  const controls=Object.fromEntries(['walk','speed','profile','how','fabric','shirtColor','color','wire','pause','wind','zoom','front','replay','settle','status'].map(k=>[k,$(k)]));
   function switchMode(on){
     fitting=on;
     for(const id of ['fittools','fitbar','stage','status']) $(id).hidden=!on;
@@ -152,6 +158,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     $('stage').replaceChildren();
     $('zoom').textContent='腰を拡大';
     const b=mannequin,m=result.measure;
+    $('walk').disabled=$('speed').disabled=!b.motion;
+    $('how').textContent=b.motion?'左右の肩と腰が Walk に追従します。':'歩かせるには Game 内の LH 187 頂点版 GLB を開いてください。';
     $('measure').textContent='人形　胴 '+Math.ceil(b.waist.length)+' / 腰 '+Math.ceil(b.hip.length)+' mm';
     const tight=m.waist+m.easeW<b.waist.length||m.hip+m.easeH<b.hip.length;
     $('sizecheck').textContent=S.sizes[m.size+2]+'　仕上がり　胴 '+(m.waist+m.easeW)+' / 腰 '+(m.hip+m.easeH)+' mm　丈 '+m.length+
@@ -188,7 +196,13 @@ document.addEventListener('DOMContentLoaded',()=>{
   };
   $('model').onchange=()=>{
     const name=$('model').value;
-    mannequin=name?AltCloth.readLH(models.get(name),name):AltCloth.form();
+    const data=models.get(name);
+    if(!name)mannequin=AltCloth.form();
+    else if(typeof data==='string')mannequin=AltCloth.readLH(data,name);
+    else if(data.glb){
+      const bytes=Uint8Array.from(atob(data.glb),c=>c.charCodeAt(0));
+      mannequin=SewWalk.readGLB(bytes.buffer,name);models.set(name,mannequin);
+    }else mannequin=data;
     fit();
   };
   $('import').onclick=()=>$('obj').click();
@@ -197,16 +211,16 @@ document.addEventListener('DOMContentLoaded',()=>{
     $('obj').value='';
     if(!file)return;
     try{
-      C.check(file.size<120000);
-      const obj=await file.text(),name=file.name;
-      const b=AltCloth.readLH(obj,name);
+      C.check(file.size<=2000000);
+      const name=file.name;
+      const b=/\.glb$/i.test(name)?SewWalk.readGLB(await file.arrayBuffer(),name):AltCloth.readLH(await file.text(),name);
       AltCloth.cloth(b,AltCloth.measurements(b));
       if(!models.has(name)) $('model').add(new Option(name,name));
-      models.set(name,obj);
+      models.set(name,b);
       $('model').value=name;
       mannequin=b;
       fit();
-    }catch(e){$('measure').textContent='読込エラー。LH-187-Kit の Model 内の OBJ を選んでください。';}
+    }catch(e){$('measure').textContent='読込エラー。LH-187-Kit の Game の GLB か Model の OBJ を選んでください。';}
   };
   $('export').onclick=()=>save('AltSpice-Outfit.obj',viewer.exportOBJ());
   function draw(){
