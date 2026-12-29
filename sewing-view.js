@@ -62,7 +62,11 @@
     let yaw=.38,pitch=.105,zoom=1,drag=null,run=true,disposed=false;
     const geometry=new T.BufferGeometry();
     const raw=[],colors=[],color=new T.Color();
-    for(const face of body.faces){
+    // The original skirt form has a single pedestal extending to the
+    // ground. Show its torso only when the trousers are on the leg guides.
+    const bodyFaces=m.pants&&body.name==='トルソー'?
+      body.faces.filter(f=>f.every(i=>body.vertices[i][1]>=body.belt)):body.faces;
+    for(const face of bodyFaces){
       const y=face.map(i=>body.vertices[i][1]).reduce((a,b)=>a+b)/3;
       const hand=face.some(i=>(i>=49&&i<78)||(i>=143&&i<172));
       const head=face.some(i=>(i>=78&&i<105)||i>=172);
@@ -92,7 +96,7 @@
     const runway=new T.GridHelper(4000,20,0x91a9b5,0xc5d3da);
     const floor=new T.Mesh(new T.PlaneGeometry(5000,5000),new T.MeshBasicMaterial({color:0xd5e1e6}));
     floor.rotation.x=-Math.PI/2;floor.position.y=-3;scene.add(runway,floor);
-    const order=body.faces.flat();
+    const order=bodyFaces.flat();
     function gait(){
       controls.walk.textContent=walking?'立ち止まる':'歩行開始';
       controls.walk.setAttribute('aria-pressed',String(walking));
@@ -147,8 +151,8 @@
         return;
       }
       const s=sim.stats();
-      controls.status.textContent=(s.time<.52?'縫合中':posed?'歩行 '+Math.round(posed.phase*100)+'%':'着装')+'　脇の隙間 '+s.seam.toFixed(1)+
-        ' mm　スカート最大伸び '+(100*s.peak).toFixed(1)+'%　'+s.time.toFixed(2)+' 秒'+contact;
+      controls.status.textContent=(s.time<.52?(sim.pants?'着装中':'縫合中'):posed?'歩行 '+Math.round(posed.phase*100)+'%':'着装')+'　脇の隙間 '+s.seam.toFixed(1)+
+        ' mm　'+(sim.pants?'ズボン':'スカート')+'最大伸び '+(100*s.peak).toFixed(1)+'%　'+s.time.toFixed(2)+' 秒'+contact;
       controls.status.classList.toggle('error',s.time>.75&&s.peak>.18);
     }
     function start(settle,preview=false){
@@ -182,7 +186,7 @@
       const groups=[[],[],[]];
       sim.faces.forEach((f,i)=>{
         const row=Math.floor(i/(2*sim.cols))%sim.rows;
-        groups[row===0?1:row===last?2:0].push(...f);
+        groups[sim.trim?sim.trim[i]:row===0?1:row===last?2:0].push(...f);
       });
       groups.forEach((ids,i)=>{g.addGroup(idx.length,ids.length,i);idx.push(...ids);});
       g.setIndex(idx);
@@ -194,7 +198,7 @@
       for(const off of [0,count]) for(const i of [0,sim.cols]){
         for(let j=0;j<sim.rows;j++) indices.push(off+i+j*stride,off+i+(j+1)*stride);
       }
-      lineGeom.setIndex(indices);
+      lineGeom.setIndex(sim.wire||indices);
       stitches=new T.LineSegments(lineGeom,new T.LineBasicMaterial({color:0xffdd95}));
       stitches.frustumCulled=false;scene.add(cloth,stitches);
       if(settle) for(let i=0;i<180;i++) integrate();
@@ -263,8 +267,8 @@
         const v=p=>lines.push('v '+p.map(x=>(x/1000).toFixed(8)).join(' '));
         const f=(tri,off)=>lines.push('f '+tri.map(i=>i+off+1).join(' '));
         outfit.vertices.forEach(v);
-        body.faces.forEach(tri=>f(tri,0));
-        lines.push('o Skirt');
+        bodyFaces.forEach(tri=>f(tri,0));
+        lines.push(sim.pants?'o Trousers':'o Skirt');
         sim.nodes.forEach(a=>v([a.x,a.y,a.z]));
         sim.faces.forEach(tri=>f(tri,body.vertices.length));
         lines.push('o Top');

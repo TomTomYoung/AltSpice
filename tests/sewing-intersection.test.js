@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 globalThis.THREE=vm.runInThisContext(fs.readFileSync(require.resolve('../three.r160.js'),'utf8')+';THREE');
 require('../cad-geometry');require('../cad-io');
-require('../sewing');require('../sewing-top');require('../sewing-cloth');require('../sewing-walk');
+require('../sewing');require('../sewing-top');require('../sewing-cloth');require('../sewing-shirt');require('../sewing-trousers');require('../sewing-walk');
 function mesh(points,faces){
   const vertices=points.map(p=>new THREE.Vector3(p.x,p.y,p.z));
   return faces.map(f=>{
@@ -48,10 +48,12 @@ const dummy=mesh([{x:0,y:0,z:0},{x:1,y:0,z:0},{x:0,y:1,z:0},
   {x:.1,y:.1,z:-1},{x:.1,y:.1,z:1},{x:2,y:0,z:1}],[[0,1,2],[3,4,5]]);
 assert.equal(count([dummy[0]],[dummy[1]]),1);
 if(process.argv.length===2)console.log('Optional input: Game/LH01-F-187.glb');
-for(const file of process.argv.slice(2)){
+const suit=process.argv.includes('--tailor');
+for(const file of process.argv.slice(2).filter(s=>s!=='--tailor')){
   const buf=fs.readFileSync(file);
   const body=SewWalk.readGLB(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.length),file);
   const m={...AltCloth.measurements(body),...SewTop.measure(body)};
+  if(suit)Object.assign(m,SewShirt.measure(body),SewTrousers.measure(body));
   const run=on=>{
     const o=SewWalk.outfit(body,m,'cotton');
     let total=0;
@@ -71,7 +73,7 @@ for(const file of process.argv.slice(2)){
   const on=run(true);
   assert.equal(on,0);
   console.log(file,'on',on);
-  if(/LH01-F-187\.glb$/i.test(file)){
+  if(!suit&&/LH01-F-187\.glb$/i.test(file)){
     const off=run(false);
     assert(off>on);console.log(file,'off',off);
   }
