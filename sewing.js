@@ -102,7 +102,16 @@
     return out;
   }
   const defaults={allow:10,hem:30,flip:false,fold:true,dart:18,dartAt:45,depth:115,notch:35,grain:true,
-    waist:700,hip:920,rise:180,length:560,easeW:20,easeH:48,flare:78};
+    waist:700,hip:920,rise:180,length:560,easeW:20,easeH:48,flare:78,
+    size:0,stepW:40,stepH:40,stepL:10,compare:false};
+  const sizes=['XS','S','M','L','XL'];
+  function grade(s,i=s.size) {
+    check(Number.isInteger(i)&&Math.abs(i)<=2,'サイズを選択してください。');
+    const m={...s,size:i,waist:s.waist+i*s.stepW,hip:s.hip+i*s.stepH,length:s.length+i*s.stepL};
+    check(m.waist>=300&&m.hip>=350&&m.length>=140&&m.waist<=2000&&m.hip<=2400&&m.length<=1500,
+      sizes[i+2]+' の採寸値が範囲外です。サイズ間隔を調整してください。');
+    return m;
+  }
   function panel(s) {
     const a=(s.waist+s.easeW)/4+s.dart,b=(s.hip+s.easeH)/4,h=s.rise,L=s.length;
     check(a>=70&&b>=80&&h>=45&&L>h+40&&L<=1500,'丈は腰丈より40 mmを超えて長くし、胴囲・腰囲も確認してください。');
@@ -152,7 +161,7 @@
     if(s.fold) for(const y of [h*.23,h*.81]) line([[0,y-5],[10,y-5],[10,y+5],[0,y+5]]);
     label(28,h*.5,s.fold?'わ裁ち':'中心縫い');
     label(waist*.47,h*.90,s.fold?'前・後　各1枚':'前・後　各左右1組',Math.min(11,waist/13));
-    label(waist*.47,h*.96,'丈 '+s.length+' mm',Math.min(8,h*.035));
+    label(waist*.47,h*.96,sizes[s.size+2]+'　丈 '+s.length+' mm',Math.min(8,h*.035));
   }
   function pattern(s,custom) {
     const {points:p,closed}=custom||panel(s);
@@ -178,7 +187,7 @@
     }
     return C.valid(d);
   }
-  const api={flatten,chain,offset,defaults,pattern,panel,documentFor,layers,len};
+  const api={grade,sizes,flatten,chain,offset,defaults,pattern,panel,documentFor,layers,len};
   root.AltSew=api;
   if(typeof module!=='undefined') module.exports=api;
 })(globalThis,globalThis.AltCAD);

@@ -11,7 +11,17 @@ document.addEventListener('DOMContentLoaded',()=>{
     </div>
     <div class="sew-main">
       <div id="sew-controls">
-        <section data-sample><h3>採寸とゆとり <small>mm</small></h3>
+        <div class="sew-sizes" data-sample>
+          <select id="sew-size" aria-label="出力するサイズ" hidden></select>
+          <div id="sew-choice" role="group" aria-label="サイズ展開"></div>
+          <label>5サイズを重ねる<input type="checkbox" id="sew-compare"></label>
+          <details><summary>サイズ間隔を変更（mm）</summary>
+            <label>胴囲の差<input id="sew-stepW" type="number" min="0" max="200"></label>
+            <label>腰囲の差<input id="sew-stepH" type="number" min="0" max="200"></label>
+            <label>丈の差<input id="sew-stepL" type="number" min="-100" max="100"></label>
+          </details>
+        </div>
+        <section data-sample><h3>M 基準の採寸とゆとり <small>mm</small></h3>
           <label>胴囲<input type="number" id="sew-waist" min="300" max="2000"></label>
           <label>腰囲<input type="number" id="sew-hip" min="350" max="2400"></label>
           <label>腰丈<input type="number" id="sew-rise" min="45" max="500"></label>
@@ -55,6 +65,15 @@ document.addEventListener('DOMContentLoaded',()=>{
   document.body.append(dialog);
   let selection=[], result, settings;
   const custom=()=>$('source').value==='cad';
+  const colors=['#7647af','#166fac','#087566','#bb5824','#b13573'];
+  S.sizes.forEach((name,i)=>{
+    $('size').add(new Option(name,i-2));
+    const b=document.createElement('button');
+    b.textContent=name;
+    b.style.setProperty('--swatch',colors[i]);
+    b.onclick=()=>{$('size').value=i-2;draw();};
+    $('choice').append(b);
+  });
   function load(values){
     for(const [k,v] of Object.entries(S.defaults)){
       const el=$(k);
@@ -83,11 +102,20 @@ document.addEventListener('DOMContentLoaded',()=>{
           '「'+el.parentNode.textContent.trim()+'」の範囲と入力値を確認してください。');
         settings[k]=typeof v==='boolean'?el.checked:Number(el.value);
       }
-      const r=S.pattern(settings,custom()?S.chain(selection):null);
-      $('paper').append(render(r.items));
+      const m=custom()?settings:S.grade(settings);
+      const r=S.pattern(m,custom()?S.chain(selection):null);
+      r.measure=m;
+      const more=[];
+      [...$('choice').children].forEach((b,i)=>{
+        b.setAttribute('aria-pressed',String(i-2===settings.size));
+        if(custom()||!settings.compare||i-2===settings.size) return;
+        const alt=S.pattern(S.grade(settings,i-2));
+        more.push({...alt.items[0],color:colors[i],dash:'dash'});
+      });
+      $('paper').append(render([...more,...r.items]));
       $('info').textContent=custom()?'輪郭長 '+r.length.toFixed(1)+' mm':
-        '仕上がり　胴 '+(settings.waist+settings.easeW)+'　腰 '+(settings.hip+settings.easeH)+'　裾 '+(settings.hip+settings.easeH+settings.flare*4)+' mm';
-      $('note').textContent=custom()?'選択した線を残して裁断線を追加します。':'反映すると製図が切り替わります。「戻す」で元の図面に戻せます。';
+        S.sizes[m.size+2]+'　胴 '+(m.waist+m.easeW)+'　腰 '+(m.hip+m.easeH)+'　丈 '+m.length+' mm';
+      $('note').textContent=custom()?'選択した線を残して裁断線を追加します。':settings.compare?'色別の破線は比較用の裁断線です。選択サイズだけを出力します。':'反映すると製図が切り替わります。「戻す」で元の図面に戻せます。';
       result=r;
     } catch(e){$('note').textContent=e.message;}
     $('note').classList.toggle('error',!result);
@@ -122,7 +150,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         }
         options[key]=x;
       }
-      S.pattern(options);
+      S.pattern(S.grade(options));
       load(options);
     }catch(e){$('note').textContent='型紙 JSON の形式・数値を確認してください。現在の型紙を保持しました。';}
   };
@@ -147,6 +175,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     $('source').value=selection.length?'cad':'sample';
     if(!dialog.open) dialog.showModal();
     if(!settings) load(S.defaults); else draw();
+    $('controls').scrollTop=0;
   }
   $('open').onclick=open;
   function route(){
