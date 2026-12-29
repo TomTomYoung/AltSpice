@@ -1,7 +1,7 @@
 // In-app high-resolution fitting room. The renderer and mesh buffers are lazy.
 (function(root,T){
 'use strict';
-function open(){
+function open(autoplay=false){
  const dlg=document.createElement('dialog');dlg.id='dress-room';
  dlg.style.cssText='width:min(1320px,98vw);height:min(950px,97dvh);max-width:none;max-height:none;border:0;padding:0;background:#faf8f1;border-radius:12px;color:#203c3a';
  document.body.append(dlg);
@@ -48,14 +48,28 @@ function open(){
  function light(c,I,x,y,z){const l=new T.DirectionalLight(c,I);l.position.set(x,y,z);scene.add(l)}
  light(0xfff2dc,2.1,-5,6,5);light(0xdaecff,.73,4,2,3);light(0xffecd6,1.9,2,2,-4);
  let mode='all',az=-.29,el=.045,phase=0,amount=0,playing=false,last=0,raf=0,look=0,steps=0;
- let outfit;
+ let outfit,wire;
  function stats(){const n=form.meta;$('stats').textContent='人形　'+n.vertices.toLocaleString()+' 頂点　／　'+n.triangles.toLocaleString()+' 三角形'}
  function draw(now){
    raf=0;if(!dlg.open)return;
    let dt=last?Math.min(.066,(now-last)/1000):0;last=now;
-   if(playing){amount=Math.min(1,amount+dt*3);phase=(phase+dt*Number($('speed').value)/1.2)%1}
+   if(playing){amount=Math.min(1,amount+dt*3);const next=phase+dt*Number($('speed').value)/1.2;
+     phase=next%1;
+     if(next>=1&&$('tour').checked&&++steps>=3){
+        if(look===18){$('tour').checked=false;play(false)}
+        else{wardrobe(look+1);dt=0}
+     }
+   }
    let pose=SewForm.pose(phase,amount,look);form.apply(pose);
    outfit?.update(pose,dt,playing);
+   if(wire){
+      wire.visible=$('wire').checked&&$('dynamics').checked;
+      if(wire.visible)wire.geometry.attributes.position.needsUpdate=true
+   }
+   if(outfit){
+     const c=outfit.sim.drape.contacts.counts;
+     $('hits').textContent='直近の補正　人体 '+c.body+'　布間 '+c.layers+'　自己 '+c.self
+   }
    const x=mode==='hand'?new T.Vector3(544,830,-5).applyMatrix4(pose.LFore):mode==='face'?new T.Vector3(0,1550,0).applyMatrix4(pose.head):new T.Vector3(0,830,0);
    const W=view.clientWidth,H=view.clientHeight;if(!W||!H)return;
    const mag=Number($('zoom').value),half=Math.max(930,742*H/W)/mag;
@@ -75,7 +89,7 @@ function open(){
  $('zoom').oninput=request;
  function play(on){playing=on;last=0;$('walk').textContent=on?'一時停止':amount?'再開':'歩く';request()}
  $('walk').onclick=()=>play(!playing);
- $('rest').onclick=()=>{phase=amount=0;play(false);outfit?.reset()};
+ $('rest').onclick=()=>{steps=phase=amount=0;play(false);outfit?.reset()};
  let pointer;
  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointer=e};
  canvas.onpointermove=e=>{if(pointer&&pointer.pointerId===e.pointerId){az-=(e.clientX-pointer.clientX)*.01;el=Math.max(-1.4,Math.min(1.4,el+(e.clientY-pointer.clientY)*.009));pointer=e;request()}};
@@ -83,24 +97,38 @@ function open(){
  canvas.onwheel=e=>{e.preventDefault();$('zoom').value=$('zoom').value*Math.exp(-e.deltaY*.001);request()};
  const W=SewWardrobe;
  $('options').innerHTML=`<div class="row"><button id="prev" aria-label="前の服">‹</button><select id="garment" aria-label="服飾の歴史"><option value="0">人形のみ</option></select><button id="next" aria-label="次の服">›</button></div>
+ <div class="row"><label><input type="checkbox" id="tour"> 年代順に歩く</label>
+ <button id="rewind">01 から再生</button></div>
  <label><input type="checkbox" id="fine" checked> 衣服の高精細表示</label><div id="solver"></div>`;
  for(let e of W.catalog)$('garment').add(new Option(String(e.id).padStart(2,'0')+'　'+e.title,e.id));
- $('solver').innerHTML=`<div class="row"><label><input type="checkbox" id="dynamics" checked> 布の物理演算</label><label>風　<select id="wind"><option value="0">無風</option><option value="-2">左へ</option><option value="2">右へ</option></select></label></div><small id="mesh"></small>`;
+ $('solver').innerHTML=`<div class="row"><label><input type="checkbox" id="dynamics" checked> 布の物理演算</label><label>風　<select id="wind"><option value="0">無風</option><option value="-2">左へ</option><option value="2">右へ</option></select></label></div><div class="row"><label><input type="checkbox" checked id="body">人体</label><label><input type="checkbox" checked id="layers">布同士</label><label><input type="checkbox" checked id="self">自己衝突</label></div><label><input type="checkbox" id="wire"> 計算用メッシュを重ねる</label><small id="mesh"></small><br><small id="hits"></small>`;
  function configure(){
    const d=outfit?.sim.drape;
    $('solver').hidden=!d;
    if(!d)return;
+   for(let k of ['body','layers','self']){
+     $(k).disabled=!$('dynamics').checked;d.contacts.flags[k]=$(k).checked
+   }
+   $('wire').disabled=!$('dynamics').checked;
    d.configure({active:$('dynamics').checked,wind:+$('wind').value});
    $('mesh').textContent='計算 '+d.count.toLocaleString()+' 点　→　描画 '+outfit.ps.reduce((s,p)=>s+p.xyz.length,0).toLocaleString()+' 頂点';
    request()
  }
  $('solver').onchange=configure;
+ function removeWire(){
+   if(wire){scene.remove(wire);wire.geometry.dispose();wire.material.dispose();wire=null}
+ }
  function wardrobe(n){
+   removeWire();steps=0;
    outfit?.dispose();outfit=null;look=n;$('garment').value=n;$('cloth').innerHTML='';$('error').textContent='';
    let e=W.catalog[n-1];$('date').textContent=e?e.date+'　／　'+e.area:'LH01-F　／　高精細モデル';
    $('title').textContent=e?e.title:'洋裁用の人形';$('story').textContent=e?e.focus:'顔や指先を拡大して、表面の形と関節を確認できます。';
    if(e){
      outfit=W.display(n,$('fine').checked,scene);
+     const d=outfit.sim.drape,geo=new T.BufferGeometry();
+     geo.setAttribute('position',new T.BufferAttribute(d.x,3));geo.setIndex(new T.BufferAttribute(d.faces,1));
+     wire=new T.Mesh(geo,new T.MeshBasicMaterial({wireframe:true,color:0x107c73,depthTest:false,transparent:true,opacity:.43}));
+     wire.renderOrder=5;wire.frustumCulled=false;scene.add(wire);
      $('cloth').innerHTML=`<details id="pattern"><summary>型紙・展開図　${outfit.ps.length}点</summary>
      <div style="margin:6px 0;background:#efeadd" id="plan">${outfit.figure()}</div>
      <div class="row"><select id="piece" aria-label="布を選んで表示"><option value="-1">全部品を表示</option></select></div>
@@ -136,15 +164,21 @@ function open(){
  $('prev').onclick=()=>wardrobe(look<=1?18:look-1);
  $('next').onclick=()=>wardrobe(look%18+1);
  $('fine').onchange=()=>wardrobe(look);
- wardrobe(10);
+ $('rewind').onclick=()=>{zoom('all',-.36,1);phase=amount=0;$('tour').checked=true;wardrobe(1);play(true)};
+ $('tour').onchange=()=>{steps=0;if($('tour').checked)play(true)};
+ if(autoplay)$('rewind').click();else wardrobe(10);
 
  const observer=new ResizeObserver(resize);observer.observe(view);resize();
- dlg.onclose=()=>{cancelAnimationFrame(raf);observer.disconnect();outfit?.dispose();form.dispose();renderer.dispose();renderer.forceContextLoss();dlg.remove()};
+ dlg.onclose=()=>{cancelAnimationFrame(raf);observer.disconnect();removeWire();outfit?.dispose();form.dispose();renderer.dispose();renderer.forceContextLoss();dlg.remove()};
  return {ui,form,scene}
 }
 root.SewStudio={open};
 document.addEventListener('DOMContentLoaded',()=>{
- document.getElementById('sew-studio').onclick=open;
- if(location.hash==='#couture')open()
+ document.getElementById('sew-studio').onclick=()=>open();
+ function route(){
+   if(document.getElementById('dress-room'))return;
+   if(location.hash==='#couture'||location.hash==='#dress-walk'||(!location.hash&&document.body.dataset.start==='couture'))open(location.hash==='#dress-walk'||document.body.dataset.start==='couture')
+ }
+ window.addEventListener('hashchange',route);route()
 });
 })(globalThis,THREE);

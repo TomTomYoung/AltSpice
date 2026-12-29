@@ -747,6 +747,10 @@ function draft(id,detail=true){
         q[0]+=x*.049*e;q[2]+=z*.061*e
       }
       // Keep limb holes and joined boundaries fixed when adding surface fluting.
+      if(sleeve&&X>130&&X<340){
+        const puff=sat((X-130)/65)*sat((340-X)/90)*sat((y-1170)/98);
+        q[1]+=puff*(id===2?35:16);q[2]+=puff*z*.18
+      }
       if(detail&&y<1200&&!/帯|ひも|飾り/.test(p.name)){
         let fade=sin(PI*i/n)*sin(PI*j/h);
         const d=fade*min(3.5,(1200-y)*.013)*sin((p.xy[k][0]+sin(y*.011)*6)*.105+.001*y);
@@ -951,7 +955,7 @@ function bind(p,id){
         else{a=s+'Arm';b=s+'Fore';t=sat((u-.375)/.238)}
      }else if(y<878&&id!==6&&id!==11&&id!==12&&id!==13){
         // Approximate the leg envelope. Loose fabric still moves relative to the guide.
-        a='root';b=s+'Thigh';t=sat((886-y)/306)*sat(X/85)*sat(1.1-abs(z)/550)*.52
+        a='root';b=s+'Thigh';t=sat((886-y)/306)*sat(X/85)*sat(1.1-abs(z)/550)*.32*sat((y-70)/350)
      }
      A[k]=slot(a);B[k]=slot(b);weights[k]=t;
    }
