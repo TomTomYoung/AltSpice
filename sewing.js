@@ -101,10 +101,15 @@
       check(C.dot(sub(out[(i+1)%n],out[i]),edges[i].t)>0,'曲線の内側で縫い代が折り返します。幅を小さくしてください。');
     return out;
   }
-  const defaults={allow:10,hem:30,flip:false,fold:true,dart:18,dartAt:45,depth:115,notch:35,grain:true};
+  const defaults={allow:10,hem:30,flip:false,fold:true,dart:18,dartAt:45,depth:115,notch:35,grain:true,
+    waist:700,hip:920,rise:180,length:560,easeW:20,easeH:48,flare:78};
   function panel(s) {
-    const side=flatten({k:'bezier',p:[[198,0],[225,50],[242,120],[242,180]]});
-    return {points:[[0,0],...side,[320,560],[0,560]],closed:true};
+    const a=(s.waist+s.easeW)/4+s.dart,b=(s.hip+s.easeH)/4,h=s.rise,L=s.length;
+    check(a>=70&&b>=80&&h>=45&&L>h+40&&L<=1500,'丈は腰丈より40 mmを超えて長くし、胴囲・腰囲も確認してください。');
+    check(Math.abs(b-a)<h*.95,'腰丈に対して脇の傾斜が急です。ダーツ幅や採寸値を確認してください。');
+    const side=flatten({k:'bezier',p:[[a,0],[a+(b-a)*.55,h*.32],[b,h*.69],[b,h]]});
+    const lower=flatten({k:'bezier',p:[[b,h],[b,h+(L-h)*.16],[b+s.flare*.62,h+(L-h)*.67],[b+s.flare,L]]});
+    return {points:[[0,0],...side,...lower.slice(1),[0,L]],closed:true};
   }
   function annotate(s,p,cut,items){
     const line=(p,layer=2)=>items.push({k:'poly',p,layer,width:.42});
@@ -146,7 +151,8 @@
     }
     if(s.fold) for(const y of [h*.23,h*.81]) line([[0,y-5],[10,y-5],[10,y+5],[0,y+5]]);
     label(28,h*.5,s.fold?'わ裁ち':'中心縫い');
-    label(waist*.47,h*.90,s.fold?'前・後　各1枚':'前・後　各左右1組',11);
+    label(waist*.47,h*.90,s.fold?'前・後　各1枚':'前・後　各左右1組',Math.min(11,waist/13));
+    label(waist*.47,h*.96,'丈 '+s.length+' mm',Math.min(8,h*.035));
   }
   function pattern(s,custom) {
     const {points:p,closed}=custom||panel(s);
