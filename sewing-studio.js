@@ -85,6 +85,16 @@ function open(){
  $('options').innerHTML=`<div class="row"><button id="prev" aria-label="前の服">‹</button><select id="garment" aria-label="服飾の歴史"><option value="0">人形のみ</option></select><button id="next" aria-label="次の服">›</button></div>
  <label><input type="checkbox" id="fine" checked> 衣服の高精細表示</label><div id="solver"></div>`;
  for(let e of W.catalog)$('garment').add(new Option(String(e.id).padStart(2,'0')+'　'+e.title,e.id));
+ $('solver').innerHTML=`<div class="row"><label><input type="checkbox" id="dynamics" checked> 布の物理演算</label><label>風　<select id="wind"><option value="0">無風</option><option value="-2">左へ</option><option value="2">右へ</option></select></label></div><small id="mesh"></small>`;
+ function configure(){
+   const d=outfit?.sim.drape;
+   $('solver').hidden=!d;
+   if(!d)return;
+   d.configure({active:$('dynamics').checked,wind:+$('wind').value});
+   $('mesh').textContent='計算 '+d.count.toLocaleString()+' 点　→　描画 '+outfit.ps.reduce((s,p)=>s+p.xyz.length,0).toLocaleString()+' 頂点';
+   request()
+ }
+ $('solver').onchange=configure;
  function wardrobe(n){
    outfit?.dispose();outfit=null;look=n;$('garment').value=n;$('cloth').innerHTML='';$('error').textContent='';
    let e=W.catalog[n-1];$('date').textContent=e?e.date+'　／　'+e.area:'LH01-F　／　高精細モデル';
@@ -120,7 +130,7 @@ function open(){
    }
    $('caption').textContent=e?String(n).padStart(2,'0')+'　'+e.title:'';
    stats();if(outfit)$('stats').textContent+='　衣服　'+outfit.tris.toLocaleString()+' 三角形';
-   last=0;request()
+   configure();last=0;request()
  }
  $('garment').onchange=()=>wardrobe(+$('garment').value);
  $('prev').onclick=()=>wardrobe(look<=1?18:look-1);
