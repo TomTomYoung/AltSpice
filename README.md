@@ -80,3 +80,7 @@ node tools/standalone.js
 ## 機械要素実験室
 
 [ねじ・ボルト・ナット・歯車](https://tomtomyoung.github.io/AltSpice/elements.html) で日米の呼び径、断面、製造公差、繰返し荷重での疲労寿命を比較できます。[公開疲労試験](https://tomtomyoung.github.io/AltSpice/elements.html#fatigue) は10資料・47条件を収録し、試験値、図からの概読値、所定回数の疲労強度を区別します。規格適合判定は測定の不確かさと検査記録を区別し、判定結果を JSON に出力できます。S0.3 と 0.30 UNM の比較にも対応します。[計算範囲とテスト](docs/ELEMENTS.md)
+
+## 洋裁・型紙
+
+[洋裁を開く](https://tomtomyoung.github.io/AltSpice/#sewing) または「製図 → 洋裁・型紙」でスカートの半身を開きます。自分の図面では縫い線を選択してから同じボタンを押します。[操作と計算](docs/SEWING.md)

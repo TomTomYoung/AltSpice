@@ -1278,9 +1278,9 @@ document.addEventListener(
     window.AltDraft = {
       selection: () => clone(selected()),
       document: () => clone(d),
-      open(doc) {
+      open(doc, message = '3D設計から転送しました。戻すと前の製図に戻ります。') {
         $('mode').click();
-        return replace(C.valid(clone(doc)), '3D設計から転送しました。戻すと前の製図に戻ります。');
+        return replace(C.valid(clone(doc)), message);
       },
     };
     panel.addEventListener('cadshow', activate);

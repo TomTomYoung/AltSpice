@@ -1,0 +1,43 @@
+#sew-open {color:#00675d;background:#d9f5eb}
+#sew {color:var(--ink);width:min(1200px,98vw);height:min(920px,96dvh);padding:0;border:0;border-radius:14px;background:white}
+#sew::backdrop {background:#0b1c32ac}
+#sew[open] {display:flex;flex-direction:column}
+#sew [hidden]{display:none!important}
+.sew-top,.sew-bottom,.sew-key {display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px}
+.sew-top {background:#112c42;color:#fff}
+.sew-top strong {font-size:18px;letter-spacing:.06em}
+.sew-top select {color:#173a59}
+#sew-close {margin-left:auto;border-color:#658197}
+#sew-close:hover {background:#29465f}
+.sew-main {display:grid;grid-template-columns:292px 1fr;flex:1;min-height:0}
+#sew-controls {overflow:auto;padding:10px 18px 20px}
+#sew-controls section {border-bottom:1px solid #e2ebee;padding:10px 0}
+#sew h3 {font-size:14px;color:#00675d;margin:0 0 7px}
+#sew small {color:#576e80;font-weight:400}
+#sew label {display:flex;justify-content:space-between;font-size:13px;min-height:33px;margin-bottom:3px}
+#sew p {font-size:12px;line-height:1.7;color:#516679;margin:7px 0}
+#sew input[type=number] {width:88px;padding:4px 6px;border-radius:5px;border:1px solid #b9cbd4;text-align:right;font:14px var(--mono)}
+#sew input:invalid {background:#fff0eb}
+.sew-view {display:flex;flex-direction:column;background:#e7eff2;min-width:0;min-height:0}
+.sew-key {font-size:13px;gap:16px}
+.sew-key b:nth-child(2){color:var(--teal)}
+#sew-info {margin-left:auto;font-variant-numeric:tabular-nums}
+#sew-paper {flex:1;min-height:0;margin:0 16px;background:white;box-shadow:0 2px 9px #142f4214;position:relative}
+#sew-paper>svg {position:absolute;width:100%;height:100%}
+#sew-paper path {stroke-width:1.4;vector-effect:non-scaling-stroke}
+#sew-paper path[stroke-dasharray] {stroke-dasharray:5 4}
+#sew-note {padding:12px 16px;font-size:13px}
+#sew-note.error {background:#ffe4d8;color:#932c06}
+.sew-bottom {border-top:1px solid #d8e3ed;justify-content:flex-end}
+.sew-bottom button {border-color:#b9cbd4}
+#sew-apply {background:#006e65;color:white}
+#sew-reset {margin-top:10px;color:#50667a}
+@media(max-width:740px){
+  #sew {width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
+  .sew-main {grid-template-columns:100%;grid-template-rows:54% 46%}
+  .sew-view {grid-row:1}
+  .sew-key,.sew-top,.sew-bottom {gap:6px;padding:7px}
+  #sew button,#sew select {font-size:12px;padding:6px}
+  #sew-note,.sew-key {font-size:11px;padding:6px 10px}
+  .sew-top strong {font-size:15px}
+}
