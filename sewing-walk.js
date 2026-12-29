@@ -208,16 +208,104 @@
       return contacts;
     };
   }
+  // Search each surface against itself. Treat sewn pairs as a single logical
+  // vertex and omit the one-ring so a local fold can bend around its hinge.
+  function selfContact({nodes,faces,seams=[]},gap=3){
+    const ids=new Map(nodes.map((p,i)=>[p,i])),parent=nodes.map((_,i)=>i);
+    const find=i=>parent[i]===i?i:(parent[i]=find(parent[i]));
+    for(const [a,b] of seams)parent[find(ids.get(a))]=find(ids.get(b));
+    const group=parent.map((_,i)=>find(i)),near=nodes.map((_,i)=>new Set([i]));
+    for(const t of faces)for(const i of t)for(const j of t)near[group[i]].add(group[j]);
+    const local=group.map(i=>near[i]);
+    const cell=21,head=new Int32Array(32768),next=new Int32Array(nodes.length);
+    const key=(x,y,z)=>(x*73856093^y*19349663^z*83492791)&32767;
+    // Barycentric coordinates of the closest point, including edges and corners.
+    function separate(p,a,b,c){
+      const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z;
+      const vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
+      const dx=p.x-a.x,dy=p.y-a.y,dz=p.z-a.z;
+      const uu=ux*ux+uy*uy+uz*uz,vv=vx*vx+vy*vy+vz*vz,uv=ux*vx+uy*vy+uz*vz;
+      const du=dx*ux+dy*uy+dz*uz,dv=dx*vx+dy*vy+dz*vz;
+      const det=uu*vv-uv*uv;
+      if(det<1e-8)return 0;
+      let s=(vv*du-uv*dv)/det,t=(uu*dv-uv*du)/det;
+      if(s<0||t<0||s+t>1){
+        s=Math.max(0,Math.min(1,du/uu));t=0;
+        let best=s*(s*uu-2*du);
+        const v=Math.max(0,Math.min(1,dv/vv)),d=v*(v*vv-2*dv);
+        if(d<best){s=0;t=v;best=d;}
+        const h=uu+vv-2*uv,k=Math.max(0,Math.min(1,(dv-du+uu-uv)/h));
+        if(uu-2*du+k*(h*k-2*(dv-du+uu-uv))<best){s=1-k;t=k;}
+      }
+      const r=1-s-t,weight=p.w+r*r*a.w+s*s*b.w+t*t*c.w;
+      if(!weight)return 0;
+      let x=dx-s*ux-t*vx,y=dy-s*uy-t*vy,z=dz-s*uz-t*vz;
+      const d2=x*x+y*y+z*z;
+      if(d2>=gap*gap)return 0;
+      const X=p.px-r*a.px-s*b.px-t*c.px,Y=p.py-r*a.py-s*b.py-t*c.py,Z=p.pz-r*a.pz-s*b.pz-t*c.pz;
+      let d=Math.sqrt(d2);
+      if(d>1e-6){x/=d;y/=d;z/=d;}
+      else {
+        x=uy*vz-uz*vy;y=uz*vx-ux*vz;z=ux*vy-uy*vx;
+        const l=Math.sqrt(det);x/=l;y/=l;z/=l;
+      }
+      // Restore the side occupied before a small crossing.
+      if(X*x+Y*y+Z*z<0){x=-x;y=-y;z=-z;d=-d;}
+      const delta=(gap-d)/weight;
+      function move(q,f){
+        f*=delta*q.w;
+        q.x+=x*f;q.y+=y*f;q.z+=z*f;
+        q.px+=x*f*.75;q.py+=y*f*.75;q.pz+=z*f*.75;
+      }
+      move(p,1);move(a,-r);move(b,-s);move(c,-t);
+      return 1;
+    }
+    return function resolve(){
+      head.fill(-1);
+      for(let i=0;i<nodes.length;i++){
+        const a=nodes[i],k=key(Math.floor(a.x/cell),Math.floor(a.y/cell),Math.floor(a.z/cell));
+        next[i]=head[k];head[k]=i;
+      }
+      let hits=0;
+      for(let f=0;f<faces.length;f++){
+        const tri=faces[f],i=tri[0],j=tri[1],k=tri[2],a=nodes[i],b=nodes[j],c=nodes[k];
+        const x0=Math.min(a.x,b.x,c.x)-gap,x1=Math.max(a.x,b.x,c.x)+gap;
+        const y0=Math.min(a.y,b.y,c.y)-gap,y1=Math.max(a.y,b.y,c.y)+gap;
+        const z0=Math.min(a.z,b.z,c.z)-gap,z1=Math.max(a.z,b.z,c.z)+gap;
+        const maxX=Math.floor(x1/cell),maxY=Math.floor(y1/cell),maxZ=Math.floor(z1/cell);
+        for(let x=Math.floor(x0/cell);x<=maxX;x++)
+          for(let y=Math.floor(y0/cell);y<=maxY;y++)
+            for(let z=Math.floor(z0/cell);z<=maxZ;z++){
+              for(let h=head[key(x,y,z)];h>=0;h=next[h]){
+                const p=nodes[h];
+                if(p.x<x0||p.x>x1||p.y<y0||p.y>y1||p.z<z0||p.z>z1)continue;
+                const g=group[h];
+                if(local[i].has(g)||local[j].has(g)||local[k].has(g))continue;
+                hits+=separate(p,a,b,c);
+              }
+            }
+      }
+      return hits;
+    };
+  }
   function outfit(body,m,material){
     const skirt=AltCloth.cloth(body,m,material),top=SewTop.mesh(body,m,material);
     const playerState=player(body,top);
-    const solve=layers(top,skirt);
+    const solve=layers(top,skirt),upperSelf=selfContact(top),lowerSelf=selfContact(skirt);
+    let folds=0;
     let steps=0,pose=null,contacts=0;
-    function step(wind=0,walk=false,speed=1,contact=true){
+    function step(wind=0,walk=false,speed=1,contact=true,self=true){
       steps++;
       pose=playerState.advance(speed/120,walk&&steps>70);
       skirt.step(wind,pose);
       top.step(wind,pose);
+      folds=0;
+      if(self){
+        const u=upperSelf(),l=steps>=63?lowerSelf():0;
+        if(u)top.stitch();
+        if(l)skirt.stitch(0);
+        folds=u+l;
+      }
       contacts=contact&&steps>=63?solve():0;
     }
     function resume(t){
@@ -225,7 +313,7 @@
       playerState.resume(t);
       pose=playerState.pose;
     }
-    return {skirt,top,step,resume,get contacts(){return contacts;},get vertices(){return playerState.vertices;},get pose(){return pose;},get steps(){return steps;}};
+    return {skirt,top,step,resume,get folds(){return folds;},get contacts(){return contacts;},get vertices(){return playerState.vertices;},get pose(){return pose;},get steps(){return steps;}};
   }
-  root.SewWalk={readGLB,player,outfit,layers};
+  root.SewWalk={readGLB,player,outfit,layers,selfContact};
 })(globalThis,THREE,AltCAD);

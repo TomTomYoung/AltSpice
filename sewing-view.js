@@ -19,7 +19,7 @@
       if(delta===-128){frames[i]=v.getInt16(p,true)*.5;p+=2;}
       else frames[i]=frames[i-n]+delta*.5;
     }
-    let elapsed=0,hits=0;
+    let elapsed=0,hits=0,folds=0;
     const pose={elapsed:0,phase:0};
     function set(t){
       elapsed=t;
@@ -27,7 +27,7 @@
       const u=phase*count,i=Math.floor(u),s=u-i;
       pose.elapsed=t+data.phase*body.motion.duration;
       pose.phase=(phase+data.phase)%1;
-      hits=data.hits[Math.round(u)%count];
+      hits=data.hits[Math.round(u)%count];folds=data.folds?.[Math.round(u)%count]||0;
       const a=i*n,b=((i+1)%count)*n;
       let j=0;
       function next(){
@@ -44,7 +44,7 @@
       set(t);outfit.resume(pose.elapsed);
     }
     set(0);
-    return {pose,advance(dt){set(elapsed+dt);},resume,get hits(){return hits;}};
+    return {pose,advance(dt){set(elapsed+dt);},resume,get hits(){return hits;},get folds(){return folds;}};
   }
   function view(host,body,m,controls){
     const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
@@ -104,7 +104,7 @@
       controls.mode.textContent='上下の布を計算中';
     }
     function integrate(wind=0){
-      outfit.step(wind,walking,Number(controls.speed.value),controls.contact.checked);
+      outfit.step(wind,walking,Number(controls.speed.value),controls.contact.checked,controls.self.checked);
     }
     let sim,cloth,position,stitches,frame,previous=0,carry=0,windTime=0,stopAt=0;
     function updateCamera(){
@@ -139,7 +139,8 @@
       topMesh.geometry.computeVertexNormals();
       stitches.visible=controls.wire.checked;
       renderer.render(scene,camera);
-      const contact=controls.contact.checked?'　布の接触 '+(clip?clip.hits:outfit.contacts)+' 点':'　布の衝突なし';
+      const contact=(controls.contact.checked?'　上下の接触 '+(clip?clip.hits:outfit.contacts)+' 点':'　上下衝突オフ')+
+        (controls.self.checked?'　自己接触 '+(clip?clip.folds:outfit.folds)+' 件':'　自己衝突オフ');
       if(clip){
         controls.status.textContent='歩行 '+Math.round(clip.pose.phase*100)+'%'+contact+'　綿';
         controls.status.classList.remove('error');
@@ -159,7 +160,7 @@
       gait();
       outfit=SewWalk.outfit(body,m,controls.fabric.value);
       sim=outfit.skirt;top=outfit.top;
-      clip=preview&&walking&&controls.contact.checked&&controls.fabric.value==='cotton'?recording(body,m,outfit):null;
+      clip=preview&&walking&&controls.self.checked&&controls.contact.checked&&controls.fabric.value==='cotton'?recording(body,m,outfit):null;
       controls.mode.textContent=clip?'計算済みの歩行を再生':'上下の布を計算中';
       const shirt=new T.BufferGeometry();
       topPosition=new T.BufferAttribute(new Float32Array(3*top.nodes.length),3);
@@ -243,7 +244,7 @@
     };
     controls.replay.onclick=()=>start(false);
     controls.settle.onclick=()=>start(true);
-    controls.contact.onchange=()=>{live();paint();};
+    controls.self.onchange=controls.contact.onchange=()=>{live();paint();};
     controls.wind.onclick=()=>{live();windTime=.52;stopAt=240;run=true;controls.pause.textContent='一時停止';};
     controls.zoom.onclick=()=>{
       zoom=zoom===1?Math.min(4,body.height*.75/m.length):1;
