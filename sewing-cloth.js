@@ -228,11 +228,11 @@
         a.z=z+gap;b.z=z-gap;
       }
     }
-    function step(wind=0){
+    function step(wind=0,pose=null){
       time+=dt;
       const gap=65*Math.max(0,1-time/.52)**2;
       for(const a of nodes){
-        if(!a.w){a.x=a.ax;a.y=body.belt;a.z=a.az+a.side*gap;continue;}
+        if(!a.w){if(pose) pose.anchor(a,gap);else {a.x=a.ax;a.y=body.belt;a.z=a.az+a.side*gap;}continue;}
         const {x,y,z}=a;
         const gust=wind*dt*dt*(1+.25*Math.sin(time*5+a.u*.01));
         a.x+=(x-a.px)*drag+gust;
@@ -257,6 +257,15 @@
           if(reach>a.reach){
             const k=a.reach/reach;
             a.x=q.x+xx*k;a.y=q.y+yy*k;a.z=q.z+zz*k;
+          }
+          if(pose){
+            const x=a.x,z=a.z;
+            pose.lower(a);
+            if(it===5&&(x!==a.x||z!==a.z)){
+              a.px+=(a.x-a.px)*friction;a.py+=(a.y-a.py)*friction;a.pz+=(a.z-a.pz)*friction;
+            }
+            a.y=clamp(a.y,4,pose.height+2);
+            continue;
           }
           const r=Math.sqrt(a.x*a.x+a.z*a.z)||.001;
           const limit=body.bound(a.x,a.y,a.z,true)+6;
@@ -283,7 +292,7 @@
       const clearance=Math.min(...nodes.map(a=>Math.hypot(a.x,a.z)-body.bound(a.x,a.y,a.z)));
       return {time,peak,mean:avg/count,clearance,seam:Math.max(...seams.map(([a,b])=>distance(a,b)))};
     }
-    return {nodes,faces,band,hem,seams,step,stats,cols,rows};
+    return {nodes,faces,band,hem,seams,step,stats,cols,rows,stitch};
   }
   const api={readLH,measurements,form,cloth,course};
   root.AltCloth=api;

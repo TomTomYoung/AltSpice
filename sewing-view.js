@@ -43,10 +43,18 @@
     const braid=new T.MeshStandardMaterial({color:0xeec174,side:T.DoubleSide});
     const belt=new T.MeshStandardMaterial({color:0x172f49,side:T.DoubleSide});
     const blouse=new T.MeshStandardMaterial({color:controls.shirtColor.value,side:T.DoubleSide,roughness:.8});
-    let top,topMesh,topPosition;
+    let top,topMesh,topPosition,outfit,walking=!!body.motion;
+    const runway=new T.GridHelper(4000,20,0x91a9b5,0xc5d3da);
+    const floor=new T.Mesh(new T.PlaneGeometry(5000,5000),new T.MeshBasicMaterial({color:0xd5e1e6}));
+    floor.rotation.x=-Math.PI/2;floor.position.y=-3;scene.add(runway,floor);
+    const order=body.faces.flat();
+    function gait(){
+      controls.walk.textContent=walking?'立ち止まる':'歩行開始';
+      controls.walk.setAttribute('aria-pressed',String(walking));
+    }
+    gait();
     function integrate(wind=0){
-      sim.step(wind);
-      top.step(wind);
+      outfit.step(wind,walking,Number(controls.speed.value));
     }
     let sim,cloth,position,stitches,frame,previous=0,carry=0,windTime=0,stopAt=0;
     function updateCamera(){
@@ -65,6 +73,13 @@
     resize.observe(host);
     function paint(){
       if(!sim||disposed)return;
+      const posed=outfit.pose;
+      runway.visible=floor.visible=!!posed;
+      disk.visible=base.visible=!posed;
+      if(posed)runway.position.z=-((posed.elapsed*body.belt*1.14)%200);
+      const attr=geometry.attributes.position;
+      for(let i=0;i<order.length;i++)attr.setXYZ(i,...outfit.vertices[order[i]]);
+      attr.needsUpdate=true;geometry.computeVertexNormals();
       const a=position.array;
       sim.nodes.forEach((v,i)=>{a[i*3]=v.x;a[i*3+1]=v.y;a[i*3+2]=v.z;});
       position.needsUpdate=true;
@@ -75,8 +90,8 @@
       stitches.visible=controls.wire.checked;
       renderer.render(scene,camera);
       const s=sim.stats();
-      controls.status.textContent=(s.time<.52?'縫合中':'着装')+'　脇の隙間 '+s.seam.toFixed(1)+
-        ' mm　最大伸び '+(100*s.peak).toFixed(1)+'%　'+s.time.toFixed(2)+' 秒';
+      controls.status.textContent=(s.time<.52?'縫合中':posed?'歩行 '+Math.round(posed.phase*100)+'%':'着装')+'　脇の隙間 '+s.seam.toFixed(1)+
+        ' mm　スカート最大伸び '+(100*s.peak).toFixed(1)+'%　'+s.time.toFixed(2)+' 秒';
       controls.status.classList.toggle('error',s.time>.75&&s.peak>.18);
     }
     function start(settle){
@@ -84,8 +99,10 @@
         scene.remove(cloth,stitches,topMesh);topMesh.geometry.dispose();
         cloth.geometry.dispose();stitches.geometry.dispose();stitches.material.dispose();
       }
-      sim=B.cloth(body,m,controls.fabric.value);
-      top=SewTop.mesh(body,m,controls.fabric.value);
+      if(settle)walking=false;
+      gait();
+      outfit=SewWalk.outfit(body,m,controls.fabric.value);
+      sim=outfit.skirt;top=outfit.top;
       const shirt=new T.BufferGeometry();
       topPosition=new T.BufferAttribute(new Float32Array(3*top.nodes.length),3);
       shirt.setAttribute('position',topPosition);
@@ -136,7 +153,7 @@
         let dirty=false;
         while(carry>=1/120){
           integrate(windTime>0?3200:0);
-          if(--stopAt===0){run=false;controls.pause.textContent='再生';dirty=true;carry=0;break;}
+          if(!walking&&--stopAt===0){run=false;controls.pause.textContent='再生';dirty=true;carry=0;break;}
           windTime-=1/120;
           carry-=1/120;dirty=true;
         }
@@ -159,6 +176,11 @@
       if(!run&&!stopAt) stopAt=180;
       run=!run;controls.pause.textContent=run?'一時停止':'再生';
     };
+    controls.profile.onclick=()=>{yaw=Math.PI/2;pitch=.03;updateCamera();paint();};
+    controls.walk.onclick=()=>{
+      if(!body.motion)return;
+      walking=!walking;run=true;stopAt=150;controls.pause.textContent='一時停止';gait();
+    };
     controls.replay.onclick=()=>start(false);
     controls.settle.onclick=()=>start(true);
     controls.wind.onclick=()=>{windTime=.52;stopAt=240;run=true;controls.pause.textContent='一時停止';};
@@ -178,7 +200,7 @@
         const lines=['# AltSpice, metres, Y up','o Body'];
         const v=p=>lines.push('v '+p.map(x=>(x/1000).toFixed(8)).join(' '));
         const f=(tri,off)=>lines.push('f '+tri.map(i=>i+off+1).join(' '));
-        body.vertices.forEach(v);
+        outfit.vertices.forEach(v);
         body.faces.forEach(tri=>f(tri,0));
         lines.push('o Skirt');
         sim.nodes.forEach(a=>v([a.x,a.y,a.z]));

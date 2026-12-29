@@ -149,7 +149,7 @@
             const alpha=Math.min(1,Math.max(0,(a.y-r[1])/(el[1]-r[1])));
             const max=Math.abs(r[0]+alpha*(el[0]-r[0]))-9;
             if(a.j>=ar&&Math.abs(a.x)>Math.abs(r[0])*.7&&a.y>r[1]-14)a.y=r[1]-14;
-            if(Math.abs(a.z-r[2]*.15)<65&&a.y<r[1]+15)
+            if(Math.abs(a.z-r[2])<65&&a.y<r[1]+15)
               a.x=Math.sign(a.x)*Math.min(max,Math.abs(a.x));
           }
         }
@@ -165,11 +165,12 @@
   }
   // Convex cross sections of the torso. A short slab captures corners between courses.
   const normals=Array.from({length:24},(_,i)=>[Math.sin(2*PI*i/24),Math.cos(2*PI*i/24)]);
-  function collider(v,b,level){
-    const lo=b.belt-350,dy=12,count=Math.ceil((level+90-lo)/dy);
+  function collider(v,b,level,lower=false){
+    const margin=lower?16:10;
+    const lo=lower?0:b.belt-350,dy=lower?14:12,count=Math.ceil((level+90-lo)/dy);
     const slices=new Float64Array(count*24).fill(-1e6);
     const edges=b.edges.slice();
-    if(v.length===187){
+    if(v.length===187&&!lower){
       for(const face of b.faces){
         if(!face.some(i=>i>=45&&i<=48||i>=139&&i<=142))continue;
         if(face.some(i=>i>=49&&i<=77||i>=143&&i<=171))continue;
@@ -179,9 +180,9 @@
     for(const [i,j] of edges){
       let a=v[i],c=v[j];
       if(a[1]>c[1]){const t=a;a=c;c=t;}
-      const h=c[1]-a[1],first=Math.max(0,Math.ceil((a[1]-lo-10)/dy)),last=Math.min(count-1,Math.floor((c[1]-lo+10)/dy));
+      const h=c[1]-a[1],first=Math.max(0,Math.ceil((a[1]-lo-margin)/dy)),last=Math.min(count-1,Math.floor((c[1]-lo+margin)/dy));
       for(let k=first;k<=last;k++){
-        const y=lo+k*dy,t=h?Math.max(0,(y-10-a[1])/h):0,u=h?Math.min(1,(y+10-a[1])/h):1;
+        const y=lo+k*dy,t=h?Math.max(0,(y-margin-a[1])/h):0,u=h?Math.min(1,(y+margin-a[1])/h):1;
         const x=a[0]+(c[0]-a[0])*t,z=a[2]+(c[2]-a[2])*t;
         const X=a[0]+(c[0]-a[0])*u,Z=a[2]+(c[2]-a[2])*u;
         for(let l=0;l<24;l++){
@@ -218,9 +219,10 @@
         const d=n[0]*a.x+n[1]*a.z-slices[off+i];
         if(d>best){best=d;axis=i;}
       }
-      if(best<9){
+      const padding=lower&&a.y<b.belt*.75?14:9;
+      if(best<padding){
         if(upper)a.z+=(9-best)/normals[axis][1];
-        else {a.x+=normals[axis][0]*(9-best);a.z+=normals[axis][1]*(9-best);}
+        else {a.x+=normals[axis][0]*(padding-best);a.z+=normals[axis][1]*(padding-best);}
       }
     };
   }
