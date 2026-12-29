@@ -76,3 +76,7 @@ node tools/standalone.js
 ローカルでは `dynamics.html` を開きます。回帰試験は `node tests/contact.test.js` または `node tests/solid.test.js` で実行できます。
 
 [歯と爪の三次元接触応力解析](https://tomtomyoung.github.io/library/clock-dynamics/#clock-fem) は原寸の改訂Bで計算した結果です。各機種の基準条件で4姿勢を解き、接触付近の分割を6段階に変えています。[再計算コード](https://github.com/TomTomYoung/tomtomyoung.github.io/tree/master/tools/altspice/clocks/fem) から各要素の応力テンソルも出力できます。
+
+## 機械要素実験室
+
+[ねじ・ボルト・ナット・歯車](https://tomtomyoung.github.io/AltSpice/elements.html) で日米の呼び径、断面、製造公差を比較できます。S0.3 と 0.30 UNM の比較にも対応します。[計算範囲とテスト](docs/ELEMENTS.md)

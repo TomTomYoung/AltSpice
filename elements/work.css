@@ -1,0 +1,23 @@
+.jump,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;margin:0 0 14px}
+.jump a{font-weight:bold;text-decoration:none;border-bottom:1px solid #88a6a2;font-size:14px}
+.jump a:last-child{margin-left:auto}
+#mini{margin-top:12px}#mini button,.work button{padding:5px 9px;font-size:14px;color:var(--teal)}
+#switchNote{color:var(--rust)}
+.work{font-variant-numeric:tabular-nums;scroll-margin-top:12px}
+.work h2{margin-bottom:12px}.work p{max-width:80ch}
+.work .frame{overflow:auto;margin:12px 0}
+.work table{min-width:490px;width:100%}.work th,.work td{white-space:nowrap;padding:8px 12px;text-align:right}.work th:first-child,.work td:first-child{text-align:left}
+.work tbody tr:nth-child(even){background:#f1f6f4}.work .warn,.work .bad{color:#a33e18}
+.work .good{color:#00645c}.work .hold{color:#825a05}
+.work .banner{border-left:4px solid var(--teal);background:#e3f2ed;padding:13px 16px;margin:16px 0;font-size:16px}
+.work .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(154px,1fr));gap:10px;margin:10px 0}
+.work input,.work select{width:100%;padding:6px;min-width:0;max-width:100%}
+.work :invalid{border-color:#bc642b}
+.work .inline{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
+.work .inline select{width:auto}.work .math{overflow-wrap:anywhere}
+.work small,.work .small{font-size:13px}.range{display:block;position:relative;background:#eaf0ef;height:10px;border-radius:3px;min-width:120px}
+.range i{display:block;background:#127975;height:100%;border-radius:3px;position:absolute}
+.range i+ i{background:#ce692a}
+.work svg{max-width:100%;height:auto;display:block}
+@media(max-width:600px){.jump{gap:8px 11px}.jump a{font-size:12px}.work .fields{grid-template-columns:repeat(2,minmax(0,1fr))}.work .frame td,.work .frame th{padding:6px;font-size:13px}.work h2{font-size:21px}.work .frame{border-right:1px solid #bcc}}
+@media print{.jump,#mini,.actions{display:none}.work .frame{overflow:visible}.work .frame td,.work .frame th{font-size:9px;padding:3px}.work tr{break-inside:avoid}.work input{border:0}}
