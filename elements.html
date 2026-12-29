@@ -18,7 +18,7 @@
 <body id="top">
 <nav><b>AltSpice　<i>MECHANICS</i></b><a href="#output">計算式</a><a href="#counts">項目数</a><a href="#history">歴史</a><a href="#standards">日米規格</a><a href="#sources">出典</a></nav>
 <header><h1>ねじ・ボルト・ナット・歯車</h1><p>ねじを5回まわすと、何 mm 進むか。歯幅を2倍にすると、歯にかかる応力はどう変わるか。</p></header>
-<main><div class="jump"><a href="#tolerance">01　製造公差 ↓</a><a href="./#solid">AltSpice 本体 ↗</a></div>
+<main><div class="jump"><a href="#tolerance">01　製造公差 ↓</a><a href="#fatigue">02　疲労寿命 ↓</a><a href="./#solid">AltSpice 本体 ↗</a></div>
 <div id="chap" role="group" aria-label="部品を選ぶ"><button><span>01</span>ねじ・小ねじ</button><button><span>02</span>六角ボルト</button><button><span>03</span>六角ナット</button><button><span>04</span>平歯車</button></div>
 <div class="lab">
 <div class="panel">
@@ -36,7 +36,7 @@
 <div id="lesson"></div>
 <div class="export"><button class="primary" id="json">AltSpice 設計を保存</button><button id="glb">3D模型を保存 · GLB</button><button id="svg">寸法図を保存 · SVG</button><a href="https://tomtomyoung.github.io/AltSpice/#solid" target="_blank" rel="noopener">3D設計を開く ↗</a></div>
 <p class="small" id="note"></p><p id="saved" class="small" role="status"></p>
-<div id="analysis"><section class="read work" id="tolerance"></section></div><section class="read" id="output"></section>
+<div id="analysis"><section class="read work" id="tolerance"></section><section class="read work" id="fatigue"></section></div><section class="read" id="output"></section>
 <section class="read" id="counts">
 <a class="up" href="#top">実験に戻る ↑</a>
 <div class="eyebrow">DESIGN VARIABLES</div><h2>何個の値があれば、何が決まるか</h2>
@@ -121,5 +121,6 @@
 <script src="elements/core.js"></script>
 <script src="elements/draw.js"></script>
 <script src="elements/analysis.js"></script>
+<script src="elements/fatigue.js"></script>
 <script src="elements/lab.js"></script>
 </body></html>
