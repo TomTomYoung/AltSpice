@@ -292,7 +292,7 @@
       const clearance=Math.min(...nodes.map(a=>Math.hypot(a.x,a.z)-body.bound(a.x,a.y,a.z)));
       return {time,peak,mean:avg/count,clearance,seam:Math.max(...seams.map(([a,b])=>distance(a,b)))};
     }
-    return {nodes,faces,band,hem,seams,step,stats,cols,rows,stitch};
+    return {nodes,faces,band,hem,seams,step,stats,cols,rows,stitch,resume(t){time=t;}};
   }
   const api={readLH,measurements,form,cloth,course};
   root.AltCloth=api;

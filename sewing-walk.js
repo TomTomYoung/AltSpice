@@ -136,19 +136,96 @@
       envelope=SewTop.collider(vertices,body,body.belt+105,true);
       return pose;
     }
-    return {advance,vertices,pose};
+    return {advance,vertices,pose,resume(t){elapsed=t;blend=1;}};
+  }
+  // The top is the outer shell. Each horizontal slab of skirt particles
+  // forms a 32-plane convex proxy. The vertical overlap covers one row
+  // of triangles plus the uncertainty from rounding to the nearest slab.
+  function layers(top,skirt){
+    const count=32,h=10;
+    const nx=Float64Array.from({length:count},(_,i)=>Math.cos(i*2*Math.PI/count));
+    const nz=Float64Array.from({length:count},(_,i)=>Math.sin(i*2*Math.PI/count));
+    let supports=new Float64Array(0),owners=new Int32Array(0);
+    const reaction=new Float64Array(3*skirt.nodes.length);
+    return function solve(){
+      let low=Infinity,high=-Infinity;
+      for(const p of top.nodes)low=Math.min(low,p.y);
+      for(const p of skirt.nodes)high=Math.max(high,p.y);
+      const rows=Math.ceil((high-low+30)/h)+1;
+      if(rows<=0)return 0;
+      if(supports.length<rows*count){
+        supports=new Float64Array((rows+8)*count);owners=new Int32Array(supports.length);
+      }
+      supports.fill(-Infinity,0,rows*count);
+      reaction.fill(0);
+      for(let i=0;i<skirt.nodes.length;i++){
+        const p=skirt.nodes[i];
+        const first=Math.max(0,Math.ceil((p.y-low-26)/h));
+        const last=Math.min(rows-1,Math.floor((p.y-low+26)/h));
+        if(last<first)continue;
+        for(let j=0;j<count;j++){
+          const d=p.x*nx[j]+p.z*nz[j];
+          for(let r=first*count+j;r<=last*count+j;r+=count){
+            if(d>supports[r]){supports[r]=d;owners[r]=i;}
+          }
+        }
+      }
+      let contacts=0;
+      for(const p of top.nodes){
+        if(!p.w)continue;
+        const offset=Math.round((p.y-low)/h)*count;
+        if(offset>=rows*count||supports[offset]===-Infinity)continue;
+        let distance=-Infinity,k=0;
+        for(let j=0;j<count;j++){
+          const d=p.x*nx[j]+p.z*nz[j]-supports[offset+j];
+          if(d>distance){distance=d;k=j;}
+        }
+        if(distance>=6)continue;
+        const i=owners[offset+k],q=skirt.nodes[i],x=nx[k],z=nz[k],depth=6-distance;
+        contacts++;
+        // Correct the outer surface now. Transfer a bounded reaction to the
+        // inner layer in the next Verlet step, before its body constraints.
+        p.x+=depth*x;p.z+=depth*z;
+        p.px+=depth*x*.83;p.pz+=depth*z*.83;
+        if(q.w){
+          const tangent=(p.z-p.pz-q.z+q.pz)*x-(p.x-p.px-q.x+q.px)*z;
+          const friction=Math.min(.12,.04*depth),normal=Math.min(.45,.18*depth);
+          const dy=(p.y-p.py-q.y+q.py)*friction;
+          p.px-=z*tangent*friction;p.pz+=x*tangent*friction;p.py+=dy;
+          reaction[3*i]+=normal*x+tangent*friction*z;
+          reaction[3*i+1]-=dy;
+          reaction[3*i+2]+=normal*z-tangent*friction*x;
+        }
+      }
+      for(let i=0;i<skirt.nodes.length;i++){
+        const r=i*3,x=reaction[r],y=reaction[r+1],z=reaction[r+2];
+        if(x||y||z){
+          const a=skirt.nodes[i],scale=.45/Math.max(.45,Math.hypot(x,y,z));
+          a.px+=scale*x;a.py+=scale*y;a.pz+=scale*z;
+        }
+      }
+      top.stitch();
+      return contacts;
+    };
   }
   function outfit(body,m,material){
     const skirt=AltCloth.cloth(body,m,material),top=SewTop.mesh(body,m,material);
     const playerState=player(body,top);
-    let steps=0,pose=null;
-    function step(wind=0,walk=false,speed=1){
+    const solve=layers(top,skirt);
+    let steps=0,pose=null,contacts=0;
+    function step(wind=0,walk=false,speed=1,contact=true){
       steps++;
       pose=playerState.advance(speed/120,walk&&steps>70);
       skirt.step(wind,pose);
       top.step(wind,pose);
+      contacts=contact&&steps>=63?solve():0;
     }
-    return {skirt,top,step,get vertices(){return playerState.vertices;},get pose(){return pose;},get steps(){return steps;}};
+    function resume(t){
+      steps=120;skirt.resume(1);
+      playerState.resume(t);
+      pose=playerState.pose;
+    }
+    return {skirt,top,step,resume,get contacts(){return contacts;},get vertices(){return playerState.vertices;},get pose(){return pose;},get steps(){return steps;}};
   }
-  root.SewWalk={readGLB,player,outfit};
+  root.SewWalk={readGLB,player,outfit,layers};
 })(globalThis,THREE,AltCAD);
