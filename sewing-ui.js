@@ -58,6 +58,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       </div>
     </div>
     <div class="sew-bottom">
+      <button id="sew-print">A4 分割印刷</button>
       <button id="sew-svg">実寸 SVG</button>
       <button id="sew-dxf">DXF</button>
       <button id="sew-apply">製図へ反映</button>
@@ -92,6 +93,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     dialog.querySelectorAll('[data-custom]').forEach(e=>e.hidden=!custom());
     dialog.querySelectorAll('[data-sample]').forEach(e=>e.hidden=custom());
     result=null;
+    $('print').disabled=true;
+    $('print').textContent='A4 分割印刷';
     $('info').textContent='';
     $('paper').replaceChildren();
     try {
@@ -117,6 +120,11 @@ document.addEventListener('DOMContentLoaded',()=>{
         S.sizes[m.size+2]+'　胴 '+(m.waist+m.easeW)+'　腰 '+(m.hip+m.easeH)+'　丈 '+m.length+' mm';
       $('note').textContent=custom()?'選択した線を残して裁断線を追加します。':settings.compare?'色別の破線は比較用の裁断線です。選択サイズだけを出力します。':'反映すると製図が切り替わります。「戻す」で元の図面に戻せます。';
       result=r;
+      try {
+        const tiles=S.tiles(r.items);
+        $('print').textContent='A4 分割印刷　'+tiles.length+'枚';
+        $('print').disabled=false;
+      }catch(e){$('note').textContent=e.message;}
     } catch(e){$('note').textContent=e.message;}
     $('note').classList.toggle('error',!result);
     for(const id of ['apply','svg','dxf','save']) $(id).disabled=!result;
@@ -128,6 +136,54 @@ document.addEventListener('DOMContentLoaded',()=>{
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),10000);
   }
+  function printHTML(r){
+    const pages=S.tiles(r.items), drawing=render(r.items);
+    const name=custom()?'製図':S.sizes[r.measure.size+2]+'　丈 '+r.measure.length+' mm';
+    const content=pages.map(({x,y,w,h,col,row,cols,rows},i)=>{
+      const sheet=C.svg('svg',{xmlns:'http://www.w3.org/2000/svg',viewBox:'0 0 210 297',width:'210mm',height:'297mm'});
+      const ink='#163651';
+      const text=(x,y,value,size=3.4)=>{
+        const t=C.svg('text',{x,y,fill:ink,'font-size':size});
+        t.textContent=value;
+        sheet.append(t);
+      };
+      const line=(d,color=ink,width=.25)=>sheet.append(C.svg('path',{d,stroke:color,'stroke-width':width,fill:'none'}));
+      text(12,16,'AltSpice   /   '+name+'     '+(row+1)+' 行 '+(col+1)+' 列     '+(i+1)+' / '+pages.length,4);
+      text(145,12,'確認線　50 mm');
+      line('M145 16h50M145 14v4M195 14v4',ink,.4);
+      const part=drawing.cloneNode(true);
+      for(const [key,value] of Object.entries({x:12,y:22,width:w,height:h,viewBox:[x,y,w,h].join(' '),overflow:'hidden'}))
+        part.setAttribute(key,value);
+      sheet.append(part);
+      sheet.append(C.svg('rect',{x:12,y:22,width:w,height:h,fill:'none',stroke:'#97a5ac','stroke-width':.15}));
+      // Shared crosses are printed in both tiles, in identical model coordinates.
+      for(const a of [17,193]) for(const b of [27,269])
+        line('M'+(a-3)+' '+b+'h6M'+a+' '+(b-3)+'v6','#645582');
+      const guide=d=>sheet.append(C.svg('path',{d,stroke:'#645582','stroke-dasharray':'2 1','stroke-width':.2}));
+      if(col>0) guide('M22 22v252');
+      if(row>0) guide('M12 32h186');
+      text(12,282,rows+' 行 × '+cols+' 列　｜　倍率 100%　｜　枠の外を切り、隣の十字を重ねる（重なり 10 mm）');
+      return '<section>'+sheet.outerHTML+'</section>';
+    });
+    return '<!doctype html><html lang="ja"><meta charset="utf-8"><title>AltSpice 型紙 A4</title><style>'+
+      '@page{size:210mm 297mm;margin:0}body{margin:0;font-family:sans-serif}section{width:210mm;height:297mm;break-after:page;overflow:hidden}section:last-child{break-after:auto}svg{display:block}</style><body>'+content.join('')+'</body></html>';
+  }
+  $('print').onclick=()=>{
+    const frame=document.createElement('iframe');
+    frame.id='sew-pages';
+    frame.title='型紙 A4 印刷';
+    frame.style.cssText='position:fixed;left:-300mm;top:0;width:210mm;height:297mm;border:0';
+    frame.onload=async()=>{
+      const win=frame.contentWindow;
+      await win.document.fonts.ready;
+      win.focus();
+      win.print();
+    };
+    $('pages')?.remove();
+    frame.srcdoc=printHTML(result);
+    dialog.append(frame);
+    $('note').textContent='A4 縦・倍率 100%・余白なしで印刷し、確認線が 50 mm か測ってください。';
+  };
   $('save').onclick=()=>save('Skirt.json',JSON.stringify({format:'AltSpice-Skirt-1',settings},null,2));
   $('read').onclick=()=>$('file').click();
   $('file').onchange=async()=>{

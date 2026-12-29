@@ -187,7 +187,17 @@
     }
     return C.valid(d);
   }
-  const api={grade,sizes,flatten,chain,offset,defaults,pattern,panel,documentFor,layers,len};
+  // 186 x 252 printable pattern window with 10 mm shared between neighbours.
+  function tiles(items){
+    const [x,y,X,Y]=C.bounds(items),w=186,h=252,dx=w-10,dy=h-10;
+    const cols=Math.max(1,Math.ceil((X-x+8-10)/dx)),rows=Math.max(1,Math.ceil((Y-y+8-10)/dy));
+    check(cols*rows<=100,'100枚を超えます。輪郭を小分けにしてください。');
+    return Array.from({length:cols*rows},(_,i)=>{
+      const col=i%cols,row=Math.floor(i/cols);
+      return {col,row,cols,rows,w,h,x:x-4+col*dx,y:y-4+row*dy};
+    });
+  }
+  const api={tiles,grade,sizes,flatten,chain,offset,defaults,pattern,panel,documentFor,layers,len};
   root.AltSew=api;
   if(typeof module!=='undefined') module.exports=api;
 })(globalThis,globalThis.AltCAD);
