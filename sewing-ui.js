@@ -32,6 +32,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         <label>上衣の色<input id="sew-shirtColor" type="color" value="#263f63"></label>
         <label>スカートの色<input id="sew-color" type="color" value="#137f83"></label>
         <label>上衣とスカートの衝突<input type="checkbox" id="sew-contact" checked></label>
+        <label>同じ布の折り返しの衝突<input type="checkbox" id="sew-self" checked></label>
         <label>布の網目<input type="checkbox" id="sew-wire"></label>
         <div class="sew-buttons"><button id="sew-replay">縫い直す</button><button id="sew-pause">一時停止</button><button id="sew-wind">風を送る</button>
         <button id="sew-settle">1.5 秒後を表示</button><button id="sew-front">正面</button><button id="sew-zoom">腰を拡大</button></div>
@@ -141,7 +142,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     models.set(name,obj);
     $('model').add(new Option(name,name));
   }
-  const controls=Object.fromEntries(['walk','speed','profile','how','fabric','shirtColor','color','contact','mode','wire','pause','wind','zoom','front','replay','settle','status'].map(k=>[k,$(k)]));
+  const controls=Object.fromEntries(['walk','speed','profile','how','fabric','shirtColor','color','self','contact','mode','wire','pause','wind','zoom','front','replay','settle','status'].map(k=>[k,$(k)]));
   function switchMode(on){
     fitting=on;
     for(const id of ['fittools','fitbar','stage','status']) $(id).hidden=!on;
