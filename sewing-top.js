@@ -151,6 +151,20 @@
             if(a.j>=ar&&Math.abs(a.x)>Math.abs(r[0])*.7&&a.y>r[1]-14)a.y=r[1]-14;
             if(Math.abs(a.z-r[2])<65&&a.y<r[1]+15)
               a.x=Math.sign(a.x)*Math.min(max,Math.abs(a.x));
+            if(body.belt<.31*body.height&&a.j<=ar+2&&(a.i<4||a.i>cols-4)){
+              const rear=v[a.x>0?47:141];
+              const flank=v[a.x>0?32:131];
+              const inside=Math.min(Math.abs(rear[0]),Math.abs(r[0]));
+              if(a.j>=ar)a.y=Math.min(a.y,Math.min(r[1],rear[1])-18);
+              if(a.j>=ar&&a.y>Math.min(r[1],rear[1])-50)
+                a.x=Math.sign(a.x)*Math.min(Math.abs(a.x),inside-7);
+              if(a.j>=ar&&Math.abs(a.z-flank[2])<52)
+                a.x=Math.sign(a.x)*Math.max(Math.abs(a.x),Math.abs(flank[0])+6);
+              if(a.j===ar-1){
+                const end=a.side===1?r:rear;
+                if(a.side*(a.z-end[2])<17)a.z=end[2]+a.side*17;
+              }
+            }
           }
         }
         stitch();
@@ -169,7 +183,10 @@
     const margin=lower?16:10;
     const lo=lower?0:b.belt-350,dy=lower?14:12,count=Math.ceil((level+90-lo)/dy);
     const slices=new Float64Array(count*24).fill(-1e6);
-    const edges=b.edges.slice();
+    // On short torsos the chin drops to shoulder height. Exclude head
+    // edges from the torso hull so its silhouette cannot pull the collar up.
+    const compact=v.length===187&&b.belt<.31*b.height;
+    const edges=compact&&!lower?b.edges.filter(pair=>pair.every(i=>(i<78||i>104)&&i<172)):b.edges.slice();
     if(v.length===187&&!lower){
       for(const face of b.faces){
         if(!face.some(i=>i>=45&&i<=48||i>=139&&i<=142))continue;

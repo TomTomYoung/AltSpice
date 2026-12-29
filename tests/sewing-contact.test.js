@@ -1,0 +1,31 @@
+'use strict';
+const assert=require('node:assert/strict');
+globalThis.THREE={};
+require('../cad-geometry');require('../cad-io');
+require('../sewing');require('../sewing-top');require('../sewing-cloth');require('../sewing-walk');
+const p=(x,y,z,w=1)=>({x,y,z,w,px:x,py:y,pz:z});
+const inner={nodes:[p(-10,0,-10),p(-10,0,10),p(10,0,10),p(10,0,-10)]};
+const outer={nodes:[p(9,0,1),p(6,50,0),p(8,0,2,0)],stitch(){}};
+const solve=SewWalk.layers(outer,inner);
+assert.equal(solve(),1);
+assert.equal(outer.nodes[0].x,16);
+assert.equal(outer.nodes[1].x,6);
+assert.equal(outer.nodes[2].x,8);
+assert(inner.nodes.some(n=>n.px>n.x),'reaction to moving skirt');
+assert.equal(solve(),0);
+for(const a of inner.nodes)a.x+=4;
+assert.equal(solve(),1);
+assert.equal(outer.nodes[0].x,20);
+const b=AltCloth.form();
+const m={...AltCloth.measurements(b),...SewTop.measure(b)};
+const garment=SewWalk.outfit(b,m,'cotton');
+for(let i=0;i<85;i++)garment.step(i>72?3200:0);
+assert(garment.contacts>0);
+assert.equal(garment.skirt.stats().seam,0);
+assert.equal(garment.top.stats().gap,0);
+garment.step(0,false,1,false);
+assert.equal(garment.contacts,0);
+for(const mesh of [garment.skirt,garment.top]){
+  assert(mesh.nodes.every(a=>[a.x,a.y,a.z,a.px,a.py,a.pz].every(Number.isFinite)));
+}
+console.log('Moving layers, height culling, pins, reaction, wind, seam and toggle OK');

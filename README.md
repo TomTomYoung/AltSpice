@@ -84,3 +84,5 @@ node tools/standalone.js
 ## 洋裁・型紙
 
 [洋裁を開く](https://tomtomyoung.github.io/AltSpice/#sewing) または「製図 → 洋裁・型紙」でスカートの半身を開きます。自分の図面では縫い線を選択してから同じボタンを押します。[操作と計算](docs/SEWING.md)
+
+「上衣・前身頃」「上衣・後身頃」を選ぶとノースリーブの型紙を編集できます。[3D 試着](https://tomtomyoung.github.io/AltSpice/#fitting) で LH-187-Kit の Game から Walk 入りの GLB を読み込むと、肩と腰に合わせて上衣とスカートを動かし、布同士の接触を計算します。人形データは別途必要です。

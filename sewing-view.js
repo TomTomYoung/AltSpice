@@ -1,6 +1,51 @@
 // WebGL preview uses the same scene units and seam-index pairs as the solver.
 (function(root,T,B){
   'use strict';
+  // Optional, local playback of previously simulated positions. Coordinates
+  // are in half millimetres, with an escape for deltas outside a signed byte.
+  function recording(body,m,outfit){
+    const data=root.SewPlayback?.[body.name];
+    if(!data||!body.motion||Object.entries(data.m).some(([k,v])=>k!=='level'&&m[k]!==v))return;
+    const points=outfit.top.nodes.concat(outfit.skirt.nodes);
+    const n=(body.vertices.length+points.length)*3;
+    const raw=Uint8Array.from(atob(data.bin),c=>c.charCodeAt(0));
+    const v=new DataView(raw.buffer);
+    const count=data.hits.length;
+    if(data.n!==n||count<2)return;
+    const frames=new Float32Array(count*n);
+    let p=0;
+    for(let i=0;i<frames.length;i++){
+      const delta=i>=n?v.getInt8(p++):-128;
+      if(delta===-128){frames[i]=v.getInt16(p,true)*.5;p+=2;}
+      else frames[i]=frames[i-n]+delta*.5;
+    }
+    let elapsed=0,hits=0;
+    const pose={elapsed:0,phase:0};
+    function set(t){
+      elapsed=t;
+      const phase=t/body.motion.duration%1;
+      const u=phase*count,i=Math.floor(u),s=u-i;
+      pose.elapsed=t+data.phase*body.motion.duration;
+      pose.phase=(phase+data.phase)%1;
+      hits=data.hits[Math.round(u)%count];
+      const a=i*n,b=((i+1)%count)*n;
+      let j=0;
+      function next(){
+        const k=j++;
+        return frames[a+k]*(1-s)+frames[b+k]*s;
+      }
+      for(const r of outfit.vertices){r[0]=next();r[1]=next();r[2]=next();}
+      for(const r of points){r.x=next();r.y=next();r.z=next();}
+    }
+    function resume(){
+      const t=elapsed+body.motion.duration;
+      set(t-1/120);
+      for(const r of points){r.px=r.x;r.py=r.y;r.pz=r.z;}
+      set(t);outfit.resume(pose.elapsed);
+    }
+    set(0);
+    return {pose,advance(dt){set(elapsed+dt);},resume,get hits(){return hits;}};
+  }
   function view(host,body,m,controls){
     const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
     const canvas=renderer.domElement,scene=new T.Scene(),camera=new T.OrthographicCamera();
@@ -53,8 +98,13 @@
       controls.walk.setAttribute('aria-pressed',String(walking));
     }
     gait();
+    let clip=null;
+    function live(){
+      if(clip){clip.resume();clip=null;}
+      controls.mode.textContent='上下の布を計算中';
+    }
     function integrate(wind=0){
-      outfit.step(wind,walking,Number(controls.speed.value));
+      outfit.step(wind,walking,Number(controls.speed.value),controls.contact.checked);
     }
     let sim,cloth,position,stitches,frame,previous=0,carry=0,windTime=0,stopAt=0;
     function updateCamera(){
@@ -73,7 +123,7 @@
     resize.observe(host);
     function paint(){
       if(!sim||disposed)return;
-      const posed=outfit.pose;
+      const posed=clip?.pose||outfit.pose;
       runway.visible=floor.visible=!!posed;
       disk.visible=base.visible=!posed;
       if(posed)runway.position.z=-((posed.elapsed*body.belt*1.14)%200);
@@ -89,12 +139,18 @@
       topMesh.geometry.computeVertexNormals();
       stitches.visible=controls.wire.checked;
       renderer.render(scene,camera);
+      const contact=controls.contact.checked?'　布の接触 '+(clip?clip.hits:outfit.contacts)+' 点':'　布の衝突なし';
+      if(clip){
+        controls.status.textContent='歩行 '+Math.round(clip.pose.phase*100)+'%'+contact+'　綿';
+        controls.status.classList.remove('error');
+        return;
+      }
       const s=sim.stats();
       controls.status.textContent=(s.time<.52?'縫合中':posed?'歩行 '+Math.round(posed.phase*100)+'%':'着装')+'　脇の隙間 '+s.seam.toFixed(1)+
-        ' mm　スカート最大伸び '+(100*s.peak).toFixed(1)+'%　'+s.time.toFixed(2)+' 秒';
+        ' mm　スカート最大伸び '+(100*s.peak).toFixed(1)+'%　'+s.time.toFixed(2)+' 秒'+contact;
       controls.status.classList.toggle('error',s.time>.75&&s.peak>.18);
     }
-    function start(settle){
+    function start(settle,preview=false){
       if(cloth){
         scene.remove(cloth,stitches,topMesh);topMesh.geometry.dispose();
         cloth.geometry.dispose();stitches.geometry.dispose();stitches.material.dispose();
@@ -103,6 +159,8 @@
       gait();
       outfit=SewWalk.outfit(body,m,controls.fabric.value);
       sim=outfit.skirt;top=outfit.top;
+      clip=preview&&walking&&controls.contact.checked&&controls.fabric.value==='cotton'?recording(body,m,outfit):null;
+      controls.mode.textContent=clip?'計算済みの歩行を再生':'上下の布を計算中';
       const shirt=new T.BufferGeometry();
       topPosition=new T.BufferAttribute(new Float32Array(3*top.nodes.length),3);
       shirt.setAttribute('position',topPosition);
@@ -148,7 +206,9 @@
     function tick(now){
       if(disposed) return;
       frame=requestAnimationFrame(tick);
-      if(run){
+      if(run&&clip){
+        clip.advance(Math.min(.12,(now-(previous||now))/1000)*Number(controls.speed.value));paint();
+      }else if(run){
         carry+=Math.min(.045,(now-(previous||now))/1000);
         let dirty=false;
         while(carry>=1/120){
@@ -179,11 +239,12 @@
     controls.profile.onclick=()=>{yaw=Math.PI/2;pitch=.03;updateCamera();paint();};
     controls.walk.onclick=()=>{
       if(!body.motion)return;
-      walking=!walking;run=true;stopAt=150;controls.pause.textContent='一時停止';gait();
+      live();walking=!walking;run=true;stopAt=150;controls.pause.textContent='一時停止';gait();
     };
     controls.replay.onclick=()=>start(false);
     controls.settle.onclick=()=>start(true);
-    controls.wind.onclick=()=>{windTime=.52;stopAt=240;run=true;controls.pause.textContent='一時停止';};
+    controls.contact.onchange=()=>{live();paint();};
+    controls.wind.onclick=()=>{live();windTime=.52;stopAt=240;run=true;controls.pause.textContent='一時停止';};
     controls.zoom.onclick=()=>{
       zoom=zoom===1?Math.min(4,body.height*.75/m.length):1;
       controls.zoom.textContent=zoom===1?'腰を拡大':'全身';updateCamera();paint();
@@ -194,7 +255,7 @@
     controls.shirtColor.oninput=()=>{blouse.color.set(controls.shirtColor.value);paint();};
     controls.wire.onchange=()=>{blouse.wireframe=fabric.wireframe=controls.wire.checked;paint();};
     blouse.wireframe=fabric.wireframe=controls.wire.checked;
-    updateCamera();start(false);frame=requestAnimationFrame(tick);
+    updateCamera();start(false,true);frame=requestAnimationFrame(tick);
     return {
       exportOBJ(){
         const lines=['# AltSpice, metres, Y up','o Body'];

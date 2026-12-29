@@ -31,6 +31,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         <label>生地の近似<select id="sew-fabric"><option value="cotton">綿</option><option value="silk">絹</option><option value="denim">デニム</option></select></label>
         <label>上衣の色<input id="sew-shirtColor" type="color" value="#263f63"></label>
         <label>スカートの色<input id="sew-color" type="color" value="#137f83"></label>
+        <label>上衣とスカートの衝突<input type="checkbox" id="sew-contact" checked></label>
         <label>布の網目<input type="checkbox" id="sew-wire"></label>
         <div class="sew-buttons"><button id="sew-replay">縫い直す</button><button id="sew-pause">一時停止</button><button id="sew-wind">風を送る</button>
         <button id="sew-settle">1.5 秒後を表示</button><button id="sew-front">正面</button><button id="sew-zoom">腰を拡大</button></div>
@@ -98,7 +99,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         <div id="sew-note" role="status"></div>
       </div>
     </div>
-    <div id="sew-fitbar" class="sew-bottom" hidden><span>上下の布を計算</span>
+    <div id="sew-fitbar" class="sew-bottom" hidden><span id="sew-mode">上下の布を計算</span>
       <button id="sew-export">着装 OBJ</button><button id="sew-flat">型紙を見る</button></div>
     <div class="sew-bottom" id="sew-actions">
       <button id="sew-print">A4 分割印刷</button>
@@ -140,7 +141,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     models.set(name,obj);
     $('model').add(new Option(name,name));
   }
-  const controls=Object.fromEntries(['walk','speed','profile','how','fabric','shirtColor','color','wire','pause','wind','zoom','front','replay','settle','status'].map(k=>[k,$(k)]));
+  const controls=Object.fromEntries(['walk','speed','profile','how','fabric','shirtColor','color','contact','mode','wire','pause','wind','zoom','front','replay','settle','status'].map(k=>[k,$(k)]));
   function switchMode(on){
     fitting=on;
     for(const id of ['fittools','fitbar','stage','status']) $(id).hidden=!on;
