@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ぜんまいと脱進機の連成実験 | AltSpice</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f6f0;color:#133541;font:16px/1.65 system-ui,"Yu Gothic",sans-serif}
+main{width:min(1110px,94%);margin:0 auto 2rem}nav,.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+nav{padding:15px 0;border-bottom:1px solid #b2c7c4}a{color:#086654;text-underline-offset:4px}h1{font:700 clamp(24px,4vw,39px)/1.4 serif;margin:20px 0 5px}
+p{margin:0 0 12px}section{display:grid;grid-template-columns:1.6fr 1fr;gap:18px;margin-top:19px}article,aside{background:#fff;border:1px solid #cbdbd5;padding:16px;min-width:0}
+canvas{width:100%;display:block}button{cursor:pointer;background:white;border:1px solid #86a6a1;border-radius:5px;color:inherit;font:inherit;padding:6px 11px}
+button[aria-pressed=true],#play{background:#096a5e;color:white;border-color:#096a5e}button:disabled{opacity:.55;cursor:default}
+.control{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 15px}input{width:100%;accent-color:#087161;cursor:pointer;margin:13px 0}
+h2{font-size:19px;margin:0 0 10px}small,.small,nav{font-size:14px}output,strong{font-weight:700;font-variant-numeric:tabular-nums}
+#model{background:#103344}#tag{background:#e0efea;margin:0 0 10px;padding:7px 10px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:15px}dd{margin:0;text-align:right;font-weight:bold;font-variant-numeric:tabular-nums}details{margin-top:16px}summary{color:#086654;cursor:pointer;font-weight:bold;margin-bottom:10px}
+@media(max-width:800px){section{grid-template-columns:1fr;gap:10px;margin-top:10px}article,aside{padding:10px}nav,button,#tag{font-size:13px}button{padding:6px 9px}body{font-size:15px}h1{margin:10px 0 5px}}
+</style>
+<main>
+<nav><a href="index.html#solid">AltSpice　3D設計</a><a href="spring.html">ぜんまい単体</a><a href="https://tomtomyoung.github.io/tools/altspice/watches/brands/mechanisms/#all/drive">腕時計の機構図鑑 ↗</a></nav>
+<h1>歯が一つ進むと、テンプはどう振れるか</h1>
+<p>左の主ぜんまいが輪列を回し、中央の赤い爪が脱進輪を交互に止めます。右のテンプを元へ戻すのはひげぜんまいです。</p>
+<section><article>
+<canvas id="model" width="1350" height="610" aria-label="主ぜんまい、脱進輪と爪、ひげぜんまいとテンプの拡大図"></canvas>
+<div id="tag"><strong id="state"></strong><span id="num"></span></div>
+<div class="row"><button id="play">▶ 再生</button><button id="reset">先頭</button><button id="next">次の停止</button><output id="time"></output></div>
+<input type="range" id="timeline" min="0" max="2400" step="1" value="0" aria-label="時刻を移動">
+<div class="row small"><b>テンプ角度（°）</b><span>縦線は爪が歯を止めた時刻</span></div>
+<canvas id="graph" width="1240" height="280" aria-label="1秒間の角度と停止時刻"></canvas>
+</article>
+<aside><h2>主ぜんまいの初期巻き角</h2>
+<div class="control" id="winds"></div>
+<h2>輪列の増速比</h2><div class="control" id="ratios"></div>
+<p class="small" id="train"></p>
+<dl id="metrics"></dl>
+<p id="result"></p>
+<p class="small">巻き角ゼロでもテンプには初めに振れを与えています。補給が切れると振れは徐々に小さくなります。</p>
+</aside></section>
+<details open><summary>接触とエネルギーの計算</summary>
+<p>一般化した教材用の直動爪です。左から順に、香箱、脱進機、調速機を別々の倍率で示します。各対の歯数から増速比を求め、輪列を理想拘束として扱います。テンプの角度に応じて上下の爪が一緒に動きます。歯先が斜面を押すとテンプに仕事が伝わり、次の爪の垂直面に当たると脱進輪は止まります。15歯の半ピッチは12°です。</p>
+<p>ぜんまいは単体実験の400分割の平衡表を参照します。主ぜんまいは板厚0.144 mm、幅0.67 mm。ひげぜんまいは板厚0.043651 mm、幅0.22 mm。初期テンプ角は−1.25 rad、慣性は6.81 × 10⁻⁹ kg·m²、減衰比は0.01。増速比の効果だけを比べるため、脱進輪側の換算慣性を3.1 × 10⁻¹⁰ kg·m²に固定しています。</p>
+<p>1秒を120,000分割して計算します。衝突では接近する法線速度をゼロにします。斜面は摩擦なし、爪は質量なし、歯先は点です。実際の時計の爪形状、全ての歯面の弾性、巻き上げや長時間の歩度は扱っていません。</p>
+</details>
+</main>
+<script src="spring-core.js"></script><script src="spring-main.js"></script><script src="spring-hair.js"></script><script src="spring-drive.js"></script><script src="drive-ui.js"></script></html>

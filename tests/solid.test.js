@@ -175,3 +175,5 @@ assert(drop('樹脂', { bounce: 0.9, tilt: 0 }).apex > drop('樹脂', { bounce: 
 console.log('Mass, friction, impact, elastic strain and fracture OK');
 require('./contact.test.js');
 require('./spring.test.js');
+
+require('./spring-drive.test.js');
