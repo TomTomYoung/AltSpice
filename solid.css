@@ -234,7 +234,7 @@
     height: 54px;
   }
 }
-@media (min-width: 971px) {
+@media (min-width: 1280px) {
   #s-bar {
     justify-content: center;
     position: relative;

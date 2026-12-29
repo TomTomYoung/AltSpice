@@ -262,6 +262,23 @@ document.addEventListener(
       },
     };
     for (const [k, name] of Object.entries(S.types)) button($('add'), name, () => add(k));
+    $('spring').onchange = () => {
+      const kind = $('spring').value;
+      if (!kind) return;
+      $('spring').value = '';
+      const s = S.spring.spec(kind);
+      tab = '形状';
+      edit(doc => {
+        const p = S.part('extrude', nextId(doc));
+        p.name = kind === 'hair' ? 'ひげぜんまい' : '主ぜんまい';
+        p.height = s.b;
+        p.profile = S.spring.neutral(s).map(pt => pt.map(x => +x.toFixed(6)).join(',')).join(' ');
+        // Keep a new part separate from the default reel.
+        p.x = rows.length ? 7 + Math.max(...rows.map(row => row.g.boundingBox.max.x)) : 0;
+        doc.parts.push(p);
+        return p.id;
+      }, '無負荷の標準形状を追加しました。ぜんまい実験では標準寸法を使用します。', true);
+    };
     $('import').onclick = () => guard(() => add('extrude', S.trace(AltDraft.selection())));
     $('copy').onclick = () => add(null, null, current());
     $('delete').onclick = () =>

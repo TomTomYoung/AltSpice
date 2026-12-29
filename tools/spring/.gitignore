@@ -1,0 +1,3 @@
+*.ndjson
+records.json
+__pycache__/

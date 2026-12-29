@@ -4,6 +4,8 @@
 
 [アルちゃんの定番回路図鑑](https://tomtomyoung.github.io/tools/circuits/) では、16回路のつなぎ方を図で追い、部品値を変えて結果を見比べられます。[RC の充放電](https://tomtomyoung.github.io/tools/circuits/#charge/1) や [ブリッジ全波整流](https://tomtomyoung.github.io/tools/circuits/#full/1) から試せます。選んだ回路はそのまま AltSpice で編集・再計算できます。
 
+[ぜんまい実験](https://tomtomyoung.github.io/AltSpice/spring.html) では、巻き角、接触位置、トルクと解放後の運動を調べられます。3D設計の「ぜんまいを追加」から同じ標準形状を押し出し部品として追加できます。[仮定と再計算手順](docs/SPRING.md)
+
 ![付属の2段RCフィルタをSVG保存した例](docs/rc-filter.svg)
 
 ## 3D設計

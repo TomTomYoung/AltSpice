@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang="ja"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ぜんまいの実験室｜巻く・放す</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#183641;font:15px/1.65 "Yu Gothic Medium","Noto Sans CJK JP",sans-serif}main{max-width:1120px;padding:20px 3%;margin:auto}h1{font:700 clamp(24px,3.2vw,34px)/1.4 "Yu Mincho","Noto Serif CJK JP",serif;margin:4px 0}header,.line,nav{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}header{border-bottom:1px solid #b8cbc7;padding-bottom:14px}.eyebrow{color:#896023;letter-spacing:.14em;font:700 12px/1.6 Georgia}p{margin:8px 0}button{background:white;border:1px solid #86a9a1;color:#123d42;padding:8px 12px;font-weight:600;font-family:inherit;font-size:15px;border-radius:6px;cursor:pointer}button:hover{border-color:#112935}button:focus-visible,input:focus-visible{outline:3px solid #ca8a48}button[aria-pressed=true],#play{background:#076457;color:white;border-color:#076457}button:disabled{opacity:.55}article{display:grid;grid-template-columns:1fr 1.05fr;gap:22px;margin:17px 0}section{min-width:0}figure{margin:0;position:relative;background:#0f2d3e;color:white;overflow:hidden;border-radius:8px}canvas{width:100%;display:block}#spring{aspect-ratio:1.1}figcaption{display:flex;justify-content:space-between;gap:5px;padding:9px 13px;color:#d0e0e8;background:#0a2333;font-size:13px}#touch{color:#ffe2ac}#panel{padding:0 2px}.line{margin:4px 0}input{width:100%;height:28px;margin:6px 0;accent-color:#086b60;cursor:pointer}.metrics{display:grid;grid-template-columns:1fr 1fr;background:white;gap:1px;border-block:1px solid #c6d9d1;margin:11px 0;padding:8px 10px}.metrics div{padding:3px 6px}.metrics b{font-size:23px;display:inline-block;margin:0 4px 0 0;line-height:1.2}label,small,.dim{font-size:13px;color:#415f6b}label{display:block}output,b{font-variant-numeric:tabular-nums}#value{font-weight:bold;font-size:18px}.chart{background:white;border:1px solid #d0dfd9;padding:8px 10px}#plot{height:155px}#caption,#status{margin-top:8px}.help{background:#e2ede9;padding:11px 14px;border-left:4px solid #197a6b}details{border-top:1px solid #bfceca;padding:13px 0}summary{font-weight:700;cursor:pointer}a{color:#09665c}.bar{display:inline-block;width:56px;height:9px;background:linear-gradient(90deg,#6ee0dd,#ffd577,#f07344)}.note{font-size:14px}.help b{color:#8b501b}button:disabled{cursor:default}.small{padding:5px 9px;font-size:13px}#mem{color:#804713}.check{color:#117365}#scrub{margin:0}.controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.controls label{cursor:pointer}label input{width:auto;height:auto;margin-right:6px}.equation{font:19px/1.7 Georgia,serif;background:white;padding:10px}.dot{color:#e68b52}#chartMode{display:flex;gap:5px}#info{font-size:14px;margin-top:10px}#time{font-size:14px;font-variant-numeric:tabular-nums}
+@media(max-width:790px){main{max-width:575px;padding:10px 13px}article{grid-template-columns:1fr;gap:10px;margin:8px 0}header{padding-bottom:8px}.metrics b{font-size:20px}#spring{aspect-ratio:1.25}.metrics{margin:7px 0}.line{margin:2px 0}#time{font-size:13px}#value{font-size:16px}#info{margin-top:5px}figcaption{font-size:12px}button{padding:7px 10px;font-size:14px}.eyebrow{font-size:11px}}
+</style>
+<main><div class="line" style="flex-wrap:wrap"><a href="index.html#solid">← AltSpice 3D設計</a><a href="https://tomtomyoung.github.io/tools/altspice/watches/brands/mechanisms/#all">腕時計の機構図鑑 ↗</a></div><header><div><div class="eyebrow">ALTSPICE　 /　 SPRING STUDY　01</div><h1>ぜんまいを巻く、放す</h1></div><nav><button id="main">主ぜんまい</button><button id="balance">ひげぜんまい</button></nav></header>
+<p id="info"></p>
+<div id="custom" class="help" hidden>図鑑のばね寸法を使用中です。ここではばね単体を自由解放します。<a href="spring.html">標準条件に戻す</a></div>
+<article><section>
+<figure><canvas id="spring" aria-label="ぜんまいの形状と曲げモーメントの分布"></canvas><figcaption><span>曲げの強さ　小 <i class="bar"></i> 大</span><span id="touch"></span></figcaption></figure>
+<div class="line"><label><input checked type="checkbox" id="ref">無負荷の形を重ねる</label><span id="gap" class="dim"></span></div>
+<div class="line"><div class="controls"><button id="play">▶ 放す</button><button id="reset">初期角へ</button></div><output id="time"></output></div>
+<input type="range" id="scrub" aria-label="解放後の時間" min="0" max="1000" value="0" step="1"><div class="dim" id="status"></div>
+</section><section id="panel">
+<div class="line"><b>巻き角を指定</b><output id="value"></output></div>
+<input type="range" id="angle" aria-label="巻き角 ラジアン" min="0" max="88" value="44">
+<div class="line"><div class="controls"><button class="small" id="zero">0 rad</button><button class="small" id="typ">2.2 rad</button><button class="small" id="contact">初接触</button><button class="small" id="high">4.4 rad</button></div><small id="turn"></small></div>
+<div class="metrics"><div><label>保持トルク</label><b id="torque"></b><small>N·mm</small></div><div><label>弾性エネルギー</label><b id="energy"></b><small>mJ</small></div><div><label>最大曲げ応力の目安</label><b id="stress"></b><small>MPa</small></div><div><label>軸の角速度</label><b id="speed"></b><small>rad/s</small></div></div>
+<div class="chart"><div class="line"><b id="chartLabel"></b><div id="chartMode"><button class="small" id="mt">トルク</button><button class="small" id="mu">エネルギー</button></div></div><canvas id="plot" aria-label="巻き角と保持トルクまたは弾性エネルギーのグラフ"></canvas><small id="hint"></small></div>
+<p id="caption" class="note"></p>
+</section></article>
+<p class="help" id="mem"></p>
+<details open><summary>どこまで計算したか</summary><p id="spec"></p>
+<p>AltSpiceの標準形状を、軸の周囲を4周するアルキメデスの渦巻きとして取り出しました。製図上の初期形状を無負荷形状と仮定し、端の位置と接線方向を固定。内端だけを時計回りに回す角度を正としました。軸と帯は端の留め具を介してつながる設定です。個別製品の寸法や材料特性の実測値は使っていません。</p>
+<p>400区間の長さを保ち、曲げエネルギーが局所的に最小になる形を0.05 rad刻みで計算しました。軸と帯、主ぜんまいの外壁と帯、離れた区間同士のすき間を制約にしました。接触は摩擦なしです。実物で起こる巻き癖、残留応力、塑性変形、疲労は扱っていません。応力は弾性式による参考値です。</p>
+<div class="equation">I = b t³ / 12　　 U = ½ ∑ EI (κ − κ₀)² Δs　　 T = dU / dq</div>
+<p>幅 b は軸方向、厚さ t は中心線の面内法線方向です。区間の方向角の差を隣接する区間長の平均 Δs で割ったものを曲率 κ とし、自然曲率 κ₀ との差を使います。保持トルク T は両端の位置と方向を拘束する反力から計算。ばねが軸に与えるトルクは −T です。線の色は局所曲げモーメントの絶対値を各ばねの全計算点に共通の尺度で示します。</p>
+<p>「放す」では計算済みのトルクを角度に対して線形補間し、Jq″ + cq′ + T(q) = 0 を4次ルンゲ・クッタ法で解きます。板の形は各時刻の角度に対する静的な解を補間し、板自体の慣性、歯面衝突や脱進機の働きは含めていません。画面での再生時間は見やすく引き伸ばしてあります。</p></details>
+<details><summary>数値の照合と計算範囲</summary><p>主ぜんまいの2.2 radでの保持トルクは、200分割で1.10922、400分割で1.10586、800分割で1.10433 N·mm。400分割と800分割の差は約0.14％です。4.4 radでは順に2.21880、2.20934、2.20507 N·mm。初めて巻き同士の接触を検出した計算点は、角度の刻みと分割数によって3.7〜3.8 radに動きます。これは接触開始角の厳密な確定ではありません。</p>
+<p>主ぜんまいを0から4.4 radまで巻いたときのトルクを台形積分し、曲げエネルギーと比較しました。全89点での差の最大値は0.000044 mJ未満です。接触の増える領域で解が安定しなくなったため、3種類の分割数で確認できた4.4 radまでを収録しています。4.4 radは物理的な巻き止まりを意味しません。</p>
+<p>参考文献　<a href="https://www.jstage.jst.go.jp/article/trbane/2023/68/2023_83/_article/-char/ja/" target="_blank" rel="noopener">接触形渦巻ばねの自由状態に関する考察</a>　／　<a href="https://cir.nii.ac.jp/crid/1361418519741479808" target="_blank" rel="noopener">Spiral Power Springs. Part 1—Theory</a></p></details>
+</main>
+<script src="spring-core.js"></script>
+<script src="spring-main.js"></script>
+<script src="spring-hair.js"></script>
+<script src="spring-ui.js"></script>
+</html>
