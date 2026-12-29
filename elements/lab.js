@@ -83,7 +83,7 @@ function refresh(reset=false){
    msg='同じ '+r.name+' で'+(fine?'並目':'細目')+'にすると、'+fmt(r.turns)+' 回の送りは <b>'+fmt(r.advance)+' → '+fmt(alt.P*r.turns)+' mm</b>、有効断面積は <b>'+fmt(r.As,2)+' → '+fmt(alt.As,2)+' mm²</b>。';
    action=fine?'並目に替える':'細目に替える';
    if(!r.dual){msg='1 回転の送りは '+fmt(r.P,5)+' mm。長さ 1 mm には '+fmt(1/r.P,3)+' 回転が必要です。';action='1回転にする'}
-   if(r.advance>r.len)msg+=' 送りは理論値で、首下長さを超えます。';
+   if(r.advance>r.len)msg+=' 送りは理論値で、軸の長さを超えます。';
  } else if(p===1){
    warn=r.W>=r.sep||r.eta>=1;msg='外力が <b>'+fmt(r.sep)+' kN</b> に達すると接合面が離れます。'+(r.W>=r.sep?'現在は締付力が消え、ボルトが外力を全て受けます。':'今は板が押し合い、ボルトには外力の '+fmt(r.C*100)+'% が加わります。');
    if(r.eta>=1)msg+=' 保証荷重の参考値以上です。弾性計算の適用に注意してください。';action='軸力をナットへ渡す';
@@ -145,6 +145,7 @@ el('fields').oninput=e=>{if(e.target.dataset.key)refresh()};
 });
 [...el('view').children].forEach((b,i)=>b.onclick=()=>{mode=i;refresh(true)});
 el('reset').onclick=()=>{pause();angle=0;mode=0;
+ grade=6;fitClass='4H5';lifeKey='';inspectKey='';
  if(page===3){gus=false;states[3]=structuredClone(start[3])}
  else{us=false;fine=false;size=1;for(let j=0;j<3;j++)states[j]=structuredClone(start[j])}
  controls()

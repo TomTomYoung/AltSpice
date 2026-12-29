@@ -21,3 +21,14 @@
 .work svg{max-width:100%;height:auto;display:block}
 @media(max-width:600px){.jump{gap:8px 11px}.jump a{font-size:12px}.work .fields{grid-template-columns:repeat(2,minmax(0,1fr))}.work .frame td,.work .frame th{padding:6px;font-size:13px}.work h2{font-size:21px}.work .frame{border-right:1px solid #bcc}}
 @media print{.jump,#mini,.actions{display:none}.work .frame{overflow:visible}.work .frame td,.work .frame th{font-size:9px;padding:3px}.work tr{break-inside:avoid}.work input{border:0}}
+#inspection td input{min-width:92px;max-width:158px;text-align:right}
+#inspection .inline input{width:120px}
+#inspection .fields{grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));align-items:end}
+#inspection h3{margin-top:24px}
+#inspection .frame th{position:sticky;left:0}
+#inspection .frame th:first-child{background:#e2eeeb}
+#inspection .frame thead th:first-child{background:var(--dark);color:white}
+.work .frame{border-radius:8px}
+.work .actions button:hover,#mini button:hover{background:#e8f3f0}
+.work .actions button:focus-visible,.work input:focus-visible{outline:2px solid #a4551e;outline-offset:1px}
+@media(max-width:600px){#inspection td input{min-width:75px}#inspection .frame th:first-child{white-space:normal;min-width:87px;max-width:112px}#inspection .frame{scrollbar-width:thin}}
