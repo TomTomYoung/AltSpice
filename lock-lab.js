@@ -8,6 +8,8 @@
     [true,false,true,true],[true,false,true,true],[false,false,true,true],
     [false,true,true,false],[true,false,true,false],[true,true,true,true]
   ];
+  // Base-case remaining overlaps, rounded from docs/lock-upgrade-trials.csv.
+  const upgraded=[null,null,37.00,24.33,21.33,17.93];
   const descriptions=[
     '木鍵で閂を引き、戻して鍵を抜きます。ピンが案内と閂の両方に残るかを調べます。',
     '六本のピンを持ち上げ、鉄鍵で閂を動かします。鍵を引き抜いた後まで重力を作用させます。',
@@ -18,6 +20,10 @@
   ];
   function explanation(r){
     if(!r.valid)return '判定保留。貫入または接触速度の残差が許容値を超えました。時間刻みと条件を確認してください。';
+    if(r.opts.omitDog&&!r.lock){
+      const dx=Math.abs(r.closed.mm-r.frames[0].mm);
+      return '送り歯なし。'+(r.reverse?'施錠':'解錠')+'は不成立です。開始時から施錠判定までの閂の変位は '+dx.toFixed(2)+' mm です。';
+    }
     if(!r.reverse&&!r.unlock){
       let s='解錠できません。受けとの重なりが '+r.open.overlap.toFixed(2)+' mm 残りました。';
       if(r.n===4&&r.events['鑰 × 閂の案内・下'])s+='鉤先が下側の案内に当たっています。';
@@ -30,8 +36,35 @@
       return '戻す操作の後も、必要な掛かりがそろいません。';
     }
     const start=r.reverse?'施錠が成立しました。':'解錠から再施錠まで成立しました。';
+    if(r.opts.improved&&r.holds){
+      const seat=r.seated===null?'':r.seated?'止め具は溝に留まりました。':'止め具は溝から浮いたか、中心を外れました。';
+      return start+seat+'保持試験後の重なりは '+r.final.overlap.toFixed(2)+' mm です。';
+    }
     return start+(r.holds?'試験終了時も掛かりが残りました。':'その後、出力部を引くと掛かりが外れました。')+
-      (r.n===6?' 閂の駆動は別入力です。':'');
+      (r.n===6&&!r.opts.improved?' 閂の駆動は別入力です。':'');
+  }
+  function annotate(n,r,f){
+    const labels=[],xShift=f.mm*3;
+    let overlay='';
+    if(n===3){
+      const tip=560+f.q[1]*3000;
+      labels.push({text:'筒口の斜面',x:326,y:328,px:327,py:251},
+                  {text:'匙の先',x:tip<325?123:577,y:328,px:tip,py:240});
+    }else if(n===4||n===5){
+      const {x,y,sign}=D.catchSpec(n);
+      const head=y+sign*31+f.q[r.axes.indexOf('止め具 Y')]*3000,end=y+sign*50;
+      const path=['M'+x+' '+head];
+      for(let j=1;j<8;j++)path.push('L'+(x+(j%2?6:-6))+' '+(head+(end-head)*j/8));
+      path.push('L'+x+' '+end);
+      overlay='<path d="'+path.join(' ')+'" fill="none" stroke="#fff4d8" stroke-width="1.5" stroke-linejoin="round"/>';
+      labels.push({text:'止め具',x:n===4?592:123,y:n===4?58:154,px:x,py:head-sign*9},
+                  {text:'止め溝',x:n===4?339:109,y:n===4?36:237,px:x+xShift,py:y});
+    }else if(n===6){
+      labels.push({text:'押し歯',x:85,y:197,px:252+f.q[1]*3000,py:169+f.q[2]*3000});
+      if(!r.opts.omitDog)labels.push({text:'送り歯',x:580,y:191,px:520+f.q[1]*3000,py:147+f.q[2]*3000});
+      labels.push({text:'受け爪',x:557,y:28,px:541+xShift,py:109});
+    }
+    return {labels,overlay};
   }
   function download(data,name,type){
     const file=document.createElement('a');
@@ -40,15 +73,15 @@
     file.click();setTimeout(()=>URL.revokeObjectURL(file.href),30000);
   }
   function mount(diagram){
-    let n=0, rev=false, trial, version=0, frameId=0,index=0,spatial=false,view;
+    let n=0, rev=false, improved=false, omitDog=false, trial, version=0, frameId=0,index=0,spatial=false,view;
     const memo=new Map();
     const pressed=(id,bool)=>$(id).setAttribute('aria-pressed',String(bool));
     const set=(id,s)=>$(id).textContent=s;
     const which=()=>$('direction').value==='return';
     const conditions=()=>({mu:$('mu').valueAsNumber,force:$('cap').valueAsNumber,
-      load:$('pull').valueAsNumber,hz:+$('step').value,revised:rev});
+      load:$('pull').valueAsNumber,hz:+$('step').value,revised:rev,improved,omitDog});
     const ids=['opened','closed','held','runMotion','moment','cutfile','partfile','trace','pairs','planar','spatial'];
-    const title=r=>'Lock-'+pad(r.n)+(r.opts.revised?'-B':'-A')+(r.reverse?'-return':'-cycle');
+    const title=r=>'Lock-'+pad(r.n)+(r.opts.improved?(r.opts.omitDog?'-C-no-dog':'-C'):r.opts.revised?'-B':'-A')+(r.reverse?'-return':'-cycle');
     const scaleX=(r,t)=>68+665*(t-r.frames[0].t)/(D.end-r.frames[0].t);
     function graph(r){
       const fs=r.frames,x=t=>scaleX(r,t);
@@ -86,7 +119,8 @@
           new THREE.Vector3(-128,-99,-14),new THREE.Vector3(128,64,14)));
         view.update(AltSolid.build(L.solid({n,simulation:parts})),null);
       }else{
-        let content=diagram({parts,arrows:[],labels:[]});
+        const {labels,overlay}=trial.opts.improved?annotate(n,trial,f):{labels:[],overlay:''};
+        let content=diagram({parts,arrows:[],labels})+overlay;
         if(f.point){
           const [x,y]=f.point;
           content+='<g transform="translate('+x+','+y+')"><circle r="13" stroke="#fff8dc" stroke-width="2" fill="none"/><circle r="6" fill="#ff593d"/></g>';
@@ -137,6 +171,39 @@
       e.innerHTML=title+'　<b>'+(trial.valid?label:'保留')+'</b><small>'+f.t.toFixed(2)+' 秒</small>';
       e.onclick=()=>seek(trial.frames.indexOf(f));
     }
+    function checkpoints(r){
+      const box=$('checkpoints');
+      box.replaceChildren();
+      if(!r.opts.improved||!r.valid){box.hidden=true;return;}
+      // Select a sample during actual contact, not a preset time.
+      function link(label,part,from,to){
+        const hit=Object.entries(r.events).filter(([k,v])=>k.includes(part)&&v.t<to&&v.until>from)
+          .sort((a,b)=>b[1].impulse-a[1].impulse)[0];
+        if(!hit)return;
+        const evt=hit[1];
+        const time=(Math.max(from,evt.t)+Math.min(to,evt.until))/2;
+        const choices=r.frames.filter(f=>f.t>=from&&f.t<=to&&f.pair.includes(part));
+        if(!choices.length)return;
+        const f=choices.reduce((p,q)=>Math.abs(p.t-time)<Math.abs(q.t-time)?p:q);
+        const button=document.createElement('button');
+        button.textContent=label+'　'+f.t.toFixed(2)+' s';
+        button.onclick=()=>seek(r.frames.indexOf(f));
+        box.append(button);
+      }
+      if(n===3){
+        link('匙で圧縮','匙の先',0,1.2);
+        link('筒口を通過','筒口',2,2.95);
+      }else if(n===6){
+        link('レバーを上げる','鍵の押し歯',.05,.44);
+        link('閂を引く','受け爪 1',.46,1.12);
+        link('閂を戻す','受け爪 2',1.48,2.16);
+      }else{
+        const edge='止め溝 '+(n===4?'右':'左');
+        link('止め具が動く',edge,.45,1.1);
+        link('溝に戻る',edge,1.50,2.15);
+      }
+      box.hidden=!box.childElementCount;
+    }
     function ready(r){
       trial=r;
       $('busy').hidden=true;
@@ -147,6 +214,7 @@
       marker('closed',r.reverse?'施錠':'再施錠',r.open.clear?r.lock:null,r.closed);
       marker('held','保持',r.lock?r.holds:null,r.final);
       set('outcome',explanation(r));
+      checkpoints(r);
       const opt=r.opts;
       set('applied','表示中の計算　μ = '+opt.mu+' ／ 操作力上限 '+opt.force+' N ／ 保持試験 '+opt.load+
         ' N ／ 刻み '+(1000/opt.hz)+' ms');
@@ -158,6 +226,10 @@
         ['速度残差',r.residual.toExponential(2)+' m/s'],
         ['接触した組',Object.keys(r.events).length+' 組']
       ];
+      if(r.opts.improved)values.push(['操作した軸',r.inputs.join('・')],
+        ['保持中の最小の重なり',r.lock?r.minOverlap.toFixed(2)+' mm':'対象外'],
+        r.seated===null?['解錠時の移動量',r.reverse?'対象外':Math.abs(r.open.mm).toFixed(2)+' mm']:
+          ['保持中の止め具の浮き',r.lock?r.maxRise.toFixed(3)+' mm':'対象外']);
       $('metrics').innerHTML=values.map(([a,b])=>'<div>'+a+'<strong>'+b+'</strong></div>').join('');
       graph(r);
       seek(0);
@@ -168,10 +240,18 @@
       const opt=conditions(),reverse=which(),tag=JSON.stringify([n,opt,reverse]);
       pause();const token=++version;
       trial=null;
-      set('variant',(rev?'修正案　'+D.revisions[n-1]+'。':'元図　')+
-        (rev&&n===6?'連結した押し歯を動かし、閂を別に駆動します。':descriptions[n-1]));
-      pressed('original',!rev);pressed('revision',rev);
-      $('simulation').setAttribute('viewBox',n===1?'0 0 800 490':n===2?'0 0 800 525':'0 0 800 370');
+      $('checkpoints').hidden=true;
+      const note=omitDog?'対照試験　送り歯を取り外し、残りの鍵を同じように動かします。':
+        improved?'改修 C　'+D.improvements[n-1]+'。'+(n===6?'鍵を持ち上げ、左へ引いて右に戻します。':''):
+        (rev?'修正案　'+D.revisions[n-1]+'。':'元図　')+
+        (rev&&n===6?'連結した押し歯を動かし、閂を別に駆動します。':descriptions[n-1]);
+      set('variant',note);
+      pressed('original',!rev);pressed('revision',rev&&!improved);pressed('upgrade',improved);
+      $('control').hidden=!(n===3||n===6&&improved);
+      $('control').dataset.mu=opt.mu===.35?'0.25':'0.35';
+      set('control',n===3?(opt.mu===.35?'μ = 0.25 で試す':'μ = 0.35 で試す'):
+        omitDog?'送り歯を戻す':'送り歯を外す');
+      $('simulation').setAttribute('viewBox',n===1?'0 0 800 490':n===2?'0 0 800 525':n===3&&improved?'-30 0 835 370':'0 0 800 370');
       if(memo.has(tag)){ready(memo.get(tag));return;}
       for(const id of ids)$(id).disabled=true;
       $('busy').hidden=false;
@@ -199,17 +279,30 @@
       pause();version++;trial=null;n=chapter;
       if(!n)return;
       mode(false);
-      $('settings').reset();rev=false;$('direction').value='cycle';
+      $('settings').reset();omitDog=false;
+      $('upgrade').hidden=!D.improvements[n-1];
+      rev=improved=!$('upgrade').hidden;
+      if(n===3)$('mu').value=.35;
+      $('direction').value='cycle';
       calculate();
     }
-    $('original').onclick=()=>{if($('settings').reportValidity()){rev=false;calculate();}};
-    $('revision').onclick=()=>{if($('settings').reportValidity()){rev=true;calculate();}};
+    for(const id of ['original','revision','upgrade'])$(id).onclick=()=>{
+      if(!$('settings').reportValidity())return;
+      rev=id!=='original';improved=id==='upgrade';omitDog=false;
+      calculate();
+    };
+    $('control').onclick=()=>{
+      if(!$('settings').reportValidity())return;
+      if(n===3)$('mu').value=$('control').dataset.mu;
+      else omitDog=!omitDog;
+      calculate();
+    };
     $('direction').onchange=()=>{
       if(!$('settings').reportValidity())$('direction').value=trial?.reverse?'return':'cycle';
       else calculate();
     };
     $('settings').onsubmit=e=>{e.preventDefault();calculate();};
-    $('standard').onclick=()=>{$('settings').reset();calculate();};
+    $('standard').onclick=()=>{$('settings').reset();omitDog=false;calculate();};
     $('moment').oninput=e=>seek(e.target.valueAsNumber);
     $('runMotion').onclick=playback;
     $('defaultCamera').onclick=resetView;
@@ -226,7 +319,7 @@
     for(const [id,kind] of [['partfile','solid'],['cutfile','cad']])$(id).onclick=()=>{
       if(!trial)return;
       pause();
-      const caption=(rev?'修正案':'元図')+' '+trial.frames[index].t.toFixed(2)+' s';
+      const caption=(improved?(omitDog?'改修C 送り歯なし':'改修C'):rev?'修正B':'元図')+' '+trial.frames[index].t.toFixed(2)+' s';
       const data=L[kind]({n,simulation:D.pose(trial,index),caption});
       download(JSON.stringify(data),title(trial)+'-'+kind+'-'+index+'.json','application/json');
     };
@@ -238,9 +331,10 @@
       const r=trial;if(!r)return;
       csv(['time_s','position_mm','velocity_m_s','overlap_mm','retained','contact_N','friction_N',
         'drive_N','dissipation_J','principal_pair','mu','force_limit_N','load_N','dt_s','valid',
-        ...D.build(n,rev).axes.map(q=>q.name+'_'+q.unit)],
+        'variant','input_axes','dog_removed',
+        ...D.build(n,rev,r.opts.segments,improved,omitDog).axes.map(q=>q.name+'_'+q.unit)],
         r.frames.map(f=>[f.t,f.mm,f.v,f.overlap,f.retained,f.normal,f.friction,f.drive,f.loss,f.pair,
-          r.opts.mu,r.opts.force,r.opts.load,1/r.opts.hz,r.valid,...f.q]),'trace');
+          r.opts.mu,r.opts.force,r.opts.load,1/r.opts.hz,r.valid,improved?'C':rev?'B':'A',r.inputs.join(' / '),omitDog,...f.q]),'trace');
     };
     $('pairs').onclick=()=>{
       if(!trial)return;
@@ -248,8 +342,10 @@
         Object.entries(trial.events).map(([name,v])=>[name,v.t,v.until,v.impulse,v.friction,v.peak]),'contacts');
     };
     $('trials').innerHTML=benchmark.map((r,i)=>'<tr><th><a href="#test'+pad(i+1)+'">'+
-      pad(i+1)+' '+L.names[i]+'</a></th>'+r.map(b=>'<td class="'+(b?'yes':'no')+'">'+(b?'成立':'不成立')+'</td>').join('')+'</tr>').join('');
+      pad(i+1)+' '+L.names[i]+'</a></th>'+[r[0],r[1],r[3]].map(b=>'<td class="'+(b?'yes':'no')+'">'+
+      (b?'成立':'不成立')+'</td>').join('')+'<td class="yes">'+
+      (upgraded[i]===null?'―':upgraded[i].toFixed(2)+' mm')+'</td></tr>').join('');
     return {select,pause};
   }
-  root.LockLab={mount,benchmark};
+  root.LockLab={mount,benchmark,upgraded};
 })(globalThis,LockDynamics,AltLocks);

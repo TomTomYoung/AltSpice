@@ -10,9 +10,39 @@
     '閂に戻し用の突起を追加',
     'レバーを押す二つの鍵の歯を追加'
   ];
-  // Every revision is a change of polygons, never a change of the success test.
-  function partsFor(n,revised){
+  const improvements=[
+    null,null,'筒の入口と内側を面取りし、匙の内幅を縮小',
+    '閂の上にばねで押す止め具と溝を追加',
+    '閂の下にばねで押す止め具と溝を追加',
+    'レバーを上げる二つの歯と閂を送る歯を一本の鍵に固定'
+  ];
+  // The follower is a free slider with a preloaded return spring. Its cam
+  // travels with the bolt. No lock flag or position clamp enters the solver.
+  function catchSpec(n){
+    return n===4?{x:479,y:122,z:0,sign:-1,left:18,right:119}:
+      {x:244,y:68,z:17,sign:1,left:107,right:18};
+  }
+  function addCatch(n,parts){
+    const {x,y,z,sign,left,right}=catchSpec(n);
+    function profile(name,kind,xy,depth=8){
+      parts.push({name,kind,depth,z,material:'鋼',
+        points:xy.map(([u,v])=>[x+u,y+sign*v])});
+    }
+    const base=n===4?-4:-12;
+    profile('止め溝の台','iron',[[-left,base],[right,base],[right,0],[-left,0]]);
+    for(const s of [-1,1]){
+      const end=s<0?-left:right;
+      profile('止め溝 '+(s<0?'左':'右'),'brass',
+        [[s*3,0],[end,0],[end,10],[s*17,10]]);
+      const a=s*14,b=s*9;
+      profile('止め具の案内 '+(s<0?'左':'右'),'iron',[[a,21],[b,21],[b,50],[a,50]]);
+    }
+    profile('止め具','teal',[[-2,0],[2,0],[8,12],[8,31],[-8,31],[-8,12]]);
+    profile('ばね座','iron',[[-14,50],[14,50],[14,56],[-14,56]]);
+  }
+  function partsFor(n,revised,improved,omitDog){
     if(!Number.isInteger(n)||n<1||n>6)throw Error('対象は前半6章です。');
+    if(improved&&!improvements[n-1])throw Error('改修版は03〜06が対象です。');
     const parts=L.plate(n,0).parts;
     const find=s=>parts.find(p=>p.name===s);
     const rect=(name,kind,x,y,w,h,depth,z=0,material='鋼')=>
@@ -27,6 +57,18 @@
       }
       if(n===3)for(const s of [-1,1]){
         const p=find('板ばね '+(s<0?'上':'下'));
+        if(improved){
+          const side=s<0?'上':'下',wall=find('筒 '+side);
+          // Two convex extrusions. A lead-in for reinsertion and a short exit
+          // chamfer, leaving a full retaining shoulder beyond the chamfer.
+          wall.points=[[321,215+s*61],...wall.points.slice(3)];
+          const lip={...wall,name:'筒口 '+side,points:[[321,42],[333,30],[338,30],
+            [340,31],[340,61],[321,61]].map(([x,y])=>[x,215+s*y])};
+          parts.splice(parts.indexOf(wall)+1,0,lip);
+          const fork=find('匙の先 '+side);
+          for(const v of fork.points)v[1]=215+s*(Math.abs(v[1]-215)===24?21:29);
+          if(s>0)for(const v of find('匙の根元').points)v[1]=215+Math.sign(v[1]-215)*29;
+        }
         // Keep the inner edge of the root on the shaft. Reduce the free spread.
         p.points[4][1]=215+s*(7+.72);
         p.points[2][1]=215+s*(35-.36);
@@ -34,13 +76,29 @@
       }
       if(n===4)for(const v of find('閂の案内・下').points)if(v[0]===355)v[0]-=40;
       if(n===5)rect('戻し突起','teal',305,64,22,44,26);
-      if(n===6){
+      if(improved&&(n===4||n===5))addCatch(n,parts);
+      if(improved&&n===6){
+        // The front dog enters a downward-facing fork attached to the bolt.
+        // The other two teeth slide beneath the levers in a separate Z layer.
+        for(const i of [1,2])rect('鍵の押し歯 '+i,'teal',241,160+138*(i-1),110,18,2,18);
+        rect('鍵の縦板','brass',273,160,18,156,6,22);
+        rect('鍵の横板','brass',291,160,239,16,7,26);
+        rect('鍵の継ぎ手','brass',274,160,17,16,5,27.5);
+        if(!omitDog)rect('鍵の送り歯','teal',510,135,20,25,7,26);
+        rect('鍵の柄','key',273,316,18,33,6,22);
+        rect('柄の受け','iron',249,349,70,10,6,22);
+        for(const [i,x] of [[1,490],[2,531]]){
+          rect('閂の台座 '+i,'iron',x,78,19,18,19,21);
+          rect('閂の受け爪 '+i,'iron',x,96,19,26,10,25.5);
+        }
+      }else if(n===6){
         // Two teeth are coupled to a single translating yoke. Its motion, not
         // the angles or heights of the projections, is subjected to the drive.
         for(const i of [1,2])rect('押し歯 '+i,'teal',246,114+138*(i-1)+46,18,25,5,16);
         rect('歯の連結板','brass',248,160,14,163,6,22);
       }
     }
+    if(improved)parts.sort((a,b)=>a.z-b.z);
     return parts;
   }
   // One bending coordinate per leaf. The initial polygons are straight.
@@ -81,8 +139,10 @@
     b.beam=beam;update();
     return beam;
   }
-  function build(n,revised=false,divisions=12){
-    const parts=partsFor(n,revised);
+  function build(n,revised=false,divisions=12,improved=false,omitDog=false){
+    revised=revised||improved;
+    if(omitDog&&(!improved||n!==6))throw Error('送り歯の比較は06の改修版専用です。');
+    const parts=partsFor(n,revised,improved,omitDog);
     const axes=[],bodies=[],shapes=[],beams=[],assigned=[];
     const make=(name,unit)=>{const q=axis(name,unit);axes.push(q);return q;};
     const makeBody=(...args)=>{const b=body(...args);bodies.push(b);return b;};
@@ -90,13 +150,24 @@
     const bx=make('出力'),bolt=makeBody('出力',bx);
     const key=n<=4?makeBody('鍵',make('鍵 X'),n===3?null:make('鍵 Y')):
       n===5?makeBody('回転鍵',null,null,make('鍵角','rad'),[395,211]):
+      improved?makeBody('一本鍵',make('鍵 X'),make('鍵 Y')):
       revised?makeBody('押し歯',null,make('鍵 Y')):null;
+    const follower=improved&&(n===4||n===5)?makeBody('止め具',null,make('止め具 Y')):null;
+    if(follower){
+      follower.y.k=220; // N/m
+      follower.y.preload=-catchSpec(n).sign*2.6; // N at the bottom of the groove
+      follower.y.d=.8;
+    }
     const pins=[],levers=[];
     if(n<=2)for(const part of parts.filter(p=>p.name.startsWith('落としピン')))
       pins.push(makeBody(part.name,null,make(part.name)));
     if(n===6)for(let i=0;i<2;i++)levers.push(makeBody('レバー '+(i+1),null,null,
       make('レバー角 '+(i+1),'rad'),[175,114+i*138]));
     function owner(name){
+      if(follower){
+        if(name==='止め具')return follower;
+        if(name.startsWith('止め溝'))return bolt;
+      }
       if(n<=2){
         if(/^閂/.test(name))return bolt;
         if(/^(落としピン|ピン首|抜け止め)/.test(name))return pins[Number(name.slice(-1))-1];
@@ -117,7 +188,7 @@
       if(n===6){
         if(/^(閂|溝の端)/.test(name))return bolt;
         if(/^(レバー|突起|支点)/.test(name))return levers[Number(name.slice(-1))-1];
-        if(/歯/.test(name))return key;
+        if(/^鍵|歯/.test(name))return key;
       }
       return fixed;
     }
@@ -159,7 +230,7 @@
     const xs=name=>parts.find(p=>p.name===name).points.map(v=>v[0]);
     const clearance=n===5?Math.max(...xs(stop))-Math.min(...xs('閂')):
       Math.max(...xs(names[n-1]))-Math.min(...xs(stop));
-    return {n,revised,axes,bodies,shapes,assigned,beams,bx,key,pins,levers,initialAngle,direction,
+    return {n,revised,improved,follower,inputs:new Set(),axes,bodies,shapes,assigned,beams,bx,key,pins,levers,initialAngle,direction,
       threshold:clearance*U,snapshot};
   }
 
@@ -169,7 +240,7 @@
     return v*v*(3-2*v);
   }
   function setForces(a,t,opt,reverse,holdAt){
-    const {n,bx,key,pins,levers,initialAngle}=a;
+    const {n,bx,key,levers,initialAngle}=a;
     const ramp=(i,j)=>smooth(t,i,j);
     let input=0;
     for(const q of a.axes){q.F=0;if(!q.k)q.d=0;}
@@ -178,8 +249,10 @@
       if(b.rot)b.rot.F+=g*(b.mx*Math.cos(b.rot.q)-b.my*Math.sin(b.rot.q));
       if(b.beam)b.beam.axis.F=b.beam.force();
     }
+    if(a.follower)a.follower.y.F+=a.follower.y.preload;
     const force=opt.force;
     function drive(q,target,arm=1,limit=force){
+      a.inputs.add(q.name);
       const stiffness=18000*arm*arm,damping=1.85*Math.sqrt(q.m*stiffness);
       const u=clamp(stiffness*(target-q.q)-damping*q.v,-limit*arm,limit*arm);
       q.F+=u;input=Math.max(input,Math.abs(u)/arm);
@@ -198,16 +271,24 @@
       if(t>=1.32 && t<2.99)drive(bx,holdAt*(1-ramp(2,2.86)));
     }else if(n===4){
       drive(key.y,-72*U*lift);
-      drive(key.x,((reverse?-68:-104)*pull+(reverse?100:136)*back)*U);
+      const approach=a.improved&&!reverse?8*(ramp(0,.15)-pull):0;
+      drive(key.x,(approach+(reverse?-68:-104)*pull+(reverse?100:136)*back)*U);
     }else if(n===5){
       drive(key.rot,134*rad*(ramp(.07,1.18)-ramp(1.44,2.69)),.035);
     }else{
-      if(key)drive(key.y,-33.5*U*lift);
+      if(a.improved){
+        // Lift, slide and lower the same rigid key. Release it fully before
+        // probing the bolt, with the third tooth below the two driven jaws.
+        if(t<2.75){
+          drive(key.y,-33.5*U*lift);
+          drive(key.x,(-100*pull+101*back)*U);
+        }
+      }else if(key)drive(key.y,-33.5*U*lift);
       for(const [i,b] of levers.entries()){
         if(!key && t<2.36)drive(b.rot,-initialAngle[i]*lift,.03);
         b.rot.d=.0006; // bearing drag
       }
-      if(t>=.42 && t<2.3)drive(bx,-99*U*(pull-back));
+      if(!a.improved && t>=.42 && t<2.3)drive(bx,-99*U*(pull-back));
     }
     if(t>=closeTime){
       // A small disturbance after all bolt actuators are released.
@@ -237,13 +318,14 @@
     return {overlap,retained,clear:overlap<0};
   }
   function settings(opts={}){
-    const result={mu:.25,force:12,load:1,hz:2000,iterations:32,segments:12,revised:false,...opts};
+    const result={mu:.25,force:12,load:1,hz:2000,iterations:32,segments:12,revised:false,improved:false,omitDog:false,...opts};
     for(const [key,lo,hi] of [['mu',0,1],['force',0,50],['load',0,5],['hz',1000,8000],
       ['iterations',4,128],['segments',4,32]]){
       const v=result[key];
       if(!Number.isFinite(v)||v<lo||v>hi)throw Error('計算条件の範囲外です　'+key);
     }
     for(const key of ['hz','iterations','segments'])if(!Number.isInteger(result[key]))throw Error(key);
+    if(result.improved)result.revised=true;
     return result;
   }
   // A separate closing run, from an independently specified open configuration,
@@ -256,15 +338,17 @@
       for(const b of pins)b.y.q=-31*U;
     }
     if(n===4){bx.q=-96*U;key.x.q=-68*U;key.y.q=-72*U;}
+    if(a.follower)a.follower.y.q=catchSpec(n).sign*10*U;
     if(n===5)key.rot.q=134*rad;
     if(n===6){
+      if(a.improved)key.x.q=-100*U;
       if(key)key.y.q=-33*U;
       levers.forEach((b,i)=>b.rot.q=-initialAngle[i]);
     }
   }
   function* integrate(n,options={},reverse=false){
     const opts=settings(options),{hz,mu,iterations,segments,revised}=opts;
-    const dt=1/hz,a=build(n,revised,segments);
+    const dt=1/hz,a=build(n,revised,segments,opts.improved,opts.omitDog);
     if(reverse)initialiseOpen(a);
     const sim=C.world(a.axes,a.shapes,a.beams,mu,dt,n===3?iterations*2:iterations);
     const result={n,opts,reverse,threshold:a.threshold*1000,outputMass:a.bx.m,
@@ -283,6 +367,11 @@
       return f;
     }
     for(const b of a.beams)b.update();
+    // Diagnostics are observed independently of the original three verdicts.
+    // For the detent, track whether the nose remains down in the flat of the groove.
+    result.minOverlap=Infinity;
+    result.maxRise=0;
+    result.seated=a.follower?true:null;
     const first=sample(start*dt);
     if(reverse)result.open=first;
     for(let j=start;j<Math.round(end*hz);j++){
@@ -298,6 +387,14 @@
       for(const b of a.beams){
         b.update();
         result.strain=Math.max(result.strain,Math.abs(b.axis.q)*b.thickness/b.length);
+      }
+      if(t>=closeTime){
+        result.minOverlap=Math.min(result.minOverlap,(a.threshold-a.direction*a.bx.q)*1000);
+        if(a.follower){
+          const rise=Math.abs(a.follower.y.q)*1000;
+          result.maxRise=Math.max(result.maxRise,rise);
+          if(rise>.10||Math.abs(a.bx.q)>3*U)result.seated=false;
+        }
       }
       result.guideImpulse+=Math.abs(a.bx.drag);
       result.loss+=r.loss;
@@ -324,6 +421,7 @@
     }
     result.valid=result.maxPen<.05 && result.residual<.02;
     // A completed return must come from a cleared receiver, not from a failed attempt.
+    result.inputs=[...a.inputs];
     result.worstAt??=null;
     result.unlock=!reverse&&result.valid&&result.open.clear;
     result.lock=result.valid&&result.open.clear&&result.closed.retained;
@@ -338,10 +436,10 @@
     return step.value;
   }
   function pose(result,index){
-    const a=build(result.n,result.opts.revised,result.opts.segments);
+    const a=build(result.n,result.opts.revised,result.opts.segments,result.opts.improved,result.opts.omitDog);
     const f=result.frames[index];
     for(let i=0;i<a.axes.length;i++)a.axes[i].q=f.q[i];
     return a.snapshot();
   }
-  root.LockDynamics={run,integrate,build,pose,revisions,check,settings,openTime,closeTime,end};
+  root.LockDynamics={run,integrate,build,pose,revisions,improvements,catchSpec,check,settings,openTime,closeTime,end};
 })(globalThis,AltLocks,LockContact);
