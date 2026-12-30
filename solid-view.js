@@ -1,7 +1,7 @@
 (function (S, T) {
   'use strict';
   const V = T.Vector3;
-  S.view = function (host, choose) {
+  S.view = function (host, choose, frameBounds) {
     const scene = new T.Scene(),
       camera = new T.OrthographicCamera(),
       group = new T.Group(),
@@ -134,6 +134,8 @@
         group.add(mesh);
         box.expandByObject(mesh);
       }
+      // Animated cutaways can supply one fixed frame for the entire stroke.
+      if (frameBounds) box.copy(frameBounds);
       if (box.isEmpty()) box.setFromCenterAndSize(new V(), new V(40, 30, 40));
       size = Math.max(1, box.getSize(new V()).length() * 1.22);
       if (fit) zoom = 1;

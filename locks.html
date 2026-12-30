@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鍵と錠の歴史 | AltSpice</title>
+<meta name="description" content="木のピン錠からスマートロックまで。図を動かして、鍵がどのように錠を開けるかを比べる10章。">
+<link rel="stylesheet" href="locks.css">
+</head>
+<body>
+<header><div class="wrap head">
+<a id="home" href="index.html#solid"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#69e1c4"/><path d="M6 16h5l3-8 4 16 3-8h5" stroke="#102938" fill="none" stroke-width="2.4" stroke-linejoin="round"/></svg>AltSpice</a>
+<span>機構の歴史</span><a href="dynamics.html">時計の実験室 ↗</a><a href="index.html#solid">3D設計 ↗</a>
+</div></header>
+<main class="wrap">
+<aside>
+<div class="title"><h1>鍵と錠の歴史</h1><small>全10章</small></div>
+<p class="preface">手に持つのが鍵。戸や箱を閉じたままにするのが錠です。</p>
+<nav id="toc" aria-label="時代と機構"></nav>
+<select id="chapters" aria-label="章を選ぶ"></select>
+</aside>
+<article>
+<div class="eyebrow"><span id="number"></span><span id="place"></span><div class="pager"><button id="prev" aria-label="前の章へ">←</button><button id="next" aria-label="次の章へ">→</button></div></div>
+<div class="headline"><h2 id="chapter"></h2><button id="read">歴史を読む ↓</button></div>
+<p id="intro"></p>
+<section id="exhibit" aria-label="機構の観察">
+<div class="frame">
+<div id="topbar">
+<div id="views"><button id="flat" aria-pressed="true">断面図</button><button id="space" aria-pressed="false">3D</button></div>
+<span id="concept" hidden>原理図</span>
+<span id="state"></span>
+</div>
+<div id="scene">
+<svg viewBox="0 0 800 370" id="sheet" role="img" aria-labelledby="desc">
+<title id="desc"></title>
+<defs id="defs"></defs>
+<g id="image"></g>
+</svg>
+<div id="viewport" hidden></div>
+<div id="camera" hidden><button id="resetView">視点を戻す</button><span>ドラッグで回転</span></div>
+</div>
+</div>
+<div class="control">
+<div class="readout"><span id="result" role="status"></span></div>
+<div id="anim">
+<button id="play" class="primary">▶ 再生</button><button id="reset" aria-label="先頭に戻す" title="先頭に戻す">↺</button>
+<input type="range" aria-label="動きの進み具合" id="phase" min="0" max="1000" step="1" value="0">
+<output id="progress" for="phase">0%</output>
+</div>
+<div class="row">
+<div class="options" role="group" aria-label="条件を比較"><button id="good" aria-pressed="true"></button><button id="bad" aria-pressed="false"></button></div>
+<div id="edit"><a id="cad" target="_blank" rel="noopener">製図で開く ↗</a><a id="solid" target="_blank" rel="noopener">3D設計で開く ↗</a></div>
+</div>
+</div>
+</section>
+<p id="guide"></p>
+<div id="reading" tabindex="-1"><div class="headline"><strong id="theme"></strong><button id="watch">図に戻る ↑</button></div>
+<h3 id="heading"></h3>
+<p id="history"></p>
+<p id="detail"></p>
+<div class="compare"><span>比べてみる</span><p id="compare"></p><a id="related"></a></div>
+<section id="refs"><h4>この章の資料</h4><div id="sources"></div></section>
+</div>
+<div class="bottom"><a id="back"></a><a id="forward"></a></div>
+</article>
+</main>
+<footer class="wrap">年代は資料・特許・使用例の目安です。地域ごとに異なる仕組みが並行して使われました。図と立体は説明用の模型です。</footer>
+<script src="cad-geometry.js"></script>
+<script src="three.r160.js"></script>
+<script src="solid-core.js"></script>
+<script src="solid-cut.js"></script>
+<script src="solid-export.js"></script>
+<script src="solid-view.js"></script>
+<script src="lock-models.js"></script>
+<script src="lock-history.js"></script>
+<script src="locks.js"></script>
+</body>
+</html>

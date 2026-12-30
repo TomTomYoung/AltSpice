@@ -1268,6 +1268,8 @@ document.addEventListener(
           (!location.hash && document.body.dataset.start === 'umbrella')
         )
           d = C.template('umbrella');
+        const lock = globalThis.AltLocks?.route('cad');
+        if (lock) d = AltLocks.cad(lock);
         saved = serial();
         initialized = true;
         generate();

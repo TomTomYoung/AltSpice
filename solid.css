@@ -240,8 +240,8 @@
     position: relative;
   }
   #s-clear {
-    position: absolute;
-    right: 10px;
+    order: 10;
+    margin-left: 8px;
   }
 }
 @media (max-width: 430px) {
