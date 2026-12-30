@@ -37,7 +37,9 @@
       const shape='<path d="'+path+'" ';
       svg+='<g stroke-linejoin="round"><title>'+p.name+'</title>';
       if(p.depth>15) svg+=shape+'transform="translate(1 3)" fill="#081e29" opacity=".57"/>';
-      svg+=shape+'fill="url(#m-'+p.kind+')" stroke="#0f2a35" stroke-width="1.7"/>';
+      const spring=p.name.startsWith('板ばね')&&p.points.length>5;
+      const edge=spring?'stroke="#80ebd8" stroke-width="1.1" vector-effect="non-scaling-stroke"':'stroke="#0f2a35" stroke-width="1.7"';
+      svg+=shape+'fill="url(#m-'+p.kind+')" '+edge+'/>';
       if(p.material==='木材'||['timber','oak'].includes(p.kind)) svg+=shape+'fill="url(#grain)"/>';
       svg+='</g>';
     }
@@ -188,15 +190,28 @@
   function link(el,i){
     el.hidden=i<1||i>chapters.length;
     if(el.hidden)return;
-    el.href='#'+pad(i);
+    el.href='#'+pageId(i);
     el.textContent=(el.id==='back'?'← ':'')+pad(i)+'　'+chapters[i-1].name+(el.id==='back'?'':' →');
   }
+  const lab=LockLab.mount(diagram);
+  let testing=false;
+  const pageId=id=> (testing && +id<=6?'test':'')+pad(id);
   function load(){
     stop();
-    const id=Number(location.hash.slice(1));
+    const hash=location.hash.slice(1) || (document.body.dataset.start==='lock-test'?'test01':'01');
+    testing=/^test0[1-6]$/.test(hash);
+    const id=Number(testing?hash.slice(4):hash);
     n=Number.isInteger(id)&&id>=1&&id<=chapters.length?id:1;
     const c=chapters[n-1], modern=!!c.flow;
     t=0;bad=false;
+    $('modes').hidden=modern;
+    $('demoLink').href='#'+pad(n);
+    $('trialLink').href='#test'+pad(n);
+    $('demoLink').setAttribute('aria-pressed',String(!testing));
+    $('trialLink').setAttribute('aria-pressed',String(testing));
+    $('exhibit').hidden=$('guide').hidden=testing;
+    $('lab').hidden=!testing;
+    list.forEach((a,i)=>{a.href='#'+pageId(i+1);});
     list.forEach((a,i)=>{if(n===i+1)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
     $('chapters').value=n;
     $('prev').disabled=n===1;
@@ -207,12 +222,16 @@
     $('theme').textContent=c.title;
     document.title=c.name+'｜鍵と錠の歴史 · AltSpice';
     for(const k of ['heading','history','detail','compare','intro']) $(k).textContent=c[k];
+    $('intro').hidden=testing;
+    if(testing){
+      document.title=c.name+'｜施錠と解錠の動力学 · AltSpice';
+    }
     $('good').textContent=c.choices[0];
     $('bad').textContent=c.choices[1];
     $('views').hidden=$('anim').hidden=$('edit').hidden=modern;
     $('concept').hidden=!modern;
     $('guide').textContent=modern?'二つの条件を選んで、判定の違いを比べられます。図は仕組みを示す記号です。':
-      'つまみで動きを追えます。条件を選んで比べてください。'+(offline?
+      'ここは想定した動きです。実際の接触判定は「動力学で検証」で確認できます。'+(offline?
         '保存した静止模型は、AltSpiceの「製図」または「3D設計」の「開く」で読み込めます。':
         '製図と3D設計には、今の姿勢を静止模型として渡します。');
     $('sources').replaceChildren(...c.sources.map(([name,url])=>{
@@ -222,6 +241,7 @@
     }));
     link($('related'),c.related);link($('back'),n-1);link($('forward'),n+1);
     showView(false);
+    lab.select(testing?n:0);
     window.scrollTo(0,0);
     if($('toc').offsetWidth){
       const a=list[n-1], s=document.querySelector('aside');
@@ -229,11 +249,11 @@
         s.scrollTop=a.offsetTop-s.clientHeight/2;
     }
   }
-  $('read').onclick=()=>{stop();render(true);$('reading').focus({preventScroll:true});$('reading').scrollIntoView();};
+  $('read').onclick=()=>{lab.pause();stop();render(true);$('reading').focus({preventScroll:true});$('reading').scrollIntoView();};
   $('watch').onclick=()=>{$('read').focus({preventScroll:true});window.scrollTo(0,0);};
-  $('next').onclick=()=>location.hash=pad(n+1);
-  $('prev').onclick=()=>location.hash=pad(n-1);
-  $('chapters').onchange=e=>location.hash=pad(e.target.value);
+  $('next').onclick=()=>location.hash=pageId(n+1);
+  $('prev').onclick=()=>location.hash=pageId(n-1);
+  $('chapters').onchange=e=>location.hash=pageId(e.target.value);
   $('play').onclick=play;
   $('phase').oninput=e=>{stop();t=e.target.valueAsNumber/1000;render(true);};
   $('reset').onclick=()=>{stop();t=0;render(true);};
