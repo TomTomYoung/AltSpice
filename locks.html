@@ -6,8 +6,10 @@
 <title>鍵と錠の歴史 | AltSpice</title>
 <meta name="description" content="木のピン錠からスマートロックまで。図を動かして、鍵がどのように錠を開けるかを比べる10章。">
 <link rel="stylesheet" href="locks.css">
+<link rel="stylesheet" href="lock-lab.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs"></defs></svg>
 <header><div class="wrap head">
 <a id="home" href="index.html#solid"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#69e1c4"/><path d="M6 16h5l3-8 4 16 3-8h5" stroke="#102938" fill="none" stroke-width="2.4" stroke-linejoin="round"/></svg>AltSpice</a>
 <span>機構の歴史</span><a href="dynamics.html">時計の実験室 ↗</a><a href="index.html#solid">3D設計 ↗</a>
@@ -23,6 +25,69 @@
 <div class="eyebrow"><span id="number"></span><span id="place"></span><div class="pager"><button id="prev" aria-label="前の章へ">←</button><button id="next" aria-label="次の章へ">→</button></div></div>
 <div class="headline"><h2 id="chapter"></h2><button id="read">歴史を読む ↓</button></div>
 <p id="intro"></p>
+<nav class="lab-nav" id="modes" aria-label="観察方法">
+<a id="demoLink" href="#01">歴史と想定動作</a>
+<a id="trialLink" href="#test01">動力学で検証</a>
+</nav>
+<section id="lab" hidden aria-label="接触と摩擦による動力学試験">
+<div class="pick">
+<div class="options"><button id="original">元図</button><button id="revision">修正案</button></div>
+<select id="direction" aria-label="試験の種類"><option value="cycle">解錠から再施錠まで</option><option value="return">開いた位置から施錠</option></select>
+</div>
+<p id="variant"></p>
+<div class="trial-card">
+<div class="frame">
+<div class="bar"><div><button id="planar" aria-pressed="true">断面図</button><button id="spatial" aria-pressed="false">3D</button></div>
+<span id="instant"></span><output id="time"></output></div>
+<div class="stage">
+<svg id="simulation" viewBox="0 0 800 370" role="img" aria-label="計算で求めた部品の位置"></svg>
+<div id="solidView" hidden></div>
+<button id="defaultCamera" hidden>視点を戻す</button>
+<div id="busy" role="status" hidden></div>
+</div>
+<div id="touch"></div>
+</div>
+<div class="deck">
+<div class="line"><button id="runMotion">▶ 再生</button>
+<input id="moment" type="range" min="0" max="340" step="1" value="0" aria-label="試験時刻">
+<span id="distance"></span></div>
+<div class="marks"><button id="opened"></button><button id="closed"></button><button id="held"></button></div>
+<p id="outcome" role="status"></p>
+</div></div>
+<form id="settings">
+<label>摩擦係数 μ<input id="mu" type="number" required min="0" max="1" step="any" value="0.25"></label>
+<label>操作力上限 N<input id="cap" type="number" required min="0" max="50" step="any" value="12"></label>
+<label>保持試験 N<input id="pull" type="number" required min="0" max="5" step="any" value="1"></label>
+<label>時間刻み<select id="step"><option value="2000">0.5 ms</option><option value="4000">0.25 ms</option></select></label>
+<button id="solve" type="submit">再計算</button><button id="standard" type="button">基準に戻す</button>
+</form>
+<p class="small" id="applied"></p>
+<section class="record">
+<h3>受けとの重なりと接触力</h3>
+<p class="small">上のグラフで重なりがゼロを下回ると、閂や金具が受けから外れます。断面図の赤い点はその区間で最も大きな法線力積が生じた位置です。グラフを押すとその時刻に移動できます。</p>
+<svg id="plot" viewBox="0 0 760 224" role="img" aria-label="上段は重なり、下段は法線力と摩擦力。横軸は時間"></svg>
+<div id="metrics"></div>
+<div class="exports">
+<button id="trace">時系列 CSV</button><button id="pairs">接触部品 CSV</button>
+<button id="cutfile">製図 JSON</button><button id="partfile">3D JSON</button>
+</div>
+<p class="small">JSON は選択時刻の静止模型です。AltSpiceの「製図」または「3D設計」で開けます。</p>
+</section>
+<section class="record">
+<h3>前半6章の基準結果</h3>
+<p class="small">表は固定の比較用です。基準は μ = 0.25、操作力上限 12 N、保持試験 1 N。施錠の列は、開いた位置から独立に動かした結果です。連続試験は解錠、再施錠、保持の順に判定します。</p>
+<table id="summary"><thead><tr><th>章</th><th>元図<br>解錠</th><th>元図<br>施錠</th><th>修正案<br>往復</th><th>修正案<br>保持</th></tr></thead><tbody id="trials"></tbody></table>
+<p class="small">06の元図には鍵の部品がないため、レバーと閂に直接力を加えました。修正案の押し歯は二枚のレバーを動かします。閂は別に駆動します。</p>
+<p class="small">03の修正案は μ = 0.35 で接触計算の精度が不足し、判定を保留しました。05の修正案は μ = 0.35 で保持できましたが、受けとの重なりは小さくなります。</p>
+</section>
+<details class="record" id="modelNotes"><summary>計算方法と判定条件</summary>
+<p>AltSpiceで描いた静止輪郭を1図単位＝1/3 mmとして読みます。奥行きが重なる部品の面内運動を解き、重力、質量、回転慣性、ばねの曲げ、接触、クーロン摩擦を考慮します。関節は理想的な直動・回転案内です。3Dはこの面内運動を立体で表示します。</p>
+<p>手の狙う位置と実際の位置の差で操作力を決め、各入力軸に上限を設けます。閂や金具が受けを完全に抜けたかを1.30秒で、戻して駆動を外した後の掛かりを3.10秒で確認します。保持はさらに0.30秒、開く向きに出力部を直接引いた後の状態です。戸を押す試験とは力の向きが違います。</p>
+<p>法線力と摩擦力は原則10 msごとに、各力積の大きさの和を時間で割った値です。摩擦力には自重で案内にかかる摩擦を含みます。接触部品CSVは輪郭同士の接触に限ります。最大貫入が0.05 mm以上、または接触点の速度条件の残差が0.02 m/s以上なら判定を保留します。</p>
+<p>材質、摩擦、支持方法、力は仮定です。海老錠の板ばねは長さを保つ一つの曲げモードを使います。面外の抜け、実物の公差、塑性変形、破損、防犯性能は判定できません。07以降には形状モデルを用意していません。</p>
+<a href="https://box2d.org/posts/2024/02/solver2d/" target="_blank" rel="noopener">接触計算の参考資料 · Erin Catto ↗</a>
+</details>
+</section>
 <section id="exhibit" aria-label="機構の観察">
 <div class="frame">
 <div id="topbar">
@@ -33,7 +98,6 @@
 <div id="scene">
 <svg viewBox="0 0 800 370" id="sheet" role="img" aria-labelledby="desc">
 <title id="desc"></title>
-<defs id="defs"></defs>
 <g id="image"></g>
 </svg>
 <div id="viewport" hidden></div>
@@ -73,6 +137,9 @@
 <script src="solid-view.js"></script>
 <script src="lock-models.js"></script>
 <script src="lock-history.js"></script>
+<script src="lock-contact.js"></script>
+<script src="lock-dynamics.js"></script>
+<script src="lock-lab.js"></script>
 <script src="locks.js"></script>
 </body>
 </html>

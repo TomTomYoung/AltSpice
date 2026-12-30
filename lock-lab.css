@@ -1,0 +1,92 @@
+.lab-nav,.pick,#lab .bar,#lab .line,.exports{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lab-nav{gap:20px;border-bottom:1px solid #c6d3d1;margin:0 0 14px}
+.lab-nav a{font-weight:bold;color:#516878;font-size:15px;padding:6px 3px;border-bottom:3px solid transparent;margin-bottom:-1px}
+.lab-nav a[aria-pressed=true]{border-color:#087368;color:#05655c}
+#lab{font-variant-numeric:tabular-nums}
+#lab .pick{justify-content:space-between}
+#lab select{font-size:14px}
+#variant{margin:8px 0 11px;font-size:14px;line-height:1.6}
+.trial-card,.record{border-radius:14px;background:#fff;border:1px solid #cad7d4;box-shadow:0 3px 10px #0c304109}
+#lab .bar{justify-content:space-between;font-size:14px;padding:12px 16px 0;font-weight:bold}
+#lab .bar button,#defaultCamera{border-color:#66828f;background:#112f3d;color:#fff;padding:6px 14px;font-size:14px}
+#lab .bar [aria-pressed=true],#defaultCamera:hover{background:#dbe9e7;color:#103244}
+#instant{color:#ffdc9b}
+#time{color:#deefed;min-width:65px}
+.stage{position:relative}
+#simulation{display:block;width:100%;height:clamp(230px,33vh,356px)}
+#solidView,#busy{position:absolute;inset:0}
+#solidView{touch-action:none;cursor:grab}
+#solidView:active{cursor:grabbing}
+#solidView canvas{width:100%;height:100%}
+#defaultCamera{position:absolute;bottom:4px;left:10px;font-size:12px}
+#busy{display:grid;place-content:center;padding:14px;background:#122f3ee8}
+#touch{padding:5px 16px 10px;color:#e1efed;line-height:1.45;font-size:13px;min-height:34px;text-align:center}
+.deck,.record{padding:14px 18px}
+#lab .line{flex-wrap:nowrap}
+#runMotion,#solve{background:#086a63;color:white;border-color:transparent;font-size:14px}
+#runMotion{width:108px;padding-inline:0}
+#runMotion:hover,#solve:hover{background:#064e49}
+#distance{font-size:14px;font-weight:bold;text-align:right;min-width:130px}
+.marks{display:flex;gap:9px;margin-top:12px}
+.marks button{flex:1;padding:8px 3px;font-size:14px;line-height:1.5;border-color:#d9e0df}
+.marks small{display:block;font-weight:400}
+.marks [data-value=yes]{background:#eff8f4;border-color:#9bcdc0}
+.marks [data-value=no]{background:#fff4e9;border-color:#ecc2a5}
+.marks [data-value=yes] b,.yes{color:#006458}
+.marks [data-value=no] b,.no{color:#a23913}
+.marks [data-value=off]{color:#637680}
+#outcome{font-size:15px;line-height:1.65;margin-top:10px}
+#settings{display:grid;align-items:end;gap:9px;grid-template-columns:repeat(4,minmax(0,1fr)) auto auto;margin:20px 0 6px}
+#settings label{font-size:13px;color:#415769}
+#settings input,#settings select,#settings button{font:inherit;font-size:14px;height:39px;width:100%;min-width:0}
+#settings input,#settings select{background:white;color:var(--ink);padding:6px 8px;border:1px solid #bfcecf;border-radius:7px;display:block;margin-top:4px}
+#settings button{font-weight:700}
+.small{font-size:13px;line-height:1.65;color:#516878}
+.record{margin-top:20px;padding:20px}
+.record h3{font-size:21px;margin:0 0 6px}
+#plot{display:block;width:100%;cursor:crosshair;margin:14px 0}
+#metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#f1f6f5;gap:12px;padding:13px 16px;border-radius:8px;font-size:13px;color:var(--muted)}
+#metrics strong{display:block;color:var(--ink);font-size:16px}
+.exports{margin:15px 0 8px}
+.exports button{font-size:14px}
+#summary{width:100%;font-size:14px;line-height:1.45;border-collapse:collapse;margin:14px 0}
+#summary th,#summary td{border-bottom:1px solid #d6dfdf;text-align:center;padding:10px 4px}
+#summary thead{background:#edf3f2}
+#summary th:first-child{text-align:left;padding-left:9px}
+#summary td{white-space:nowrap}
+#modelNotes{font-size:14px}
+#modelNotes p{margin:12px 0}
+#modelNotes summary{cursor:pointer;font-size:16px;font-weight:bold}
+@media(max-width:1100px){
+  #settings{grid-template-columns:repeat(4,1fr)}
+  #settings button{grid-column:span 2}
+}
+@media(max-width:620px){
+  .lab-nav{margin-bottom:10px;gap:16px}
+  .lab-nav a{font-size:14px}
+  #variant{font-size:13px}
+  #lab .pick{gap:6px}
+  #lab select{font-size:13px;padding:8px 4px;max-width:100%}
+  #lab .bar{gap:4px;padding:9px 9px 0;font-size:12px}
+  #lab .bar button{font-size:13px;padding:7px 9px}
+  #time{min-width:49px;font-size:12px}
+  #simulation{height:auto;min-height:172px}
+  #touch{font-size:12px;padding:5px 9px 9px}
+  .deck,.record{padding:12px 10px}
+  #lab .line{gap:5px}
+  #distance{font-size:12px;min-width:102px}
+  #runMotion{width:82px;font-size:13px}
+  .marks{gap:5px;margin-top:8px}
+  .marks button{font-size:12px}
+  #outcome{font-size:14px}
+  #settings{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:13px}
+  #settings button{grid-column:span 1}
+  #settings input,#settings select{font-size:16px}
+  #metrics,.exports{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #metrics strong{font-size:14px}
+  #summary{font-size:12px}
+  #summary th,#summary td,#summary th:first-child{padding:8px 3px}
+  #summary th:first-child{max-width:90px}
+  #summary th:not(:first-child){white-space:nowrap}
+  .exports button{font-size:13px;padding:7px 4px}
+}

@@ -205,7 +205,9 @@
     if(!m || m[1]!==mode || +m[3]>1000) return null;
     return {n:+m[2], t:+m[3]/1000, bad:m[4]==='1'};
   }
-  function pose(r){return plate(r.n,r.t,r.bad);}
+  function pose(r){
+    return r.simulation ? {parts:r.simulation,labels:[]} : plate(r.n,r.t,r.bad);
+  }
   function solid(r,S=root.AltSolid) {
     const parts=pose(r).parts.map(({name,kind,points,z,depth,material},i)=>{
       const [mat,color]=palette[kind], p=S.part('extrude',i+1);
@@ -223,8 +225,8 @@
   function cad(r,C=root.AltCAD) {
     const state=pose(r), d=C.empty(), xy=(x,y)=>[15+x/3,39+y/3];
     const add=(k,p,extra)=>d.items.push({id:++d.serial,k,p,layer:0,...extra});
-    add('text',[[16,19]],{text:'鍵と錠の歴史　0'+r.n+'　'+names[r.n-1],size:6,anchor:'start'});
-    add('text',[[16,188]],{text:'AltSpice　教材用の断面模式図　／　復元寸法ではありません。',size:3.6,anchor:'start'});
+    add('text',[[16,19]],{text:'鍵と錠の歴史　0'+r.n+'　'+names[r.n-1]+(r.caption?'　'+r.caption:''),size:6,anchor:'start'});
+    add('text',[[16,r.simulation&&r.n<=2?204:188]],{text:'AltSpice　教材用の断面模式図　／　復元寸法ではありません。',size:3.6,anchor:'start'});
     for(const m of state.parts) add('poly',m.points.map(v=>xy(...v)),{closed:true,fill:palette[m.kind][1],width:.38});
     for(const {x,y,px,py,text} of state.labels){
       add('line',[xy(x,y),xy(px,py)],{layer:1});
