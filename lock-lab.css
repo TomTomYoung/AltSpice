@@ -90,3 +90,22 @@
   #summary th:not(:first-child){white-space:nowrap}
   .exports button{font-size:13px;padding:7px 4px}
 }
+.trial-note,#checkpoints{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.trial-note{margin:9px 0 11px}
+.trial-note #variant{margin:0;flex:1 1 280px}
+#control,#checkpoints button{font-size:13px;color:#075f55;padding:6px 11px}
+#checkpoints{margin-top:10px;border-top:1px solid #dce4df;padding-top:10px}
+#checkpoints button{background:#f3f8f7}
+#checkpoints button:hover{background:#e0f3ef}
+#lab #upgrade[aria-pressed=true]{background:#076a62;color:white}
+#summary td:last-child{font-weight:bold}
+@media(max-width:620px){
+  #lab .options button{padding:8px 7px}
+  .trial-note #variant{flex-basis:200px}
+  #lab .trial-note{gap:5px}
+  #lab .pick select{padding-inline:2px;max-width:100%;font-size:12px}
+  #lab #control,#lab #checkpoints button{padding:7px 6px;font-size:12px}
+  #lab #checkpoints{gap:6px}
+  #summary td:last-child{font-size:11px}
+  #simulation text{font-size:23px}
+}
