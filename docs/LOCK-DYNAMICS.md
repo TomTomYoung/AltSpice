@@ -1,12 +1,12 @@
 # 施錠と解錠の動力学試験
 
-[木のピン錠で試す](https://tomtomyoung.github.io/AltSpice/locks.html#test01) ／ [元図・修正 B の60件](lock-trials.csv) ／ [鍵と錠の歴史](LOCKS.md)
+[木のピン錠で試す](https://tomtomyoung.github.io/library/engineering/locks.html#test01) ／ [元図・修正 B の60件](lock-trials.csv) ／ [鍵と錠の歴史](LOCKS.md)
 
 [07・08 シリンダー錠の試験](CYLINDERS.md) では、ばね、ピン、偏心ピンと閂の接触を追えます。
 
 ## 改修 C の再検証
 
-[03 海老錠](https://tomtomyoung.github.io/AltSpice/locks.html#test03) ／ [04 鑰と閂](https://tomtomyoung.github.io/AltSpice/locks.html#test04) ／ [05 ウォード錠](https://tomtomyoung.github.io/AltSpice/locks.html#test05) ／ [06 バロンの錠](https://tomtomyoung.github.io/AltSpice/locks.html#test06) ／ [改修版の39件の計算記録](lock-upgrade-trials.csv)
+[03 海老錠](https://tomtomyoung.github.io/library/engineering/locks.html#test03) ／ [04 鑰と閂](https://tomtomyoung.github.io/library/engineering/locks.html#test04) ／ [05 ウォード錠](https://tomtomyoung.github.io/library/engineering/locks.html#test05) ／ [06 バロンの錠](https://tomtomyoung.github.io/library/engineering/locks.html#test06) ／ [改修版の39件の計算記録](lock-upgrade-trials.csv)
 
 03〜06を「動力学で検証」で開くと、改修 C を表示します。「元図」「修正 B」で前の設計に戻せます。03 は初期表示で摩擦係数を 0.35 にしています。「基準に戻す」で共通の 0.25 に戻ります。
 
@@ -74,12 +74,12 @@ node tests/lock-upgrades.test.js --all
 
 | 章 | 元図の解錠 | 元図の施錠 | 元図の往復 | 修正案の往復 | 修正案の保持試験後 |
 |---|---|---|---|---|---|
-| [01 木のピン錠](https://tomtomyoung.github.io/AltSpice/locks.html#test01) | 成立 | 不成立 | 不成立 | 成立 | 17.00 mm 残る |
-| [02 ローマの滑り鍵](https://tomtomyoung.github.io/AltSpice/locks.html#test02) | 成立 | 不成立 | 不成立 | 成立 | 8.00 mm 残る |
-| [03 海老錠](https://tomtomyoung.github.io/AltSpice/locks.html#test03) | 不成立 | 不成立 | 不成立 | 成立 | 37.00 mm 残る |
-| [04 鑰と閂](https://tomtomyoung.github.io/AltSpice/locks.html#test04) | 不成立 | 成立 | 不成立 | 成立 | 外れる。隙間 4.85 mm |
-| [05 ウォード錠](https://tomtomyoung.github.io/AltSpice/locks.html#test05) | 成立 | 不成立 | 不成立 | 成立 | 外れる。隙間 1.82 mm |
-| [06 バロンの錠](https://tomtomyoung.github.io/AltSpice/locks.html#test06) | 別入力で成立 | 別入力で成立 | 別入力で成立 | 閂は別入力で成立 | 17.92 mm 残る |
+| [01 木のピン錠](https://tomtomyoung.github.io/library/engineering/locks.html#test01) | 成立 | 不成立 | 不成立 | 成立 | 17.00 mm 残る |
+| [02 ローマの滑り鍵](https://tomtomyoung.github.io/library/engineering/locks.html#test02) | 成立 | 不成立 | 不成立 | 成立 | 8.00 mm 残る |
+| [03 海老錠](https://tomtomyoung.github.io/library/engineering/locks.html#test03) | 不成立 | 不成立 | 不成立 | 成立 | 37.00 mm 残る |
+| [04 鑰と閂](https://tomtomyoung.github.io/library/engineering/locks.html#test04) | 不成立 | 成立 | 不成立 | 成立 | 外れる。隙間 4.85 mm |
+| [05 ウォード錠](https://tomtomyoung.github.io/library/engineering/locks.html#test05) | 成立 | 不成立 | 不成立 | 成立 | 外れる。隙間 1.82 mm |
+| [06 バロンの錠](https://tomtomyoung.github.io/library/engineering/locks.html#test06) | 別入力で成立 | 別入力で成立 | 別入力で成立 | 閂は別入力で成立 | 17.92 mm 残る |
 
 保持試験では、再施錠の判定後に閂または牡金具を開く方向に直接 1 N で 0.30 秒間引き、最後の掛かりを確認します。戸を開く力とは方向が違います。04・05は掛かった後に閂の軸方向を拘束する部品がなく、試験で滑り出しました。保持力の上限も長時間の挙動もこの試験からは求まりません。
 
