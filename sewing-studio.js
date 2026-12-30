@@ -30,7 +30,7 @@ function open(autoplay=false){
  <section><header><span>ALTSPICE</span><b>洋裁　立体試着室</b><button id="exit">閉じる</button></header>
  <main><article><div id="view"><div class="shadow" id="shadow"></div><canvas></canvas><span id="caption"></span></div>
  <footer><button class="green" id="walk">歩く</button><button id="front">正面</button><button id="side">側面</button><button id="back">背面</button><button id="face">顔</button><button id="hand">手</button><button id="all">全身</button></footer></article>
- <aside><div id="options"></div><small id="date">LH01-F　／　高精細モデル</small><h2 id="title">洋裁用の人形</h2>
+ <aside><div id="options"></div><small id="date">LH01-F　／　高精細モデル</small><h2 id="title">スポーツインナー</h2>
  <p id="story">顔、指先、筋肉の形を近くで確認できます。肘と膝を分けて曲げ、接地中の足裏を床の高さに保ちます。</p>
  <div id="cloth"></div>
  <h3>動きと表示</h3><div class="row"><label>歩く速さ　<select id="speed"><option value=".5">0.5 倍</option><option value="1" selected>標準</option><option value="1.25">1.25 倍</option></select></label>
@@ -96,10 +96,10 @@ function open(autoplay=false){
  canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=()=>pointer=null;
  canvas.onwheel=e=>{e.preventDefault();$('zoom').value=$('zoom').value*Math.exp(-e.deltaY*.001);request()};
  const W=SewWardrobe;
- $('options').innerHTML=`<div class="row"><button id="prev" aria-label="前の服">‹</button><select id="garment" aria-label="服飾の歴史"><option value="0">人形のみ</option></select><button id="next" aria-label="次の服">›</button></div>
+ $('options').innerHTML=`<div class="row"><button id="prev" aria-label="前の服">‹</button><select id="garment" aria-label="服飾の歴史"><option value="0">スポーツインナーのみ</option></select><button id="next" aria-label="次の服">›</button></div>
  <div class="row"><label><input type="checkbox" id="tour"> 年代順に歩く</label>
  <button id="rewind">01 から再生</button></div>
- <label><input type="checkbox" id="fine" checked> 衣服の高精細表示</label><div id="solver"></div>`;
+ <label><input type="checkbox" id="fine" checked> 衣服の高精細表示</label><small>スポーツインナーは常時着用</small><div id="solver"></div>`;
  for(let e of W.catalog)$('garment').add(new Option(String(e.id).padStart(2,'0')+'　'+e.title,e.id));
  $('solver').innerHTML=`<div class="row"><label><input type="checkbox" id="dynamics" checked> 布の物理演算</label><label>風　<select id="wind"><option value="0">無風</option><option value="-2">左へ</option><option value="2">右へ</option></select></label></div><div class="row"><label><input type="checkbox" checked id="body">人体</label><label><input type="checkbox" checked id="layers">布同士</label><label><input type="checkbox" checked id="self">自己衝突</label></div><label><input type="checkbox" id="wire"> 計算用メッシュを重ねる</label><small id="mesh"></small><br><small id="hits"></small>`;
  function configure(){
@@ -122,7 +122,7 @@ function open(autoplay=false){
    removeWire();steps=0;
    outfit?.dispose();outfit=null;look=n;$('garment').value=n;$('cloth').innerHTML='';$('error').textContent='';
    let e=W.catalog[n-1];$('date').textContent=e?e.date+'　／　'+e.area:'LH01-F　／　高精細モデル';
-   $('title').textContent=e?e.title:'洋裁用の人形';$('story').textContent=e?e.focus:'顔や指先を拡大して、表面の形と関節を確認できます。';
+   $('title').textContent=e?e.title:'スポーツインナー';$('story').textContent=e?e.focus:'トップとショートレギンスは人形と一体です。顔や手を拡大して確認できます。';
    if(e){
      outfit=W.display(n,$('fine').checked,scene);
      const d=outfit.sim.drape,geo=new T.BufferGeometry();

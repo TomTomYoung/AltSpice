@@ -986,7 +986,10 @@ function bakeForm(form){
    const g=m.geometry,offset=positions.length/3,c=m.material.color;
    for(let i=0;i<g.attributes.position.count;i++){
      positions.push(...v.fromBufferAttribute(g.attributes.position,i).applyMatrix4(m.matrixWorld).toArray());
-     normals.push(...v.fromBufferAttribute(g.attributes.normal,i).transformDirection(m.matrixWorld).toArray());colors.push(c.r,c.g,c.b)
+     normals.push(...v.fromBufferAttribute(g.attributes.normal,i).transformDirection(m.matrixWorld).toArray());
+     const rgb=g.attributes.color;
+     if(rgb)colors.push(c.r*rgb.getX(i),c.g*rgb.getY(i),c.b*rgb.getZ(i));
+     else colors.push(c.r,c.g,c.b)
    }
    for(let i of g.index.array)indices.push(offset+i)
  });
