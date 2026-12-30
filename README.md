@@ -65,6 +65,10 @@ node tools/standalone.js
 - [開発とテスト](docs/HANDOFF.md) に、変更箇所と回帰試験の実行方法があります。
 - [資料一覧](docs/README.md) から過去の監査記録を参照できます。
 
+## 鍵と錠の歴史
+
+[鍵と錠の歴史・全10章](https://tomtomyoung.github.io/AltSpice/locks.html) は「3D設計」から開けます。木のピン錠、ローマの滑り鍵、海老錠、鑰と閂、ウォード錠、バロンの錠は、動く断面図と3Dで開く条件を比較できます。今の姿勢を製図や3D設計に渡して編集できます。ピンシリンダー錠以降の4章は原理図です。[各章と検証方法](docs/LOCKS.md)
+
 ## 時計と接触の動力学
 
 [動力学実験室](https://tomtomyoung.github.io/AltSpice/dynamics.html) で CLK-H03B〜H05B の摩擦、駆動トルク、爪軸位置、離脱速度を変え、定常周期、ポアンカレ写像と回復過程を CSV に出せます。[論文と式の解説](https://tomtomyoung.github.io/library/clock-dynamics/) と [3D設計例](https://tomtomyoung.github.io/AltSpice/#solid-clock4) もあります。

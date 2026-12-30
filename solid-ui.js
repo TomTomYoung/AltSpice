@@ -363,6 +363,12 @@ document.addEventListener(
           tab = '機構';
           saved = JSON.stringify(d);
         }
+        const lock = globalThis.AltLocks?.route('solid');
+        if (lock) {
+          d = AltLocks.solid(lock);
+          id = d.parts[0].id;
+          saved = JSON.stringify(d);
+        }
         const clock = location.hash.match(/^#solid-clock([345])$/);
         if (clock && S.verges) {
           d = clone(S.verges[Number(clock[1]) - 3].doc);
