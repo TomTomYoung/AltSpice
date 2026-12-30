@@ -109,3 +109,28 @@
   #summary td:last-child{font-size:11px}
   #simulation text{font-size:23px}
 }
+
+#cyView{position:absolute;inset:0;cursor:grab;touch-action:none}
+#cyView:active{cursor:grabbing}
+#cyView canvas,#cyDrawing svg{width:100%;height:100%;display:block}
+#cyDrawing{margin-top:12px;border:1px solid #ced9da;overflow:auto}
+#cyDrawing svg{min-width:685px;height:auto}
+#cyPins summary,#cyNotes summary{font-weight:700;cursor:pointer}
+#cySheet{border-top:1px solid #dce4df;margin-top:12px;padding-top:12px}
+#cyNotes p{margin-top:10px;font-size:14px}
+#cyPins .small{margin:6px 0}
+#cyStatus{font-size:14px;font-weight:600}
+#keyPlan{display:block;background:#163544;border-radius:9px;margin:12px 0;width:100%;max-width:570px}
+#pinStates{display:grid;grid-template-columns:repeat(auto-fit,minmax(106px,1fr));gap:8px;margin:10px 0}
+#pinStates div{display:grid;background:#eaf5f1;color:#065950;padding:9px;border-radius:7px;font-size:13px}
+#pinStates .crosses{background:#fff2e7;color:#893e1b}
+@media(min-width:621px){
+  .cylinder #settings{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .cylinder #settings button{grid-column:span 1}
+}
+@media(max-width:620px){
+  #lab.cylinder #simulation text{font-size:20px}
+  #pinStates{grid-template-columns:repeat(2,1fr)}
+  #lab.cylinder .pick{gap:4px}
+  #lab.cylinder .pick select{flex:1 1 137px;min-width:0}
+}

@@ -74,14 +74,16 @@
   }
   function mount(diagram){
     let n=0, rev=false, improved=false, omitDog=false, trial, version=0, frameId=0,index=0,spatial=false,view;
-    const memo=new Map();
+    const memo=new Map(),Y=root.LockCylinder,cy=Y.panel(),oldSteps=$('step').innerHTML;
+    let cylinder=false,wrong=false;
     const pressed=(id,bool)=>$(id).setAttribute('aria-pressed',String(bool));
     const set=(id,s)=>$(id).textContent=s;
     const which=()=>$('direction').value==='return';
     const conditions=()=>({mu:$('mu').valueAsNumber,force:$('cap').valueAsNumber,
-      load:$('pull').valueAsNumber,hz:+$('step').value,revised:rev,improved,omitDog});
-    const ids=['opened','closed','held','runMotion','moment','cutfile','partfile','trace','pairs','planar','spatial'];
-    const title=r=>'Lock-'+pad(r.n)+(r.opts.improved?(r.opts.omitDog?'-C-no-dog':'-C'):r.opts.revised?'-B':'-A')+(r.reverse?'-return':'-cycle');
+      load:$('pull').valueAsNumber,hz:+$('step').value,...(cylinder?
+        {wrong,reverse:which(),torque:$('torque').valueAsNumber,k:$('stiff').valueAsNumber}:{revised:rev,improved,omitDog})});
+    const ids=['opened','closed','held','runMotion','moment','cutfile','partfile','trace','pairs','sheetFile','meshFile','planar','spatial'];
+    const title=r=>'Lock-'+pad(r.n)+(r.o?(r.o.wrong?'-comparison':'-standard'):r.opts.improved?(r.opts.omitDog?'-C-no-dog':'-C'):r.opts.revised?'-B':'-A')+(r.reverse?'-return':'-cycle');
     const scaleX=(r,t)=>68+665*(t-r.frames[0].t)/(D.end-r.frames[0].t);
     function graph(r){
       const fs=r.frames,x=t=>scaleX(r,t);
@@ -103,7 +105,7 @@
     function show(i){
       if(!trial)return;
       index=i;
-      const f=trial.frames[i],parts=D.pose(trial,i);
+      const f=trial.frames[i];
       $('moment').value=i;
       set('time',f.t.toFixed(2)+' s');
       set('instant',f===trial.final?'保持判定':f===trial.closed?'施錠判定':
@@ -114,6 +116,12 @@
       $('moment').setAttribute('aria-valuetext',f.t.toFixed(2)+' 秒');
       const cur=scaleX(trial,f.t);
       $('hair').setAttribute('x1',cur);$('hair').setAttribute('x2',cur);
+      if(cylinder){
+        cy.show(trial,f,spatial);
+        if($('cySheet').open)$('cyDrawing').innerHTML=Y.sheet(trial.m,f);
+        return;
+      }
+      const parts=D.pose(trial,i);
       if(spatial){
         if(!view)view=AltSolid.view($('solidView'),()=>{},new THREE.Box3(
           new THREE.Vector3(-128,-99,-14),new THREE.Vector3(128,64,14)));
@@ -129,6 +137,7 @@
       }
     }
     function resetView(){
+      if(cylinder)return cy.reset();
       if(!view)return;
       view.orient(.26,.18);view.fit();
       view.scale(Math.min(2.12,.93*$('solidView').clientWidth/$('solidView').clientHeight));
@@ -137,7 +146,9 @@
       spatial=on;
       pressed('planar',!on);pressed('spatial',on);
       $('simulation').style.visibility=on?'hidden':'visible';
-      $('solidView').hidden=$('defaultCamera').hidden=!on;
+      $('solidView').hidden=cylinder||!on;
+      $('cyView').hidden=!cylinder||!on;
+      $('defaultCamera').hidden=!on;
       show(index);
       if(on)resetView();
     }
@@ -174,6 +185,7 @@
     function checkpoints(r){
       const box=$('checkpoints');
       box.replaceChildren();
+      if(cylinder)return Y.checkpoints(r,box,seek);
       if(!r.opts.improved||!r.valid){box.hidden=true;return;}
       // Select a sample during actual contact, not a preset time.
       function link(label,part,from,to){
@@ -206,19 +218,20 @@
     }
     function ready(r){
       trial=r;
+      if(cylinder){r.opts=r.o;r.reverse=r.o.reverse;}
       $('busy').hidden=true;
       for(const id of ids)$(id).disabled=false;
       $('moment').max=r.frames.length-1;
       $('opened').hidden=r.reverse;
       marker('opened','解錠',r.unlock,r.open);
-      marker('closed',r.reverse?'施錠':'再施錠',r.open.clear?r.lock:null,r.closed);
+      marker('closed',r.reverse?'施錠':'再施錠',(cylinder?r.open.overlap<0:r.open.clear)?r.lock:null,r.closed);
       marker('held','保持',r.lock?r.holds:null,r.final);
-      set('outcome',explanation(r));
+      set('outcome',cylinder?Y.describe(r):explanation(r));
       checkpoints(r);
       const opt=r.opts;
       set('applied','表示中の計算　μ = '+opt.mu+' ／ 操作力上限 '+opt.force+' N ／ 保持試験 '+opt.load+
-        ' N ／ 刻み '+(1000/opt.hz)+' ms');
-      const values=[
+        ' N ／ 刻み '+(1000/opt.hz)+' ms'+(cylinder?' ／ ばね '+opt.k+' N/mm ／ トルク上限 '+opt.torque+' N·m':''));
+      const values=cylinder?Y.metrics(r):[
         ['出力部の質量',(r.outputMass*1000).toFixed(1)+' g'],
         ['操作力の最大値',r.peakDrive.toFixed(2)+' N'],
         ['摩擦損失',(r.loss*1000).toFixed(2)+' mJ'],
@@ -241,7 +254,12 @@
       pause();const token=++version;
       trial=null;
       $('checkpoints').hidden=true;
-      const note=omitDog?'対照試験　送り歯を取り外し、残りの鍵を同じように動かします。':
+      pressed('cyGood',!wrong);pressed('cyBad',wrong);
+      $('cyBad').disabled=cylinder&&reverse;
+      if(cylinder)$('direction').options[1].disabled=wrong;
+      const note=cylinder?(n===7?'片縁の切り欠きで 4 組のピンを動かします。':'表裏のくぼみで 6 組のピンを動かします。')+
+        (wrong?(n===7?'比較鍵は 2 列目の切り欠きを深くしています。':'比較鍵は表裏とも 2 列目のくぼみを浅くしています。'):'鍵を回すと偏心ピンが長穴を押し、閂を動かします。'):
+        omitDog?'対照試験　送り歯を取り外し、残りの鍵を同じように動かします。':
         improved?'改修 C　'+D.improvements[n-1]+'。'+(n===6?'鍵を持ち上げ、左へ引いて右に戻します。':''):
         (rev?'修正案　'+D.revisions[n-1]+'。':'元図　')+
         (rev&&n===6?'連結した押し歯を動かし、閂を別に駆動します。':descriptions[n-1]);
@@ -257,7 +275,8 @@
       $('busy').hidden=false;
       set('busy','接触と摩擦を計算中…');
       for(const id of ['outcome','touch','plot','metrics','time','instant','distance','applied','simulation','opened','closed','held'])set(id,'');
-      const it=D.integrate(n,opt,reverse);
+      if(cylinder)for(const id of ['cyDrawing','pinStates','cyStatus','cySpec','keyPlan'])set(id,'');
+      const it=cylinder?Y.integrate(n,opt):D.integrate(n,opt,reverse);
       function batch(){
         if(token!==version)return;
         const now=performance.now();
@@ -278,6 +297,16 @@
     function select(chapter){
       pause();version++;trial=null;n=chapter;
       if(!n)return;
+      cylinder=n===7||n===8;
+      wrong=false;
+      for(const id of ['cyKeys','cyPins','cyHint','cyNotes','meshFile','sheetFile'])$(id).hidden=!cylinder;
+      for(const id of ['versions','redDot','pastTrials','modelNotes'])$(id).hidden=cylinder;
+      for(const id of ['stiff','torque'])$(id).parentElement.hidden=$(id).disabled=!cylinder;
+      $('direction').options[1].disabled=false;
+      $('lab').classList.toggle('cylinder',cylinder);
+      $('step').innerHTML=cylinder?'<option value="5000">0.2 ms</option><option value="10000">0.1 ms</option>':oldSteps;
+      $('cap').defaultValue=cylinder?'24':'12';
+      set('forceLabel',cylinder?'軸力上限 N':'操作力上限 N');
       mode(false);
       $('settings').reset();omitDog=false;
       $('upgrade').hidden=!D.improvements[n-1];
@@ -291,6 +320,11 @@
       rev=id!=='original';improved=id==='upgrade';omitDog=false;
       calculate();
     };
+    for(const id of ['cyGood','cyBad'])$(id).onclick=()=>{
+      if(!$('settings').reportValidity())return;
+      wrong=id==='cyBad';
+      calculate();
+    };
     $('control').onclick=()=>{
       if(!$('settings').reportValidity())return;
       if(n===3)$('mu').value=$('control').dataset.mu;
@@ -302,7 +336,11 @@
       else calculate();
     };
     $('settings').onsubmit=e=>{e.preventDefault();calculate();};
-    $('standard').onclick=()=>{$('settings').reset();omitDog=false;calculate();};
+    $('standard').onclick=()=>{
+      $('settings').reset();omitDog=false;
+      if(cylinder){wrong=false;$('direction').value='cycle';}
+      calculate();
+    };
     $('moment').oninput=e=>seek(e.target.valueAsNumber);
     $('runMotion').onclick=playback;
     $('defaultCamera').onclick=resetView;
@@ -320,8 +358,21 @@
       if(!trial)return;
       pause();
       const caption=(improved?(omitDog?'改修C 送り歯なし':'改修C'):rev?'修正B':'元図')+' '+trial.frames[index].t.toFixed(2)+' s';
-      const data=L[kind]({n,simulation:D.pose(trial,index),caption});
+      const data=cylinder?Y[kind](trial.m,trial.frames[index],false):L[kind]({n,simulation:D.pose(trial,index),caption});
       download(JSON.stringify(data),title(trial)+'-'+kind+'-'+index+'.json','application/json');
+    };
+    $('cySheet').ontoggle=()=>{
+      if(trial&&cylinder&&$('cySheet').open)$('cyDrawing').innerHTML=Y.sheet(trial.m,trial.frames[index]);
+    };
+    $('sheetFile').onclick=()=>{
+      if(!trial||!cylinder)return;
+      pause();download(Y.sheet(trial.m,trial.frames[index]),title(trial)+'-'+index+'.svg','image/svg+xml');
+    };
+    $('meshFile').onclick=()=>{
+      if(!trial||!cylinder)return;
+      pause();
+      const rows=AltSolid.build(Y.solid(trial.m,trial.frames[index]));
+      download(AltSolid.glb(rows),title(trial)+'-'+index+'.glb','model/gltf-binary');
     };
     function csv(header,data,suffix){
       const text=[header,...data].map(row=>row.join(',')).join('\r\n');
@@ -329,6 +380,7 @@
     }
     $('trace').onclick=()=>{
       const r=trial;if(!r)return;
+      if(cylinder)return Y.trace(r,csv);
       csv(['time_s','position_mm','velocity_m_s','overlap_mm','retained','contact_N','friction_N',
         'drive_N','dissipation_J','principal_pair','mu','force_limit_N','load_N','dt_s','valid',
         'variant','input_axes','dog_removed',
@@ -339,7 +391,7 @@
     $('pairs').onclick=()=>{
       if(!trial)return;
       csv(['pair','first_s','last_s','normal_Ns','friction_Ns','peak_step_N'],
-        Object.entries(trial.events).map(([name,v])=>[name,v.t,v.until,v.impulse,v.friction,v.peak]),'contacts');
+        Object.entries(trial.events).map(([name,v])=>[name,v.first??v.t,v.last??v.until,v.normal??v.impulse,v.friction,v.peak]),'contacts');
     };
     $('trials').innerHTML=benchmark.map((r,i)=>'<tr><th><a href="#test'+pad(i+1)+'">'+
       pad(i+1)+' '+L.names[i]+'</a></th>'+[r[0],r[1],r[3]].map(b=>'<td class="'+(b?'yes':'no')+'">'+
