@@ -1,19 +1,19 @@
 # 鍵と錠の歴史
 
-[最初の木錠](../locks.html#01) を開き、「再生」でピンの下端を見てください。次に「歯が一本足りない」を選びます。残った一本が、横向きの閂を止めます。「歴史を読む」からは作例の由来や所蔵館の記録に移れます。年代は使用例、遺物、特許などの目安です。系統が一本につながることや、最初の発明年を示すものではありません。
+[最初の木錠](https://tomtomyoung.github.io/library/engineering/locks.html#01) を開き、「再生」でピンの下端を見てください。次に「歯が一本足りない」を選びます。残った一本が、横向きの閂を止めます。「歴史を読む」からは作例の由来や所蔵館の記録に移れます。年代は使用例、遺物、特許などの目安です。系統が一本につながることや、最初の発明年を示すものではありません。
 
 | 章 | 見比べるもの | 模型の範囲 |
 | --- | --- | --- |
-| [01 木のピン錠](../locks.html#01) | 木の歯がピンを押し出す | 3本のピンと閂 |
-| [02 ローマの滑り鍵](../locks.html#02) | 金属の歯で持ち上げて引く | 6本のピンとL字の鍵 |
-| [03 海老錠](../locks.html#03) | ばねの幅と筒の出口 | 上下の板ばねに単純化 |
-| [04 鑰と閂](../locks.html#04) | 鉤先が届くか | 戸の裏のくぼみは説明用 |
-| [05 ウォード錠](../locks.html#05) | 障害物と鍵の切り欠き | 軸方向から見た一つの障害物 |
-| [06 バロンの錠](../locks.html#06) | 突起が溝より高い場合と低い場合 | 2枚を上下に並べた展開図 |
-| [07 ピンシリンダー錠](../locks.html#07) | 片縁の切り欠きと4組のピン | [図面・3D・動力学](https://tomtomyoung.github.io/AltSpice/locks.html#test07) |
-| [08 ディンプルキー](../locks.html#08) | 表裏のくぼみと6組のピン | [図面・3D・動力学](https://tomtomyoung.github.io/AltSpice/locks.html#test08) |
-| [09 カード錠](../locks.html#09) | ホテル錠の沿革と現代のICカードの登録 | 原理図 |
-| [10 スマートロック](../locks.html#10) | 時間制限のある合鍵 | 原理図 |
+| [01 木のピン錠](https://tomtomyoung.github.io/library/engineering/locks.html#01) | 木の歯がピンを押し出す | 3本のピンと閂 |
+| [02 ローマの滑り鍵](https://tomtomyoung.github.io/library/engineering/locks.html#02) | 金属の歯で持ち上げて引く | 6本のピンとL字の鍵 |
+| [03 海老錠](https://tomtomyoung.github.io/library/engineering/locks.html#03) | ばねの幅と筒の出口 | 上下の板ばねに単純化 |
+| [04 鑰と閂](https://tomtomyoung.github.io/library/engineering/locks.html#04) | 鉤先が届くか | 戸の裏のくぼみは説明用 |
+| [05 ウォード錠](https://tomtomyoung.github.io/library/engineering/locks.html#05) | 障害物と鍵の切り欠き | 軸方向から見た一つの障害物 |
+| [06 バロンの錠](https://tomtomyoung.github.io/library/engineering/locks.html#06) | 突起が溝より高い場合と低い場合 | 2枚を上下に並べた展開図 |
+| [07 ピンシリンダー錠](https://tomtomyoung.github.io/library/engineering/locks.html#07) | 片縁の切り欠きと4組のピン | [図面・3D・動力学](https://tomtomyoung.github.io/library/engineering/locks.html#test07) |
+| [08 ディンプルキー](https://tomtomyoung.github.io/library/engineering/locks.html#08) | 表裏のくぼみと6組のピン | [図面・3D・動力学](https://tomtomyoung.github.io/library/engineering/locks.html#test08) |
+| [09 カード錠](https://tomtomyoung.github.io/library/engineering/locks.html#09) | ホテル錠の沿革と現代のICカードの登録 | 原理図 |
+| [10 スマートロック](https://tomtomyoung.github.io/library/engineering/locks.html#10) | 時間制限のある合鍵 | 原理図 |
 
 ## 接触と摩擦による動力学試験
 

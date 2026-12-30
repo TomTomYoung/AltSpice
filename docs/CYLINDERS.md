@@ -1,6 +1,6 @@
 # 07・08　ばねで押すピンと、閂を送る偏心ピン
 
-[07 ピンシリンダー錠](https://tomtomyoung.github.io/AltSpice/locks.html#test07) ／ [08 両面ディンプルキー](https://tomtomyoung.github.io/AltSpice/locks.html#test08) ／ [全30試験の数値](cylinder-trials.csv)
+[07 ピンシリンダー錠](https://tomtomyoung.github.io/library/engineering/locks.html#test07) ／ [08 両面ディンプルキー](https://tomtomyoung.github.io/library/engineering/locks.html#test08) ／ [全30試験の数値](cylinder-trials.csv)
 
 自作の拡大教材です。07 は片側の縁に切り欠きを持つ鍵と 4 組のピン、08 は両面にくぼみを持つ鍵と表裏各 3 組のピンを使います。一本の鍵を差し込み、回して閂を送り、逆回転して引き抜くところまで連続で計算します。
 

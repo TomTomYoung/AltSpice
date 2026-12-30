@@ -10,11 +10,11 @@ const mechanism = process.argv.includes('--mechanism');
 const lab = process.argv.includes('--lock-dynamics');
 const locks = lab || process.argv.includes('--locks');
 const html = read(locks ? 'locks.html' : 'index.html')
-  .replace('href="locks.html"', 'href="https://tomtomyoung.github.io/AltSpice/locks.html"')
+  .replace('href="locks.html"', 'href="https://tomtomyoung.github.io/library/engineering/locks.html"')
   .replace(/href="index.html#/g, 'href="https://tomtomyoung.github.io/AltSpice/#')
   .replace('<body>', lab ? '<body data-start="lock-test" data-offline="locks">' : locks ? '<body data-offline="locks">' : '<body>')
-  .replace('href="spring.html"', 'href="https://tomtomyoung.github.io/AltSpice/spring.html"')
-  .replace('href="dynamics.html"', 'href="https://tomtomyoung.github.io/AltSpice/dynamics.html"')
+  .replace('href="spring.html"', 'href="https://tomtomyoung.github.io/library/engineering/spring.html"')
+  .replace('href="dynamics.html"', 'href="https://tomtomyoung.github.io/library/engineering/dynamics.html"')
   .replace('<body>', couture ? '<body data-start="couture">' : mechanism ? '<body data-start="mechanism">' : umbrella ? '<body data-start="umbrella">' : '<body>')
   .replace(/<link rel="stylesheet" href="([\w.-]+\.css)">/g, (_, name) => `<style>\n${read(name)}\n</style>`)
   .replace(/<script src="([\w.-]+\.js)"><\/script>/g, (_, name) =>
