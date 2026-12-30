@@ -35,6 +35,33 @@ function pose(phase=0,amount=0,look=0){
 function create(){
  const group=new T.Group(),nodes={},meta={fingers:0,regions:[],vertices:0,triangles:0},materials=new Map();
  const skin=0xc78b62,warm=0xc3845b,lid=0xbd7455,lip=0x9e5344,hair=0x282634,brow=0x402e30,dark=0x291c22;
+ // The kit replaces the covered surface of the form. There is no second
+ // skin mesh underneath it, no garment visibility flag and no extra solver.
+ const navy=0x172e49,ink=0x102039,teal=0x14787f,mint=0x82e1cf;
+ const kitMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.8,side:T.DoubleSide});
+ materials.set('kit',kitMaterial);
+ function panelColors(g,paint,n){
+   // Split only colour boundaries, keeping the pre-split normals continuous.
+   const positions=[],normals=[],colors=[],indices=[],seen=new Map(),color=new T.Color();
+   const {position,normal}=g.attributes,ix=g.index.array;
+   for(let i=0;i<ix.length;i+=6){
+     const q=i/6,c=paint(q%n,Math.floor(q/n),n);
+     color.setHex(c);
+     for(let j=i;j<i+6;j++){
+       const src=ix[j],key=src*0x1000000+c;
+       if(!seen.has(key)){
+         seen.set(key,colors.length/3);
+         positions.push(position.getX(src),position.getY(src),position.getZ(src));
+         normals.push(normal.getX(src),normal.getY(src),normal.getZ(src));
+         colors.push(color.r,color.g,color.b)
+       }
+       indices.push(seen.get(key))
+     }
+   }
+   for(const [name,a] of Object.entries({position:positions,normal:normals,color:colors}))
+     g.setAttribute(name,new T.Float32BufferAttribute(a,3));
+   g.setIndex(indices)
+ }
  let bone;
  function region(name){bone=new T.Group();bone.name=name;bone.matrixAutoUpdate=false;group.add(bone);nodes[name]=bone;meta.regions.push(name)}
  function surface(name,n,m,fn,c,loop=true){
@@ -44,9 +71,10 @@ function create(){
      let k=j*N+i,l=j*N+(i+1)%N;ix.push(k,k+N,l,l,k+N,l+N)
    }
    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));g.setIndex(ix);g.computeVertexNormals();
+   if(typeof c==='function'){panelColors(g,c,n);c='kit'}
    if(!materials.has(c))materials.set(c,new T.MeshStandardMaterial({color:c,roughness:.69,side:T.DoubleSide}));
    const o=new T.Mesh(g,materials.get(c));o.name=name;bone.add(o);
-   meta.vertices+=pts.length/3;meta.triangles+=ix.length/3;return o
+   meta.vertices+=g.attributes.position.count;meta.triangles+=ix.length/3;return o
  }
  function oval(name,x,y,z,a,b,d,c=skin,n=20,m=12){
    surface(name,n,m,(u,v)=>[x+a*sin(tau*u)*sin(PI*v),y+b*cos(PI*v),z+d*cos(tau*u)*sin(PI*v)],c)
@@ -64,14 +92,44 @@ function create(){
      return V(x,y,z).addScaledVector(X,cos(tau*u)*r).addScaledVector(Z,sin(tau*u)*h).toArray()
    },c)
  }
- function section(name,rows,n,m,detail,c=skin){
-   surface(name,n,m,(u,v)=>{let [y,w,d,z=0,x=0]=sample(rows,v),a=u*tau;
+ function section(name,rows,n,m,detail,c=skin,fit){
+   surface(name,n,m,(u,v)=>{
+    const a=u*tau,[t,e]=fit?fit(a,Math.round(v*m)):[v,0];
+    let [y,w,d,z=0,x=0]=sample(rows,t); w+=e;d+=e;
     return detail(x+w*sin(a),y,z+d*cos(a),a,v)},c)
+ }
+ // Align rows with the scoop neckline, armholes, elastic and waistband.
+ // The trim has a raised edge, so it is visible even from the side.
+ function torsoFit(a,j){
+   const c=abs(cos(a)),hole=sqrt(max(.003,1-(c/.435)**2));
+   const scoop=(cos(a)>0?1.62:1.17)*clamp((c-.53)/.47)**1.75;
+   const edge=2.38+scoop;
+   const seam=6.35-.55*sin(a)**4, inset=c<.435?0:2.6;
+   const stops=[[0,0,0],[18,edge-.07,0],[19,edge,1],[20,edge+.1,3.6],[21,edge+.18,3],
+     [24,4.35-1.49*hole,2.5],[25,4.35-1.42*hole,inset],[33,4.35+1.23*hole,inset],
+     [34,4.35+1.34*hole,2.4],[40,seam,2.7],[41,seam+.07,3.1],[43,6.6,2.8],[44,6.69,3.5],[46,7.02,3.5],[47,7.07,0],
+     [56,8.39,0],[57,8.43,3.6],[58,8.51,3.6],[61,8.96,3.3],[62,9.04,2.7],[84,12,2.7]];
+   for(let k=1;k<stops.length;k++){
+     const [y,t,r]=stops[k];
+     if(j<=y){
+       const [x,s,q]=stops[k-1],w=(j-x)/(y-x);
+       return [(s+(t-s)*w)/12,q+(r-q)*w]
+     }
+   }
+ }
+ function topColor(i,j,n){
+   if(j<19||j>=47&&j<57)return skin;
+   if(j>=24&&j<34&&abs(cos(tau*(i+.5)/n))<.435)return skin;
+   if(j===19||j===43||j===57)return mint;
+   if(j===20||j===40||j===61)return teal;
+   if(j>=44&&j<47||j>=58&&j<61)return ink;
+   if(j<40&&abs(cos(tau*(i+.5)/n))<.39)return teal;
+   return navy
  }
  region('chest');
  section('Torso • clavicles, pectorals, serratus, obliques',[
  [1476,43,46,-4],[1423,47,52,-6],[1390,79,70,-8],[1365,165,89,-7],[1315,182,106,-8],[1260,153,120,0],[1210,147,116,1],[1145,131,99,-1],[1060,119,93,-4],[978,144,104,-4],[912,163,108,-7],[867,148,95,-7],[837,87,70,0]
- ],76,84,(x,y,z,a)=>{
+ ],112,84,(x,y,z,a)=>{
    const X=abs(x),f=max(0,cos(a)),b=max(0,-cos(a));
    // Sculpt in object space. Bilateral ridges follow the rib cage and tendons.
    z+=f*(6*G(y,1353+.11*X,7)*G(X,72,68)+10*G(X,68,58)*G(y,1244,48)
@@ -80,9 +138,9 @@ function create(){
      +4*G(X,17+.32*(y-1370),7)*G(y,1410,48));
    z-=b*(10*G(X,66,55)*G(y,1293,64)+6*G(X,26,16)*G(y,1160,143)-4*G(X,0,7));
    return [x,y,z]
- });
+ },topColor,torsoFit);
  region('root');
- section('Pelvic girdle',[[994,116,78,0],[958,142,104,-4],[891,169,118,-5],[855,166,112,-7],[818,140,99,-6],[796,98,63,-5],[788,18,11,0]],56,24,(x,y,z)=>[x,y,z]);
+ section('Pelvic girdle',[[994,116,78,0],[958,142,104,-4],[891,169,118,-5],[855,166,112,-7],[818,140,99,-6],[796,98,63,-5],[788,18,11,0]],56,24,(x,y,z)=>[x,y,z],navy,(a,j)=>[j/24,2.8]);
  region('head');
  const skull=[[1448,3,6,48],[1455,30,40,36],[1471,50,66,15],[1499,62,82,2],[1532,71,90,1],[1562,74,92,-1],[1598,75,89,-4],[1638,66,76,-6],[1664,43,51,-7],[1677,1,1,-7]];
  function facial(x,y){
@@ -163,8 +221,14 @@ function create(){
      surface('Nail plate',12,7,(u,v)=>finger(.83+.089*v*cos(tau*u),(thumb?9.95:8.08)-.85*(v*sin(tau*u))**2,4.8*v*sin(tau*u)),0xd6a17e,false)
    }
    region(k+'Thigh');
-   section('Quadriceps • adductors',[[912,8,10,0,s*90],[867,77,103,0,s*89],[778,85,102,0,s*87],[661,75,84,1,s*88],[551,57,64,-3,s*89],[473,50,54,0,s*89],[443,35,33,0,s*89],[435,2,2,0,s*89]],44,42,
-     (x,y,z,a)=>[x,y,z+max(0,cos(a))*(10*G(y,655,123)+6*G(y,535,47)*G(abs(x),66,30))]);
+   section('Quadriceps • adductors',[[912,8,10,0,s*90],[867,77,103,0,s*89],[778,85,102,0,s*87],[661,75,84,1,s*88],[551,57,64,-3,s*89],[473,50,54,0,s*89],[443,35,33,0,s*89],[435,2,2,0,s*89]],56,42,
+     (x,y,z,a)=>[x,y,z+max(0,cos(a))*(10*G(y,655,123)+6*G(y,535,47)*G(abs(x),66,30))],(i,j,n)=>{
+       if(j>=20)return skin;
+       if(j===19)return ink;
+       if(j===18)return mint;
+       const side=s*sin(tau*(i+.5)/n);
+       return j>=10&&side>.925?teal:navy
+     },(a,j)=>[j/42,j<19?2.8:j===19?3.5:j===20?1:0]);
    region(k+'Shin');
    section('Patella • tibia and gastrocnemius',[[512,5,7,0,s*89],[476,49,56,0,s*89],[421,49,53,-5,s*89],[347,57,66,-13,s*89],[278,50,57,-12,s*89],[166,31,35,-7,s*89],[88,29,33,-3,s*89],[53,25,24,0,s*89],[42,5,5,0,s*89]],40,40,
      (x,y,z,a)=>[x,y,z+(cos(a)>0?5*G(abs(x),88,13)*G(y,300,165): -6*G(y,352,47))]);
