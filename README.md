@@ -67,9 +67,11 @@ node tools/standalone.js
 
 ## 鍵と錠の歴史
 
-[鍵と錠の歴史・全10章](https://tomtomyoung.github.io/AltSpice/locks.html) は「3D設計」から開けます。木のピン錠、ローマの滑り鍵、海老錠、鑰と閂、ウォード錠、バロンの錠は、動く断面図と3Dで開く条件を比較できます。今の姿勢を製図や3D設計に渡して編集できます。ピンシリンダー錠以降の4章は原理図です。[各章と検証方法](docs/LOCKS.md)
+[鍵と錠の歴史・全10章](https://tomtomyoung.github.io/AltSpice/locks.html) は「3D設計」から開けます。木のピン錠、ローマの滑り鍵、海老錠、鑰と閂、ウォード錠、バロンの錠は、動く断面図と3Dで開く条件を比較できます。今の姿勢を製図や3D設計に渡して編集できます。カード錠とスマートロックは原理図です。[各章と検証方法](docs/LOCKS.md)
 
 [施錠と解錠の動力学試験](https://tomtomyoung.github.io/AltSpice/locks.html#test01) では、前半6章の元図と修正案を比較します。03〜06 の改修 C では、海老錠の摩擦、鑰と閂・ウォード錠の保持、バロンの錠の一本鍵による駆動を試せます。摩擦係数、操作力、保持試験の荷重を変えて再計算し、部品ごとの接触履歴をCSVで保存できます。[計算条件と試験結果](docs/LOCK-DYNAMICS.md)
+
+[07 ピンシリンダー錠](https://tomtomyoung.github.io/AltSpice/locks.html#test07) と [08 ディンプルキー](https://tomtomyoung.github.io/AltSpice/locks.html#test08) は独自設計の拡大模型です。切り欠き・くぼみからピンとばね、内筒、偏心ピン、閂まで動きを追えます。寸法入りの組立図、編集用 JSON、半断面 GLB、接触履歴を保存できます。[設計と30件の試験](docs/CYLINDERS.md)
 
 ## 時計と接触の動力学
 

@@ -31,7 +31,8 @@
 </nav>
 <section id="lab" hidden aria-label="接触と摩擦による動力学試験">
 <div class="pick">
-<div class="options"><button id="original">元図</button><button id="revision">修正 B</button><button id="upgrade" hidden>改修 C</button></div>
+<div class="options" id="cyKeys" hidden><button id="cyGood">標準鍵</button><button id="cyBad">比較鍵</button></div>
+<div class="options" id="versions"><button id="original">元図</button><button id="revision">修正 B</button><button id="upgrade" hidden>改修 C</button></div>
 <select id="direction" aria-label="試験の種類"><option value="cycle">解錠から再施錠まで</option><option value="return">開いた位置から施錠</option></select>
 </div>
 <div class="trial-note"><p id="variant"></p>
@@ -42,7 +43,7 @@
 <span id="instant"></span><output id="time"></output></div>
 <div class="stage">
 <svg id="simulation" viewBox="0 0 800 370" role="img" aria-label="計算で求めた部品の位置"></svg>
-<div id="solidView" hidden></div>
+<div id="solidView" hidden></div><div id="cyView" hidden></div>
 <button id="defaultCamera" hidden>視点を戻す</button>
 <div id="busy" role="status" hidden></div>
 </div>
@@ -58,24 +59,41 @@
 </div></div>
 <form id="settings">
 <label>摩擦係数 μ<input id="mu" type="number" required min="0" max="1" step="any" value="0.25"></label>
-<label>操作力上限 N<input id="cap" type="number" required min="0" max="50" step="any" value="12"></label>
+<label><span id="forceLabel">操作力上限 N</span><input id="cap" type="number" required min="0" max="50" step="any" value="12"></label>
+<label hidden>トルク上限 N·m<input id="torque" type="number" required min="0" max=".45" step="any" value=".28" disabled></label>
+<label hidden>ばね定数 N/mm<input id="stiff" type="number" required min="0" max=".65" step="any" value=".24" disabled></label>
 <label>保持試験 N<input id="pull" type="number" required min="0" max="5" step="any" value="1"></label>
 <label>時間刻み<select id="step"><option value="2000">0.5 ms</option><option value="4000">0.25 ms</option></select></label>
 <button id="solve" type="submit">再計算</button><button id="standard" type="button">基準に戻す</button>
 </form>
 <p class="small" id="applied"></p>
+<section class="record" id="cyPins" hidden>
+<h3>鍵の平面図とばねの力</h3>
+<p id="cySpec" class="small"></p>
+<svg id="keyPlan" viewBox="0 0 548 112" role="img" aria-label="鍵の平面図"></svg>
+<p id="cyStatus"></p><div id="pinStates"></div>
+<p class="small">番号は鍵の持ち手に近い順です。「掛かり」は、どちらかのピンが相手の筒まで突き出した状態です。縮みには初期圧縮 4 mm を含みます。</p>
+<details id="cySheet"><summary>寸法入り組立図を開く（A3）</summary><div id="cyDrawing"></div></details>
+</section>
 <section class="record">
 <h3>受けとの重なりと接触力</h3>
-<p class="small">上のグラフで重なりがゼロを下回ると、閂や金具が受けから外れます。断面図の赤い点はその区間で最も大きな法線力積が生じた位置です。グラフを押すとその時刻に移動できます。</p>
+<p class="small">上のグラフで重なりがゼロを下回ると、閂や金具が受けから外れます。<span id="redDot">断面図の赤い点はその区間で最も大きな法線力積が生じた位置です。</span>グラフを押すとその時刻に移動できます。</p>
 <svg id="plot" viewBox="0 0 760 224" role="img" aria-label="上段は重なり、下段は法線力と摩擦力。横軸は時間"></svg>
 <div id="metrics"></div>
 <div class="exports">
 <button id="trace">時系列 CSV</button><button id="pairs">接触部品 CSV</button>
 <button id="cutfile">製図 JSON</button><button id="partfile">3D JSON</button>
+<button id="sheetFile" hidden>A3 図面 SVG</button><button id="meshFile" hidden>断面 GLB</button>
 </div>
-<p class="small">JSON は選択時刻の静止模型です。AltSpiceの「製図」または「3D設計」で開けます。</p>
+<p class="small"><span id="cyHint" hidden>3D JSON は外筒付き、GLB は内部を見せる半断面です。</span>JSON は選択時刻の静止模型です。AltSpiceの「製図」または「3D設計」で開けます。</p>
 </section>
-<section class="record">
+<details class="record" id="cyNotes" hidden><summary>計算方法と判定条件</summary>
+<p>独自設計の拡大模型です。鍵の移動と内筒の回転、上下ピン各々の移動、閂の移動を数値積分します。操作力とトルクを鍵に加え、内筒の偏心ピンが長穴を押す力で閂を動かします。</p>
+<p>下ピンの球面と鍵の輪郭、上下ピンの面取り、筒の穴縁、偏心ピンと長穴に対して接触とクーロン摩擦を解きます。上ピンは圧縮ばねで押されます。力のグラフは 10 ms ごとに法線・接線力積の大きさを合計して時間で割った値です。摩擦力には閂の案内摩擦も含みます。</p>
+<p>解錠は 1.30 秒で閂が受けから離れた状態です。3.10 秒で鍵が抜け、閂が掛かり、ピンが境目をまたいで内筒を止めれば施錠です。その後 0.30 秒、閂を開く向きに引いて重なりと終了時の掛かりを調べます。貫入量が 0.05 mm 以上、または接触速度残差が 0.02 m/s 以上で判定を保留します。</p>
+<p>ピンの案内と鍵の回転伝達は理想拘束です。筒の境目は円周方向のずれを使った展開断面、くぼみは中心を通る断面で計算します。回転中の断面図では外筒側を離して示します。材質や荷重は仮定で、部品の変形、強度、実機の防犯性能は評価しません。</p>
+</details>
+<section class="record" id="pastTrials">
 <h3>元図と改修後の比較</h3>
 <p class="small">摩擦係数 0.25、操作力上限 12 N、保持試験 1 N での比較です。元図の施錠は開いた状態からの単独試験です。B と C は解錠から再施錠まで連続で試し、保持まで確認しました。</p>
 <table id="summary"><thead><tr><th>章</th><th>元図<br>解錠</th><th>元図<br>施錠</th><th>修正 B<br>保持</th><th>改修 C<br>保持</th></tr></thead><tbody id="trials"></tbody></table>
@@ -88,7 +106,7 @@
 <p>法線力と摩擦力は原則10 msごとに、各力積の大きさの和を時間で割った値です。摩擦力には自重で案内にかかる摩擦を含みます。接触部品CSVは輪郭同士の接触に限ります。最大貫入が0.05 mm以上、または接触点の速度条件の残差が0.02 m/s以上なら判定を保留します。</p>
 <p>改修 C の 04・05 はばねの初期荷重 2.6 N、ばね定数 220 N/m です。ばねの力と止め具の変位を計算し、断面図の白いばね記号で伸縮を示します。保持中の止め具の浮きが 0.10 mm 以下、中心のずれが 1 mm 以下なら溝に留まったと記録します。</p>
 <p>06 の C は押し歯、送り歯、柄を一体とし、操作力は柄の上下・左右の二方向だけに与えます。保持試験時には鍵に操作力を加えません。「送り歯を外す」で、同じ入力による対照試験ができます。</p>
-<p>材質、摩擦、支持方法、力は仮定です。海老錠の板ばねは長さを保つ一つの曲げモードを使います。面外の抜け、実物の公差、塑性変形、破損、防犯性能は判定できません。07以降には形状モデルを用意していません。</p>
+<p>材質、摩擦、支持方法、力は仮定です。海老錠の板ばねは長さを保つ一つの曲げモードを使います。面外の抜け、実物の公差、塑性変形、破損、防犯性能は判定できません。07・08は別設計のシリンダー模型で計算します。</p>
 <a href="https://box2d.org/posts/2024/02/solver2d/" target="_blank" rel="noopener">接触計算の参考資料 · Erin Catto ↗</a>
 </details>
 </section>
@@ -143,6 +161,9 @@
 <script src="lock-history.js"></script>
 <script src="lock-contact.js"></script>
 <script src="lock-dynamics.js"></script>
+<script src="lock-cylinder.js"></script>
+<script src="lock-cylinder-model.js"></script>
+<script src="lock-cylinder-ui.js"></script>
 <script src="lock-lab.js"></script>
 <script src="locks.js"></script>
 </body>

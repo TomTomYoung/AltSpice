@@ -2,6 +2,8 @@
 
 [木のピン錠で試す](https://tomtomyoung.github.io/AltSpice/locks.html#test01) ／ [元図・修正 B の60件](lock-trials.csv) ／ [鍵と錠の歴史](LOCKS.md)
 
+[07・08 シリンダー錠の試験](CYLINDERS.md) では、ばね、ピン、偏心ピンと閂の接触を追えます。
+
 ## 改修 C の再検証
 
 [03 海老錠](https://tomtomyoung.github.io/AltSpice/locks.html#test03) ／ [04 鑰と閂](https://tomtomyoung.github.io/AltSpice/locks.html#test04) ／ [05 ウォード錠](https://tomtomyoung.github.io/AltSpice/locks.html#test05) ／ [06 バロンの錠](https://tomtomyoung.github.io/AltSpice/locks.html#test06) ／ [改修版の39件の計算記録](lock-upgrade-trials.csv)
@@ -104,7 +106,7 @@ node tests/lock-upgrades.test.js --all
 
 μ = 0.15 では基準と成否が一致しました。μ = 0.35 の03修正 B では速度残差が 0.0312 m/s に達したため判定を保留します。05修正 B は μ = 0.35 で引いた後も 1.96 mm の重なりが残ります。摩擦を増やすと操作にも保持にも影響します。
 
-立体表示は面内運動を奥行きのある部品に反映します。面外の傾き、実物の材質や製造公差、接触応力、塑性変形、破損を検証していません。数値はこの教材用の設計寸法と仮定した入力に対する結果です。歴史資料にある実物の作動や防犯性能を判定するものではありません。07以降は引き続き原理図だけです。
+立体表示は面内運動を奥行きのある部品に反映します。面外の傾き、実物の材質や製造公差、接触応力、塑性変形、破損を検証していません。数値はこの教材用の設計寸法と仮定した入力に対する結果です。歴史資料にある実物の作動や防犯性能を判定するものではありません。[07・08 の専用モデルと試験結果](CYLINDERS.md) は別に記載しました。09・10 は原理図のみです。
 
 ## 再現とデータ
 

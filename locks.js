@@ -195,16 +195,18 @@
   }
   const lab=LockLab.mount(diagram);
   let testing=false;
-  const pageId=id=> (testing && +id<=6?'test':'')+pad(id);
+  const pageId=id=> (testing && +id<=8?'test':'')+pad(id);
   function load(){
     stop();
     const hash=location.hash.slice(1) || (document.body.dataset.start==='lock-test'?'test01':'01');
-    testing=/^test0[1-6]$/.test(hash);
+    testing=/^test0[1-8]$/.test(hash);
     const id=Number(testing?hash.slice(4):hash);
     n=Number.isInteger(id)&&id>=1&&id<=chapters.length?id:1;
     const c=chapters[n-1], modern=!!c.flow;
     t=0;bad=false;
-    $('modes').hidden=modern;
+    $('modes').hidden=n>8;
+    $('demoLink').textContent=modern?'歴史と原理':'歴史と想定動作';
+    $('trialLink').textContent=modern?'図面・3D・動力学':'動力学で検証';
     $('demoLink').href='#'+pad(n);
     $('trialLink').href='#test'+pad(n);
     $('demoLink').setAttribute('aria-pressed',String(!testing));
