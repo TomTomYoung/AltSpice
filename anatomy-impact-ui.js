@@ -143,7 +143,11 @@
       }
       function done({result,error,n}){
         if(id!==runId)return;
-        if(n){meter.value=n;wait.textContent=n+' 試行　筋活動のタイミングを探索中…';return}
+        if(n){
+          if(n>493)meter.max=986;
+          meter.value=n;wait.textContent=n+' 試行　'+(n>493?'初期候補を変えて再探索中…':'筋活動のタイミングを探索中…');
+          return;
+        }
         task?.terminate();task=null;
         if(!result&&!r){box.replaceChildren();el('p',box,error);note(error,true);return}
         if(result){
