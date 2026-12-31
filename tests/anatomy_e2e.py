@@ -18,7 +18,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         page.set_default_timeout(5000)
         page.on('pageerror', lambda err: errors.append(str(err)))
         page.goto(url, timeout=18000)
-        assert page.locator('.node').count() == 342
+        assert page.locator('.node').count() == 374
         assert page.evaluate('document.body.scrollWidth<=innerWidth')
         assert '384.4' in page.inner_text('#length')
 

@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 if (!global.THREE) global.THREE=vm.runInThisContext(fs.readFileSync(require.resolve('../three.r160.js'),'utf8')+';THREE');
 for(const f of ['cad-geometry','cad-io','solid-core','solid-cut','solid-params','solid-drawing',
-    'solid-export','solid-sections','solid-fields','solid-teeth','solid-muscle','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
+    'solid-export','solid-sections','solid-fields','solid-teeth','anatomy-bite','solid-muscle','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
 const S=AltSolid,C=AltCAD,A=S.anatomy,V=THREE.Vector3;
 const near=(a,b,eps=1e-4)=>assert.ok(Math.abs(a-b)<=eps,a+' != '+b);
 const doc=A.defaults(), base=A.build(doc);
@@ -10,7 +10,7 @@ const bones=base.rows.filter(r=>r.p.kind==='bone'), muscles=base.rows.filter(r=>
 assert.equal(bones.length,206);
 assert.equal(bones.filter(r=>['脊柱','胸郭','頭頸部'].includes(r.p.region)).length,80);
 assert.equal(muscles.length,104);
-assert.equal(base.graph.size,base.frames.size+342);
+assert.equal(base.graph.size,base.frames.size+374);
 const mirror=new V(-1,1,1);
 let asymmetry=0;
 for(const row of base.rows){
@@ -492,3 +492,4 @@ if(process.env.TOOTH_SWEEP){
   console.log('Tooth parameter bounds checked',checks);
 }
 console.log('FDI teeth, opposing crowns, hinge, contact, interference and drawing edits passed');
+require('./bite-mechanics.js')(base);
