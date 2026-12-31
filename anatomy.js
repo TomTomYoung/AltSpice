@@ -19,8 +19,16 @@
     ['hip','股関節の屈曲',0,-20,95],['knee','膝の屈曲',0,0,125],['ankle','足首の背屈',0,-35,25]];
   for (const [side,label] of [['L','左'],['R','右']])
     for(const [key,title,value,min,max] of paired) pose.push([side+key,label+title,value,min,max,'°']);
+  // Common cranial stations in the unscaled skull frame. A single change
+  // reshapes both sides of a suture before applying per-bone corrections.
+  const skull=[
+    ['crown','頭頂の平坦化',12,0,17],['slope','額の後退量',14,3,22],
+    ['temple','側頭窩の深さ',10,3,14],['eminence','頭頂結節の突出',3,0,8],
+    ['rear','後頭部の張出し',9,0,19],['nape','項部の絞り',15,3,22],
+    ['inion','外後頭隆起',5,0,9]
+  ];
   const defaults=()=>({format:'AltSpice-Anatomy-1',
-    values:Object.fromEntries([...specs,...pose].map(([k,,v])=>[k,v])), edits:{}});
+    values:Object.fromEntries([...specs,...pose,...skull].map(([k,,v])=>[k,v])), edits:{}});
   const spindle=[[0,.12],[.08,.3],[.23,.78],[.46,1],[.64,.91],[.83,.43],[.94,.18],[1,.12]];
   const ovoid=[[0,.12],[.09,.58],[.29,.92],[.5,1],[.71,.92],[.91,.58],[1,.12]];
   const shaft=[[0,.42],[.05,1],[.14,.73],[.32,.47],[.66,.43],[.86,.64],[.95,.99],[1,.56]];
@@ -28,7 +36,12 @@
   function design(doc){
     check(doc?.format==='AltSpice-Anatomy-1' && doc.values && doc.edits &&
       typeof doc.edits==='object' && !Array.isArray(doc.edits),'人体設計の JSON を選択してください。');
-    const v=doc.values, frames=[], parts=[];
+    const v=doc.values, frames=[], parts=[],vault={};
+    for(const [key,title,def,lo,hi] of skull){
+      const value=Object.hasOwn(v,key)?v[key]:def;
+      check(Number.isFinite(value)&&value>=lo&&value<=hi,title+' は '+lo+'〜'+hi+' mm です。');
+      vault[key]=value;
+    }
     for(const [key,name,,min,max] of [...specs,...pose])
       check(Number.isFinite(v[key]) && v[key]>=min && v[key]<=max,name+' は '+min+'〜'+max+' です。');
     const {torso:H,arm:A,fore:F,thigh:D,shin:B,neck:N}=v,
@@ -68,7 +81,14 @@
       parts.push({id:key,name:label+name,region,kind,side,frame,path,axis,base,drawing,
         profile:scale(drawing,ratio,ratio),sides:[12,16,24][detail],steps:[6,16,28][detail],
         finish:{color,metal:0,gloss:.27}});
-      if(kind==='bone') S.boneDesign(parts.at(-1),id,dimensions,edit.shape);
+      if(kind==='bone'){
+        const part=parts.at(-1);
+        S.boneDesign(part,id,dimensions,edit.shape);
+        if(frame==='skull'&&['frontal','parietal','occipital','temporal'].includes(id))
+          part.sculpt.vault={...vault,scale:head};
+        if(frame==='skull'&&['nasal','maxilla','zygomatic','jaw'].includes(id))
+          part.sculpt.face={part:id,scale:head};
+      }
       else {
         check(!edit.shape,'骨の寸法には骨ノードを指定してください。');
         S.muscleDesign(parts.at(-1),id,edit);
@@ -113,7 +133,7 @@
     cranial('occipital','後頭骨',0,84,-54,142,151,100);
     cranial('sphenoid','蝶形骨',0,70,3,122,48,55);
     cranial('ethmoid','篩骨',0,75,51,23,37,53);
-    cranial('vomer','鋤骨',0,39,66,4,36,45);
+    cranial('vomer','鋤骨',0,39,54,4,36,45);
     bone('jaw','下顎骨','skull',[[ -54,43,14],[-49,-3,36],[-30,-9,69],[0,-10,85],
       [30,-9,69],[49,-3,36],[54,43,14]].map(p=>p.map(x=>x*head)),18*head,25*head,
       [[0,1],[.22,.9],[.5,1.24],[.78,.9],[1,1]],X,2);
@@ -141,10 +161,10 @@
         [[0,34,29],[.16,39,42],[.55,29,37],[.86,34,45],[1,32,40]]);
       skullPlate('zygomatic','頬骨',[[s*53,94,59],[s*57,66,71],[s*49,52,71],[s*35,44,71]],
         [[0,13,27],[.32,18,30],[.63,27,41],[1,13,27]]);
-      cranial('nasal','鼻骨',s*5,77,90,12,37,20);
+      cranial('nasal','鼻骨',s*5,77,88,12,37,20);
       cranial('lacrimal','涙骨',s*14,70,74,6,24,11);
       cranial('palatine','口蓋骨',s*11,28,39,23,10,33);
-      cranial('concha','下鼻甲介',s*8,46,72,7,11,23);
+      cranial('concha','下鼻甲介',s*8,46,58,7,11,23);
       cranial('malleus','ツチ骨',s*63,56,-6,3,8,3);
       cranial('incus','キヌタ骨',s*60,57,-8,4,6,3);
       cranial('stapes','アブミ骨',s*57,55,-7,3,3,2);
@@ -378,5 +398,6 @@
     const anchors=[{on:ids[0],t:start/100,angle:az},{on:ids[1],t:end/100,angle:bz}];
     return {anchors,muscle};
   }
-  S.anatomy={specs,pose,defaults,design,build,readBoneSheet,readMuscleSheet};
+  const skullBone=p=>p.kind==='bone'&&p.frame==='skull'&&!/^(L|R)(malleus|incus|stapes)$/.test(p.id);
+  S.anatomy={specs,pose,skull,skullBone,defaults,design,build,readBoneSheet,readMuscleSheet};
 })(AltSolid,AltCAD);

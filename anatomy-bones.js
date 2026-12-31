@@ -263,25 +263,37 @@
       const notch=control('notch','下顎切痕幅',20,12,26);
       frame([0,0,0],2.1);
       for(const s of [-1,1]){
-        path([[0,-11,chin,14,13,thick],[s*25,-10,chin-8,11,13,thick],[s*half,-6,34,thick,12,14],
-          [s*half,ht-35,26,thick*.85,17,16],[s*half,ht-15,15,6,8,9]],3);
+        // Taper the chin and rise along the oblique line to the angle.
+        path([[0,-13,chin-4,14,12,thick],[s*17,-12,chin-8,12,11,thick],
+          [s*30,-10,chin-19,9,10,thick+2],[s*(half-9),-6,44,thick*.87,10,15],
+          [s*(half-3),1,28,thick*.84,11,12],[s*half,ht-34,22,thick*.7,16,15],
+          [s*half,ht-15,15,5,8,7]],5);
+        span([0,-7,chin-5,11,8,thick*.8],[s*22,-6,chin-13,9,8,thick*.86],3);
+        span([s*21,-7,chin-12,8,9,thick],[s*(half-7),1,38,6,9,17],4);
+        span([s*half,1,32,6,9,13],[s*half,ht-35,33,6,12,11],3);
         bulb(s*half,ht-12,16,10,6,7);
-        span([s*half,ht-34,34,7,10,12],[s*(half-4),ht-15,16+notch,4,6,5],2);
+        span([s*half,ht-34,34,6,10,10],[s*(half-4),ht-12,16+notch,3,5,5],2);
       }
-      mark('下顎頭',half,ht-12,16);mark('下顎角',half,-6,34);mark('オトガイ',0,-11,chin);
+      mark('下顎頭',half,ht-12,16);mark('下顎角',half,1,28);mark('オトガイ',0,-13,chin);
     }else if(id==='frontal'){
       const width=control('forehead','前頭部幅',148,128,168);
       const arch=control('brow','眉弓の突出',9,4,16);
       const orbit=control('socket','眼窩上縁幅',43,33,50)/2;
       frame([0,0,0],2.9);
       bulb(0,125,-1,width/2,76,94);
-      bulb(0,113,52,70,32,39,4);
-      for(const s of [-1,1])span([s*9,100,83,14,10,arch],[s*53,97,65,14,11,arch],4);
+      bulb(0,111,50,65,27,39,5);
+      for(const s of [-1,1]){
+        path([[s*7,98,81,11,10,arch],[s*27,99,79,10,9,arch+2],
+          [s*49,95,69,10,10,arch],[s*56,90,57,8,10,11]],3);
+      }
       carve(0,121,-7,width*.418,64,87,1);
       carve(0,118,-191,380,360,197,2);
       carve(0,42,12,110,55,125,2);
-      for(const s of [-1,1])carve(s*32,73,82,orbit,22,37,2);
-      mark('眉弓',31,101,85);mark('前頭鱗',0,153,76);
+      for(const s of [-1,1]){
+        span([s*25,98,69,21,9,14],[s*32,89,29,20,8,18],3);
+        span([s*32,73,29,orbit*.76,17,12],[s*32,74,84,orbit,24,18],2,1);
+      }
+      mark('眉弓',24,101,90);mark('前頭鱗',0,153,83);mark('眼窩上縁',38,97,82);
     }else if(id==='parietal'||id==='occipital'){
       const back=id==='occipital';
       const x=control('breadth',back?'後頭幅':'頭頂幅',back?142:156,127,175)/2;
@@ -296,13 +308,14 @@
         carve(0,12+ry,-26,x-r,ry-r,83-r,1);
         carve(0,134,180,358,200,209,2);
         span([0,-28,-24,hole,8,20],[0,54,-24,hole,8,20],1,1);
-        mark('大後頭孔',0,14,-24);
+        mark('大後頭孔',0,14,-24);mark('外後頭隆起',0,78,-108);mark('上項線',36,66,-94);
       }else{
         bulb(0,118,-10,x,height-118,96);
         carve(0,118,-10,x-r,height-118-r,96-r,.6);
         span([-90,10,0,90,800,800],[-90,260,0,90,800,800],.5,1);
         carve(0,-187,0,350,277,400,1);
         carve(0,108,329,400,337,306,1);
+        mark('頭頂結節',x*.93,135,-37);mark('矢状縁',0,height,-12);mark('側頭線',x*.97,134,5);
       }
     }else if(id==='sternum'){
       const head=control('manubrium','胸骨柄幅',48,32,64);

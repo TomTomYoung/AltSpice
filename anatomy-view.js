@@ -9,8 +9,8 @@
     const canvas=$('model'), ctx=canvas.getContext('2d'), svg=$('labels'), area=$('viewport');
     const camera=new T.OrthographicCamera();
     const center=new V(), size=new V();
-    let rows=[],active,reference,layer,fibres=false,focus=false,solo=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
-    let w,h,ratio,ids,depth,image,scale,transform;
+    let rows=[],active,reference,layer,skull=false,fibres=false,focus=false,solo=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
+    let w,h,ratio,ids,depth,image,scale,transform,headInverse;
     // Screen pixels, independent of model units and of the render buffer resolution.
     let panX=0, panY=0, panMode=false;
     const pointers=new Map();
@@ -21,13 +21,17 @@
       bounds.getCenter(center);
       bounds.getSize(size);
     }
-    function update(model,selection,mode,detail,isolate=false,outline,showFibres=false){
+    function update(model,selection,mode,detail,isolate=false,outline,showFibres=false,group=false){
+      skull=detail&&group;
+      if(skull)headInverse=model.frames.get('skull').clone().invert().elements;
       fibres=detail&&showFibres;
       reference=outline;
       solo=detail&&isolate;
       selected=selection;active=model.parts.get(selection);layer=mode;focus=detail;
       const related=new Set([selection]);
-      if(detail&&!solo){
+      if(skull){
+        for(const {p} of model.rows)if(S.anatomy.skullBone(p))related.add(p.id);
+      }else if(detail&&!solo){
         if(active.p.kind==='muscle') {
           for(const a of active.p.path) if(a.on) related.add(a.on);
           if(fibres){
@@ -52,7 +56,7 @@
       const a=position.array, n=normal.array, triangles=mesh.index.array;
       const lit=new Float32Array(position.count*6), m=transform.elements, r=camera.matrixWorldInverse.elements;
       const bone=p.kind==='bone', mark=p.id===selected;
-      const base=row.rgb||(mark&&!solo?[255,175,62]:bone?[237,224,196]:p.finish.color==='#c34a41'?[188,66,52]:[211,82,65]);
+      const base=row.rgb||(mark&&!solo&&!skull?[255,175,62]:bone?[237,224,196]:p.finish.color==='#c34a41'?[188,66,52]:[211,82,65]);
       for(let i=0,j=0;i<a.length;i+=3,j+=6){
         const x=a[i],y=a[i+1],z=a[i+2];
         lit[j]=(m[0]*x+m[4]*y+m[8]*z+m[12]+1)*w*.5;
@@ -64,7 +68,13 @@
         const shine=26*Math.pow(Math.max(0,-.23*X+.31*Y+.92*Z),12);
         const fade=row.muscle?(rings[Math.floor(i/3/sides)]?.fade??1):0;
         const socket=p.id==='sphenoid'||p.id==='ethmoid'||p.id==='vomer'||p.id.endsWith('concha');
-        const grain=bone?(socket&&!solo?.39:1):.97+.03*Math.cos(i*Math.PI/3);
+        let shade=.39;
+        if(skull&&p.id==='sphenoid'){
+          const f=headInverse;
+          const u=Math.abs(f[0]*x+f[4]*y+f[8]*z+f[12])/p.sculpt.detail.scale;
+          shade=.36+.56*clamp((u-33)/24,0,1);
+        }
+        const grain=bone?(socket&&!solo?shade:1):.97+.03*Math.cos(i*Math.PI/3);
         for(let k=0;k<3;k++) lit[j+3+k]=((1-fade)*base[k]+fade*(231-k*15))*light*grain+shine;
       }
       for(let i=0;i<triangles.length;i+=3){
@@ -86,6 +96,33 @@
         }
       }
     }
+    // A small multi-radius depth filter separates the orbital rim, cheek arch
+    // and temporal fossa. Keep the depth and picking buffers unmodified.
+    function shadeRecesses(){
+      const samples=[];
+      for(const radius of [3,10,22]){
+        const px=Math.max(2,Math.round(radius*scale*ratio));
+        for(let i=0;i<8;i++){
+          const a=(i+(radius===10?.5:0))*Math.PI/4;
+          const dx=Math.round(px*Math.cos(a)),dy=Math.round(px*Math.sin(a));
+          samples.push([dx,dy,dx+w*dy,radius]);
+        }
+      }
+      const pixels=image.data;
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const j=y*w+x;
+        if(!ids[j])continue;
+        let shadow=0;
+        for(let i=0;i<samples.length;i++){
+          const q=samples[i];
+          if(x+q[0]<0||x+q[0]>=w||y+q[1]<0||y+q[1]>=h)continue;
+          const diff=depth[j+q[2]]-depth[j];
+          if(diff>q[3]*.5)shadow+=Math.min(1,diff/q[3]-.5);
+        }
+        const light=1-.033*shadow;
+        for(let k=j*4;k<j*4+3;k++)pixels[k]*=light;
+      }
+    }
     function draw(){
       if(!rows.length)return;
       const width=area.clientWidth,height=area.clientHeight;
@@ -101,11 +138,16 @@
       const horiz=Math.hypot(size.x,size.z),vert=Math.hypot(size.y,size.z);
       scale=Math.min((height-18)/Math.max(1,focus?size.length():vert),
         width*(focus?.78:.83)/Math.max(1,focus?size.length():horiz))*zoom;
-      if(solo){
+      if(solo||skull){
         const dx=Math.abs(size.x*Math.cos(alpha))+Math.abs(size.z*Math.sin(alpha));
         const dz=Math.abs(size.z*Math.cos(alpha))+Math.abs(size.x*Math.sin(alpha));
         const dy=Math.abs(size.y*Math.cos(beta))+Math.abs(dz*Math.sin(beta));
         scale=Math.min(width*(names?.67:.9)/Math.max(.05,dx),(height-44)/Math.max(.05,dy))*zoom;
+        if(skull){
+          // Keep the same scale in every standard view, even while editing.
+          const s=Math.max(size.x,size.y,size.z);
+          scale=Math.min(width*(names?.67:.92),height-24)/s*zoom;
+        }
       }
       Object.assign(camera,{
         left:(-width/2-panX)/scale, right:(width/2-panX)/scale,
@@ -126,6 +168,7 @@
         if(fibres&&r===active)S.muscleLayers(r).forEach(layer=>paint(layer,i+1));
         else paint(r,i+1);
       });
+      if(skull&&!drag)shadeRecesses();
       // Thin depth discontinuities separate adjacent bones and muscle bellies.
       for(let i=w+1;i<ids.length;i++) if(ids[i] &&
         ((ids[i]!==ids[i-1]&&ids[i-1])||(ids[i]!==ids[i-w]&&ids[i-w]))){
@@ -197,7 +240,8 @@
       const right=rear?(layer==='muscle'||layer==='both'?['Rtrap','RdeltoidP','Rtriceps','RextU','Rgluteus','RsemiT','Rsoleus']:
         ['Rscapula','Rhumerus','Rulna','sacrum','Rfemur','Rtibia','Rtars1']):layer==='bone'?['Lscapula','sternum','Lrib6','Lulna','Lfinger2_0','Lpatella','Lfibula']:
         ['Lscm','Ldeltoid','Lbiceps','LflexR','Lrectus','LvastMed','Ltibialis'];
-      const keys=focus?rows.map(r=>r.p.id).slice(0,10):[...left,...right];
+      const keys=skull?['frontal','Lparietal','Rparietal','jaw','Lzygomatic','Rzygomatic',
+        'Lmaxilla','Rmaxilla','Ltemporal','Rtemporal','occipital','Lnasal','Rnasal','sphenoid']:focus?rows.map(r=>r.p.id).slice(0,10):[...left,...right];
       const groups=[[],[]];
       const pins=new Set();
       if(visible) keys.unshift(selected);
@@ -208,13 +252,22 @@
         const [cx,cy]=project(r.rings[Math.floor(r.rings.length*.5)].center);
         const index=rows.indexOf(r)+1;
         let x=cx,y=cy,best=Infinity;
-        const step=1/ratio;
-        for(let b=-16;b<=16;b+=step) for(let a=-16;a<=16;a+=step){
+        const step=skull?2:1/ratio,reach=skull?clamp(scale*42,28,132):16;
+        for(let b=-reach;b<=reach;b+=step) for(let a=-reach;a<=reach;a+=step){
           if(a*a+b*b>=best)continue;
           const xx=Math.floor((cx+a)*ratio),yy=Math.floor((cy+b)*ratio);
           if(xx>=0&&xx<w&&yy>=0&&yy<h&&ids[xx+yy*w]===index){x=cx+a;y=cy+b;best=a*a+b*b}
         }
         if(!Number.isFinite(best))continue;
+        if(skull){
+          // Ignore tiny slivers of a far-side bone seen through an aperture.
+          const radius=Math.max(3,Math.floor(4*scale*ratio));
+          const u=Math.round(x*ratio),v=Math.round(y*ratio);
+          let count=0;
+          for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)
+            if(ids[(v+j*radius)*w+u+i*radius]===index)count++;
+          if(count<4)continue;
+        }
         if(x<4||x>W-4||y<0||y>H)continue;
         const side=x>W/2?1:0;
         const list=groups[side],minSpace=short?35:31;

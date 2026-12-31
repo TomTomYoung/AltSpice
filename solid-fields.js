@@ -178,6 +178,68 @@
     }
     return out;
   }
+  // The vault is shared by the frontal, parietal, temporal and occipital
+  // plates. Use continuous offsets in anatomical space on both sides of
+  // the bone wall, before rotation into the assembly. Units are mm.
+  function cranialContour({crown,slope,temple,eminence,rear,nape,inion}){
+    check([crown,slope,temple,eminence,rear,nape,inion].every(x=>Number.isFinite(x)&&Math.abs(x)<=30));
+    const ramp=(x,a,b)=>{const u=clamp((x-a)/(b-a));return u*u*(3-2*u)};
+    const bell=(x,c,w)=>Math.exp(-(((x-c)/w)**2));
+    return (x,y,z)=>{
+      const lat=Math.abs(x),sign=Math.sign(x);
+      const upper=ramp(y,70,118),front=ramp(z,0,78),back=ramp(-z,30,95);
+      // A high, broad crown falls away at the temples. The parietal boss
+      // lies behind the ear, distinct from the narrower frontal squama.
+      const side=ramp(lat,25,77),fossa=bell(y,96,36)*bell(z,26,62);
+      const line=bell(y,134-.009*(z-10)**2,6)*bell(z,12,64);
+      const lateral=side*(-temple*fossa-4*front*upper
+        +eminence*bell(y,140,35)*bell(z,-36,35)+.9*line);
+      const X=x+sign*lateral+x*.071*ramp(y,143,192);
+      // Tuck in the central vault and shift the vertex posteriorly.
+      const flat=Math.max(0,y-158);
+      const Y=y-crown*(flat<=44?(flat/44)**2:1+(flat-44)/22)
+        -front*2.5*ramp(y,122,183)+back*5*bell(y,53,26)
+        +front*2*bell(lat,32,15)*bell(y,94,13)-5*bell(y,18,14)*ramp(-z,30,70);
+      const brow=bell(y,100,8)*bell(lat,24,22);
+      const forehead=front*(1.2*brow+2*bell(lat,30,17)*bell(y,144,20)
+        +4*ramp(lat,12,49)*bell(y,128,40)-4.5*ramp(y,88,122)-2*ramp(y,97,156));
+      const crest=inion*bell(y,78-.009*x*x,6)*(.68*bell(x,0,15)+.29);
+      const Z=z+forehead-slope*ramp(y,112,197)*ramp(z,-55,62)
+        -rear*back*bell(y,118,54)+back*(nape*(1-ramp(y,26,91))-crest);
+      return [X,Y,Z];
+    };
+  }
+  // In the facial skeleton the nasal bones meet on a ridge. Drop their outer
+  // edges into the maxilla, flatten the infraorbital plane and taper the chin.
+  function facialContour({part}){
+    const ramp=(x,a,b)=>{const u=clamp((x-a)/(b-a));return u*u*(3-2*u)};
+    const bell=(x,c,w)=>Math.exp(-(((x-c)/w)**2));
+    if(part==='nasal')return (x,y,z)=>{
+      const tip=ramp(88-y,0,28);
+      return [x*(.84+.22*tip),y+tip*(x*.46-1),
+        88+(z-88)*.67+(3.6-.83*x)*(.8+tip*.85)+tip*1.5];
+    };
+    if(part==='maxilla')return (x,y,z)=>{
+      const mid=bell(y,39,13)*ramp(z,58,86),lower=ramp(30-y,0,22);
+      const bridge=bell(x,11,9)*ramp(y,49,69);
+      return [x+bridge*1.8-2.6*mid*bell(x,35,16),
+        y+mid*1.8+(y<10?(10-y)*.44:0),
+        z+3*lower*ramp(z,48,79)-mid*4-bridge*5];
+    };
+    if(part==='zygomatic')return (x,y,z)=>{
+      const cheek=ramp(z,37,65);
+      return [x+cheek*(2.8*bell(y,57,11)-2*ramp(y,72,93)),
+        y-3.3*cheek*bell(x,49,11)*ramp(67-y,0,17),
+        z+cheek*(2.6-ramp(x,42,64)*5)];
+    };
+    check(part==='jaw');
+    return (x,y,z)=>{
+      const lat=Math.abs(x),chin=ramp(z,48,83);
+      const angle=bell(z,28,14)*bell(y,0,18);
+      return [x*(1-.17*chin+.025*angle),y+3*bell(lat,31,13)*chin-3*angle
+        +(y< -17?(-17-y)*.42:0),z-chin*(4+2.5*bell(y,-8,5))-4*angle];
+    };
+  }
   function shapeSections(row,recipe,matrix){
     const {field,reference,side=1,origin,params,widthSide=side}=recipe;
     check(Array.isArray(origin)&&origin.length===3&&origin.every(Number.isFinite)&&
@@ -255,7 +317,18 @@
       }
       if(detail)check(Number.isFinite(detail.scale)&&detail.scale>0&&detail.scale<10&&
         Number.isFinite(detail.round)&&Number.isFinite(detail.follow)&&detail.follow>=0);
-      const mapPoint=detail?detailPoint:(...q)=>new V(...deform(...q)).applyMatrix4(place);
+      const basis=detail?detailPoint:(...q)=>new V(...deform(...q)).applyMatrix4(place);
+      let mapPoint=basis;
+      if(recipe.vault||recipe.face){
+        const scale=(recipe.vault||recipe.face).scale;
+        check(Number.isFinite(scale)&&scale>=.85&&scale<=1.15);
+        const warp=recipe.vault?cranialContour(recipe.vault):facialContour(recipe.face),k=detail?1:scale;
+        const [cx,cy,cz]=[side*origin[0]/scale,origin[1]/scale,origin[2]/scale];
+        mapPoint=(x,y,z)=>{
+          const [a,b,c]=warp(cx+x/k,cy+y/k,cz+z/k);
+          return basis((a-cx)*k,(b-cy)*k,(c-cz)*k);
+        };
+      }
       for(let i=0;i<a.count;i++){
         const pt=mapPoint(a.getX(i),a.getY(i),a.getZ(i));
         a.setXYZ(i,pt.x,pt.y,pt.z);
