@@ -122,7 +122,7 @@
       }
     }
     check(list&&list.length>=2,'骨端の指定がありません。'+id);
-    const scale=p.frame==='skull'&&!detail?field.step/({parietal:3.1,occipital:3.1,frontal:2.9}[id]||field.step):1;
+    const scale=field.atlas?field.unit:p.frame==='skull'&&!detail?field.step/({parietal:3.1,occipital:3.1,frontal:2.9}[id]||field.step):1;
     return list.map(([name,type,dir,a,b,label],i)=>({
       name:label||name,type,dir,seed:mark(name),width:a*scale*2,height:b*scale*2,params:values(boneSpec,edit[i])
     }));

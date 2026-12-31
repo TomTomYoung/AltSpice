@@ -737,6 +737,12 @@
     heading('頭蓋の輪郭　22点','輪郭を戻す',d=>{
       for(const [key,,v] of A.skull)d.values[key]=v;
     });
+    const preview=el('div',panel,null,'subhead');
+    const comparison=el('a',preview,'実物CTと3方向で比較');
+    comparison.className='link';comparison.style.color='#05685e';
+    comparison.href='skull-comparison.html';
+    comparison.target='_blank';comparison.rel='noopener';
+    button(preview,'斜め 45°',()=>{focused=true;view.orient(45,0);scene();sync()});
     const size=el('div',panel,'幅 × 高さ × 奥行','dimensions');
     el('b',size).id='skullSize';refreshSkull();
     const group=el('div',panel,null,'shapeFields');
@@ -748,13 +754,17 @@
     for(const {p:q} of model.rows)if(A.skullBone(q))list.add(new Option(q.name,q.id));
     list.value=selected;
     list.onchange=()=>{focused=true;choose(list.value)};
+    const sheets=el('div',panel,null,'subhead');
+    button(sheets,'部品図を開く',showSheet);
+    button(sheets,'局所断面図',()=>showSheet(true)).id='openCranialSection';
     const form=el('div',panel,null,'shapeFields');
     for(const [key,label,,min,max,unit,inc] of p.shapeSpecs)
       control(form,label,p.sculpt.params[key],min,max,inc,unit,(d,v)=>{
         (edit(d).shape??={})[key]=v;
       },'shape-'+key);
-    button(panel,'部品図を開く',showSheet);
     button(panel,'この骨を初期形状に',()=>{if(apply(d=>{delete edit(d).shape}))renderPanel()});
+    const credit=el('p',panel,'BodyParts3D © ライフサイエンス統合データベースセンター　断面再構成・寸法補正　');
+    el('a',credit,'CC BY-SA 2.1 Japan').href='https://creativecommons.org/licenses/by-sa/2.1/jp/';
     el('p',panel,'上の7項目は頭部倍率を掛ける前の調整量です。全体の値は「設計を保存」で残せます。部品図の寸法表には選択した骨の個別設定が入ります。');
   }
   function bonePanel(){
@@ -796,6 +806,7 @@
     },'').id='resetBone';
     const actions=el('div',panel,null,'shapeActions sheetActions');
     button(actions,'部品図を開く',showSheet,'').id='openBoneSheet';
+    if(A.skullBone(p))button(actions,'局所断面図',()=>showSheet(true),'');
     const source=el('input',actions);
     source.type='file';source.hidden=true;source.accept='.json';source.id='boneCAD';
     button(actions,'図面から反映',()=>source.click(),'').title='同じ骨の CAD JSON から設定値を取り込みます';
@@ -878,13 +889,16 @@
   window.addEventListener('beforeunload',e=>{
     if(saved!==JSON.stringify(doc)){e.preventDefault();e.returnValue=''}
   });
+  let exportSections=false;
   $('export').onclick=()=>{
+    exportSections=false;
     forceUI.stop();
     $('exportName').textContent=current().p.name+'　／　表示中 '+view.rows.length+' 点'+
       (tab==='fem'?'。表示中の立体は歯列の表示倍率、または変形前の応力分布を反映します。':tab==='force'?'。負荷時の形状は「表示中の立体」を選択。部品図と3D設計は歯の原図、全ノードは無負荷の組立です。':'');
     $('files').showModal();
   };
-  function sheet(){
+  function sheet(local=false){
+    if(local===true&&current().p.sculpt?.field?.atlas)return S.skull.sheet(model,current());
     if(tab==='ends')return endUI.sheet();
     const rows=model.exportRows([current()]);
     rows[0].g.computeBoundingBox();
@@ -892,14 +906,19 @@
     rows[0].g.dispose();
     return d;
   }
-  function showSheet(){
+  function showSheet(local=false){
     try{
-      const d=sheet(), dialog=$('sheet'), host=$('paper');
+      const d=sheet(local===true), dialog=$('sheet'), host=$('paper');
+      dialog.dataset.sections=d.skullSheet?'1':'0';
       host.replaceChildren(C.sheetSVG(d,d.items));
       dialog.showModal();
     }catch(e){note(e.message,true)}
   }
-  $('sheetExport').onclick=()=>{$('sheet').close();$('export').click()};
+  $('sheetExport').onclick=()=>{
+    $('sheet').close();$('export').click();
+    exportSections=$('sheet').dataset.sections==='1';
+    if(exportSections)$('exportName').textContent=current().p.name+'　／　局所断面図（CAD・SVG・DXF）';
+  };
   all('[data-save]').forEach(b=>b.onclick=async()=>{
     const kind=b.dataset.save;
     $('files').close();
@@ -916,7 +935,7 @@
       }else if(kind==='atlas'){
         save(await view.snapshot(),'Anatomy.png');
       }else{
-        const d=sheet(), name='Anatomy-'+selected+(d.endSheet?'-E'+(d.endSheet.site+1):'');
+        const d=sheet(exportSections), name='Anatomy-'+selected+(d.skullSheet?'-sections':d.endSheet?'-E'+(d.endSheet.site+1):'');
         if(kind==='cad')save(json(d),name+'.cad.json');
         if(kind==='svg')save(new Blob([new XMLSerializer().serializeToString(C.sheetSVG(d,d.items))],
           {type:'image/svg+xml'}),name+'.svg');

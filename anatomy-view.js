@@ -68,9 +68,28 @@
       fit();
       draw();
     }
+    // Smooth only highlight normals within shallow neighbourhoods. Keep the
+    // measured sections, sutures, bore edges and contact normals unchanged.
+    const skullNormals=new WeakMap();
+    function smoothPlate(mesh){
+      if(skullNormals.has(mesh))return skullNormals.get(mesh);
+      const src=mesh.attributes.normal.array,out=src.slice(),ix=mesh.index.array;
+      for(let i=0;i<ix.length;i+=3)for(let j=0;j<3;j++){
+        const a=3*ix[i+j],b=3*ix[i+(j+1)%3];
+        const cosine=src[a]*src[b]+src[a+1]*src[b+1]+src[a+2]*src[b+2];
+        if(cosine<.83)continue;
+        const w=(cosine-.83)*2.8;
+        for(let k=0;k<3;k++){out[a+k]+=w*src[b+k];out[b+k]+=w*src[a+k]}
+      }
+      for(let i=0;i<out.length;i+=3){
+        const d=Math.hypot(out[i],out[i+1],out[i+2])||1;
+        out[i]/=d;out[i+1]/=d;out[i+2]/=d;
+      }
+      skullNormals.set(mesh,out);return out;
+    }
     function paint(row,id){
       const {mesh,p,rings,sides}=row, {position,normal}=mesh.attributes;
-      const a=position.array, n=normal.array, triangles=mesh.index.array;
+      const a=position.array, n=p.sculpt?.field?.atlas&&!row.cellIds?smoothPlate(mesh):normal.array, triangles=mesh.index.array;
       const lit=new Float32Array(position.count*6), m=transform.elements, r=camera.matrixWorldInverse.elements;
       const bone=p.kind==='bone', mark=p.id===selected;
       const base=row.rgb||(mark&&!solo&&!skull?[255,175,62]:p.tooth?[255,251,240]:bone?[237,224,196]:p.finish.color==='#c34a41'?[188,66,52]:[211,82,65]);

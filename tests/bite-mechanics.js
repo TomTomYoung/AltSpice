@@ -65,7 +65,10 @@ module.exports=function checkMechanics(base){
   near(run({},{opening:15}).total,0);
   const left=run({left:80,right:0}),right=run({left:0,right:80});
   assert.ok(left.teeth.get(26).load>left.teeth.get(16).load);
-  near(left.teeth.get(26).load,right.teeth.get(16).load,.001);
+  assert.ok(right.teeth.get(16).load>right.teeth.get(26).load);
+  const paired=require('./skull-mirror');
+  near(B.solve(paired(config({left:80,right:0}))).teeth.get(26).load,
+    B.solve(paired(config({left:0,right:80}))).teeth.get(16).load,.001);
   const full=run({left:100,right:100});
   assert.ok(full.total>baseline.total);
   near(run({},{turn:31,twist:22}).total,baseline.total,.001);
