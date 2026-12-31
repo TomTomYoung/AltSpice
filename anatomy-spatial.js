@@ -128,12 +128,16 @@
     const hint=P.spatial.routeHints;
     const entry=hint?.[m.straight?1:0];
     const warm=entry&&{goal:entry.goal,plan:muscles.map(p=>entry.bursts[p.id])};
-    return Object.assign(m,{at,links,nodes,muscles,pads,dims,q0:q,foot,warm,
-      nonlinear:!!cfg.nonlinear||!!cfg.nodal,nodal:!!cfg.nodal,bagY:q[1]+h,bagZ:(m.upper+m.fore+m.hand)*.827+m.fist+m.radius});
+    const group=cfg.driveSet?P.spatial.refinedHints:P.spatial.dynamicHints;
+    const opt=cfg.dynamic&&group?.[m.straight?1:0];
+    if(cfg.dynamic&&cfg.driveSet===2)m.solidStep=.002;
+    const optimized=opt&&{goal:opt.goal,plan:muscles.map(p=>opt.bursts[p.id]),count:opt.count};
+    return Object.assign(m,{at,links,nodes,muscles,pads,dims,q0:q,foot,warm,optimized,
+      nonlinear:!!(cfg.nonlinear||cfg.nodal||cfg.dynamic),nodal:!!(cfg.nodal||cfg.dynamic),dynamic:!!cfg.dynamic,bagY:q[1]+h,bagZ:(m.upper+m.fore+m.hand)*.827+m.fist+m.radius});
   }
 
 
-  function spatial(base,solid,nodal){
+  function spatial(base,solid,nodal,dynamic){
     const {min,max,abs,sqrt,exp,cos,sin,hypot,PI}=Math;
     const vec=n=>new Float64Array(n),clamp=(a,l,h)=>min(h,max(l,a));
     const zero=[0,0,0];
@@ -469,7 +473,7 @@
       }
       coefficients();recruit(1500);standing.set(input);reset();
       if(elastic){
-        tissue=m.nodal?nodal.assemble(m,rest,points,apply,solid,R):solid.assemble(m,rest,points,apply);
+        tissue=m.nodal?nodal.assemble(m,rest,points,apply,solid,R,m.dynamic?dynamic:null):solid.assemble(m,rest,points,apply);
         // Balance the actual elastic reactions at the guard. Change the
         // recruitment target, never add a balancing torque to dynamics.
         const load=vec(N),resolved=vec(N);
@@ -704,6 +708,8 @@
     }
 
     function optimize(m,progress=()=>{}){
+      if(m.dynamic&&!dynamic)throw Error("動的 FEM を読み込めません");
+      if(m.dynamic)return dynamic.optimize(m,progress,simulation,precise,admissible,returned);
       const sim=simulation(m,false),ms=m.muscles;
       if(hypot(...sim.b.residual)>.003)throw Error('この体型では筋力で構えを保持できません。体型・筋量を確認してください。');
       let seed=m.seed||56329,count=0,valid=0;
@@ -875,5 +881,5 @@
 
     return {system,simulation,optimize,admissible,returned,precise};
   }
-  P.spatial={prepare,spatial,...spatial(I,P.activeSolids,P.nodal)};
+  P.spatial={prepare,spatial,...spatial(I,P.activeSolids,P.nodal,P.dynamic)};
 })(AltSolid.anatomy);
