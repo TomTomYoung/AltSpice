@@ -347,3 +347,49 @@ if(process.env.MUSCLE_SWEEP==='1'){
   }
   console.log('Muscle bounds checked',controls);
 }
+
+// Inspect both sides of the calvaria after a shared contour change, including
+// the original version 1 document which has no contour controls.
+const cranial=bones.filter(r=>A.skullBone(r.p));
+assert.equal(cranial.length,22);
+const legacy=A.defaults();
+for(const [key] of A.skull)delete legacy.values[key];
+const oldHead=A.build(legacy);
+for(const {p,mesh} of cranial){
+  assert.deepEqual(oldHead.parts.get(p.id).mesh.attributes.position.array,mesh.attributes.position.array);
+}
+const vaultIds=['frontal','Lparietal','Rparietal','occipital','Ltemporal','Rtemporal'];
+for(const [key,,def,lo,hi] of A.skull){
+  const invalid=A.defaults();
+  invalid.values[key]=hi+1;
+  assert.throws(()=>A.design(invalid));
+  for(const value of [lo,hi]){
+    const doc=A.defaults();doc.values[key]=value;
+    const source=A.design(doc);source.parts=source.parts.filter(p=>vaultIds.includes(p.id));
+    const m=S.buildSections(source);
+    let delta=0;
+    for(const {mesh,p} of m.rows){
+      const arr=mesh.attributes.position.array,ref=base.parts.get(p.id).mesh;
+      assert.equal(mesh.index.count,ref.index.count);
+      assert.ok(arr.every(Number.isFinite));
+      for(let j=0;j<arr.length;j++)delta=Math.max(delta,Math.abs(arr[j]-ref.attributes.position.array[j]));
+    }
+    assert.ok(delta>.2,key+' '+value);
+  }
+}
+const customHead=A.defaults();
+Object.assign(customHead.values,{head:113,crown:16,temple:14,rear:17,nape:19,turn:39,twist:-16});
+customHead.edits.Lparietal={shape:{wall:11}};
+const headAssembly=A.build(customHead);
+attachmentAudit(headAssembly);
+for(const id of ['frontal','Lparietal','Rtemporal','occipital','Lnasal','Rmaxilla','jaw']){
+  const [r]=headAssembly.exportRows([headAssembly.parts.get(id)]);
+  r.g.computeBoundingBox();
+  const cad=S.drawing([r]);
+  assert.deepEqual(A.readBoneSheet(cad,r.p),customHead.edits[id]?.shape||{});
+  const [solid]=S.build(C.clone(S.sectionPart(headAssembly,id)));
+  const actual=solid.g.attributes.position.array;
+  assert.equal(actual.length,r.g.attributes.position.array.length);
+  r.g.attributes.position.array.forEach((x,i)=>near(x,actual[i],.00025));
+}
+console.log('Skull assembly, contour bounds, legacy input, attachment motion and 3D transfer OK');
