@@ -10,7 +10,7 @@
     const camera=new T.OrthographicCamera();
     const center=new V(), size=new V();
     let force,dental,rows=[],active,reference,layer,skull=false,fibres=false,focus=false,solo=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
-    let w,h,ratio,ids,depth,image,scale,transform,headInverse;
+    let elements,w,h,ratio,ids,depth,image,scale,transform,headInverse;
     // Screen pixels, independent of model units and of the render buffer resolution.
     let panX=0, panY=0, panMode=false;
     const pointers=new Map();
@@ -80,8 +80,8 @@
         lit[j+2]=r[2]*x+r[6]*y+r[10]*z;
         const nx=n[i],ny=n[i+1],nz=n[i+2];
         const X=r[0]*nx+r[4]*ny+r[8]*nz,Y=r[1]*nx+r[5]*ny+r[9]*nz,Z=r[2]*nx+r[6]*ny+r[10]*nz;
-        const light=.39+.64*Math.max(0,-.39*X+.54*Y+.75*Z)+.23*Math.max(0,X*.9+Y*.2-Z*.3);
-        const shine=26*Math.pow(Math.max(0,-.23*X+.31*Y+.92*Z),12);
+        const light=row.cellIds?(force.mode==='slice'?1:.83+.17*Math.max(0,Z)):.39+.64*Math.max(0,-.39*X+.54*Y+.75*Z)+.23*Math.max(0,X*.9+Y*.2-Z*.3);
+        const shine=row.cellIds?0:26*Math.pow(Math.max(0,-.23*X+.31*Y+.92*Z),12);
         const fade=row.muscle?(rings[Math.floor(i/3/sides)]?.fade??1):0;
         const socket=p.id==='sphenoid'||p.id==='ethmoid'||p.id==='vomer'||p.id.endsWith('concha');
         let shade=.39;
@@ -108,6 +108,7 @@
           if(z<depth[q])continue;
           depth[q]=z;
           ids[q]=id;
+          if(row.cellIds)elements[q]=row.cellIds[i/3];
           for(let k=3;k<6;k++)image.data[q*4+k-3]=lit[A+k]*f+lit[B+k]*b+lit[D+k]*c;
           image.data[q*4+3]=255;
         }
@@ -185,6 +186,7 @@
         paint(reference,1);mask=ids.slice();
         ids.fill(0);depth.fill(-Infinity);image.data.fill(0);
       }
+      if(force?.fem&&(!elements||elements.length!==w*h))elements=new Uint32Array(w*h);
       rows.forEach((r,i)=>{
         if(fibres&&r===active)S.muscleLayers(r).forEach(layer=>paint(layer,i+1));
         else paint(r,i+1);
@@ -231,13 +233,14 @@
       if(force){
         const {single,maximum,num}=force;
         const text=(x,y,t,anchor='middle',sz=12)=>{const el=add('text',{x,y,'text-anchor':anchor,'font-size':sz,fill:'#f3fafb'});el.textContent=t;return el};
-        const Y=short?57:79,X=W/2;
-        const unit=single?'膜の支持応力':'歯別荷重';
-        const end=single?maximum.toFixed(3)+' MPa':maximum.toFixed(1)+' N';
+        const Y=force.fem?(H<410?20:62):short?57:79,X=W/2;
+        const unit=force.unit||(single?'膜の支持応力':'歯別荷重');
+        const end=force.fem&&!single?maximum.toFixed(3)+'°':single?maximum.toFixed(3)+' MPa':maximum.toFixed(1)+' N';
         text(X-(short?39:62),Y,unit+'　0','end',short?10:12);
         text(X+(short?39:62),Y,end,'start',short?10:12);
         for(let i=0;i<50;i++)add('rect',{x:X+(i-25)*(short?1.3:2.2),y:Y-8,width:short?1.8:2.7,height:7,
           fill:'rgb('+S.bite.heat(i/49).join(',')+')'});
+        if(force.fem)return S.fem.annotate(force,{project,add,dot,text,W,H,Y,short,names});
         if(names&&single){
           const layer=rows.at(-1),pos=layer.mesh.attributes.position;
           const v=new V();
@@ -437,7 +440,8 @@
       const x=Math.floor((pos.x/area.clientWidth+.5)*w),y=Math.floor((pos.y/area.clientHeight+.5)*h);
       const hit=drag.part||rows[ids[y*w+x]-1]?.p.id;
       drag=null;
-      if(click&&hit&&hit!==selected)choose(hit);
+      if(click&&force?.fem&&rows[ids[y*w+x]-1]?.cellIds)force.probe(elements[y*w+x]);
+      else if(click&&hit&&hit!==selected)choose(hit);
       else draw();
     }
     area.onpointerup=area.onpointercancel=area.onlostpointercapture=finish;

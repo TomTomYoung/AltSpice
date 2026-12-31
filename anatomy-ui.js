@@ -22,8 +22,9 @@
     b.onclick=fn;
     return b;
   }
-  const forceUI=A.forceUI({panel,el,button,control,heading,choose,apply,renderPanel,scene,view,
-    focus:()=>focused=true,state:()=>({model,num:current().p.tooth.number,focused}),save});
+  const ui={panel,el,button,control,heading,choose,apply,renderPanel,scene,view,
+    focus:()=>focused=true,state:()=>({model,doc,num:current().p.tooth.number,focused}),save};
+  const forceUI=A.forceUI(ui),femUI=A.femUI(ui),analysisTab=()=>tab==='force'||tab==='fem';
   function sync(){
     $('undo').disabled=!back.length;
     $('redo').disabled=!forward.length;
@@ -61,7 +62,7 @@
     }
     const muscle=tab==='muscle'&&!!r.muscle;
     if(muscle)refreshMuscle();
-    const analysis=tab==='force'?forceUI.update():null;
+    const analysis=tab==='force'?forceUI.update():tab==='fem'?femUI.update():null;
     view.update(model,selected,layer,focused,tab==='bone'||(muscle&&muscleMode!=='bones'),outline,
       muscle&&muscleMode!=='shell',tab==='skull',tab==='teeth'&&dentalView,analysis);
     diagram();
@@ -93,7 +94,7 @@
     if(!groups.size)el('p',host,'一致する部品がありません。');
   }
   function locate(){
-    const key=tab==='force'&&filter!=='tooth'?'pdl'+current().p.tooth?.number:selected;
+    const key=analysisTab()&&filter!=='tooth'?'pdl'+current().p.tooth?.number:selected;
     all('.node').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===key));
     const b=$('tree').querySelector('[aria-pressed=true]');
     if(!b)return;
@@ -116,6 +117,7 @@
     $('library').classList.remove('visible');
     locate();
     if(p.tooth){
+      if(tab==='fem'){focused=true;return switchTab('fem')}
       if(membrane||tab==='force'){
         focused=true;
         if(membrane)forceUI.activate();
@@ -125,7 +127,7 @@
       else if(dentalView==='lower'&&p.tooth.upper)setDentalView('upper');
       return switchTab('teeth');
     }
-    const mismatch=tab==='force'||tab==='teeth'?true:tab==='skull'?!A.skullBone(p):['bone','muscle'].includes(tab)&&tab!==p.kind;
+    const mismatch=analysisTab()||tab==='teeth'?true:tab==='skull'?!A.skullBone(p):['bone','muscle'].includes(tab)&&tab!==p.kind;
     switchTab(mismatch?'size':tab);
     if(!['bone','muscle','skull'].includes(tab))note(p.kind==='muscle'?'「筋形状」で起始・停止、筋腹、腱と線維を編集できます。':'「骨形状」でこの骨の形を編集できます。');
   }
@@ -155,7 +157,7 @@
         const pair=lastBite.pairs.find(q=>[q.a,q.b].includes(current().p.tooth.number));
         const result=pair?pair.a+' × '+pair.b+'　'+pair.gap.toFixed(2)+' mm':'対合歯なし';
         note(result+'　／　全体の干渉 '+lastBite.overlaps.length+' 組',lastBite.overlaps.length>0);
-      }else if(tab!=='force')note('組立と断面図を更新しました。');
+      }else if(!analysisTab())note('組立と断面図を更新しました。');
       return true;
     }catch(e){
       note(e.message,true);
@@ -170,12 +172,16 @@
   $('undo').onclick=()=>restore(back,forward);
   $('redo').onclick=()=>restore(forward,back);
   function switchTab(target){
-    if(tab==='force'){
+    if(analysisTab()){
       forceUI.stop();
-      if(target!=='force'){focused=false;view.front()}
+      if(target!==tab){focused=false;view.front()}
     }
     if(tab==='teeth'&&target!=='teeth'){focused=false;view.front()}
     if(tab==='skull'&&target!=='skull'){focused=false;view.fit()}
+    if(target==='fem'&&tab!=='fem'){
+      tab='fem';femUI.activate();
+      if(!current().p.tooth)return choose('tooth16');
+    }
     if(target==='force'&&tab!=='force'){
       forceUI.activate();tab='force';
       if(!current().p.tooth)return choose('tooth16');
@@ -204,7 +210,7 @@
     if(tab==='bone')note('骨形状の変更は、組立と筋の付着点にも反映されます。');
   }
   all('[data-tab]').forEach(b=>b.onclick=()=>{
-    if(['skull','teeth','force'].includes(b.dataset.tab)&&!focused){focused=true;view.fit()}
+    if(['skull','teeth','force','fem'].includes(b.dataset.tab)&&!focused){focused=true;view.fit()}
     switchTab(b.dataset.tab);
   });
   all('[data-layer]').forEach(b=>b.onclick=()=>setLayer(b.dataset.layer));
@@ -815,6 +821,7 @@
   function renderPanel(){
     panel.replaceChildren();
     if(tab==='force')forceUI.build();
+    else if(tab==='fem')femUI.build();
     else if(tab==='teeth')teethPanel();
     else if(tab==='skull')skullPanel();
     else if(tab==='muscle')musclePanel();
@@ -851,7 +858,7 @@
   $('export').onclick=()=>{
     forceUI.stop();
     $('exportName').textContent=current().p.name+'　／　表示中 '+view.rows.length+' 点'+
-      (tab==='force'?'。負荷時の形状は「表示中の立体」を選択。部品図と3D設計は歯の原図、全ノードは無負荷の組立です。':'');
+      (tab==='fem'?'。表示中の立体は歯列の表示倍率、または変形前の応力分布を反映します。':tab==='force'?'。負荷時の形状は「表示中の立体」を選択。部品図と3D設計は歯の原図、全ノードは無負荷の組立です。':'');
     $('files').showModal();
   };
   function sheet(){
@@ -905,7 +912,9 @@
   const teeth=model.rows.filter(r=>r.p.tooth).length;
   $('count').textContent='骨 '+bones+'　筋 '+(model.rows.length-bones-teeth)+'　歯 '+teeth+'　膜 '+model.ligaments.size;
   function route(){
-    if(location.hash==='#bite'){
+    if(location.hash==='#fem'){
+      focused=true;switchTab('fem');
+    }else if(location.hash==='#bite'){
       focused=true;switchTab('force');
     }else if(location.hash==='#teeth'){
       setDentalView('jaws');switchTab('teeth');

@@ -51,7 +51,7 @@
       <strong id="title"></strong><span id="tag"></span>
       <div class="stat"><span>中心線長</span><b id="length"></b><span>原図幅</span><b id="width"></b></div>
     </div>
-    <nav id="tabs"><button data-tab="size">寸法</button><button data-tab="skull">頭蓋</button><button data-tab="teeth">歯列</button><button data-tab="force">咬合力</button><button data-tab="bone">骨形状</button><button data-tab="muscle">筋形状</button><button data-tab="pose">姿勢</button>
+    <nav id="tabs"><button data-tab="size">寸法</button><button data-tab="skull">頭蓋</button><button data-tab="teeth">歯列</button><button data-tab="force">咬合力</button><button data-tab="fem" title="歯の傾斜と歯根膜の三次元応力">FEM</button><button data-tab="bone">骨形状</button><button data-tab="muscle">筋形状</button><button data-tab="pose">姿勢</button>
       <button data-tab="draft">断面図</button><button data-tab="links">接続</button></nav>
     <div id="editor">
       <div id="drawing"></div><div id="panel"></div>
@@ -59,6 +59,15 @@
     <div id="status" role="status"></div>
   </section>
 </main>
+<dialog id="femReport">
+  <form method="dialog"><button class="close">閉じる</button></form>
+  <h2>32本の傾斜と歯根膜応力</h2>
+  <p id="femCaption"></p>
+  <div id="femTable"></div>
+  <p>歯番号で選択。正の成分は遠心と頬側（前歯は唇側）、負は近心と舌側（上顎は口蓋側）です。応力は MPa、角度は °。P95 は体積で重み付けした95パーセンタイルです。</p>
+  <button id="femCSV">32本の結果を CSV 保存</button>
+  <button id="tensorCSV">選択歯の全要素を CSV 保存</button>
+</dialog>
 <dialog id="forceReport">
   <form method="dialog"><button class="close">閉じる</button></form>
   <h2>歯ごとの荷重と沈み込み</h2>
@@ -136,12 +145,14 @@
 <script src="solid-fields.js"></script>
 <script src="solid-teeth.js"></script>
 <script src="anatomy-bite.js"></script>
+<script src="anatomy-fem.js"></script>
 <script src="solid-muscle.js"></script>
 <script src="anatomy-detail.js"></script>
 <script src="anatomy-bones.js"></script>
 <script src="anatomy.js"></script>
 <script src="anatomy-view.js"></script>
 <script src="anatomy-force-ui.js"></script>
+<script src="anatomy-fem-ui.js"></script>
 <script src="anatomy-ui.js"></script>
 </body>
 </html>

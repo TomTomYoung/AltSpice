@@ -274,3 +274,28 @@ dialog>button{display:block;width:100%;margin:8px 0;padding:11px;text-align:left
   #forceMap{max-width:335px;margin:6px auto}
 }
 @media(max-width:365px){#tabs button{font-size:10.5px}.muscleN{font-size:10px}}
+
+#tabs button[data-tab=fem]{flex:1.15}
+.femOptions,.femPeak{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:12px;margin:8px 0}
+.femOptions[hidden]{display:none}
+.femOptions select{min-width:0;max-width:60%;padding:5px;border:1px solid var(--edge);border-radius:5px;background:white}
+.femOptions label{white-space:nowrap}
+.femOptions input[type=checkbox]{vertical-align:middle;accent-color:var(--teal)}
+.femOptions input[type=range]{flex:1}
+.femPeak button{font-size:11px;padding:4px;color:var(--teal)}
+.femDirection{font-weight:600;font-size:12px;letter-spacing:-.2px;color:#00685e}
+#fe-tilt{color:#85efce}
+#femProbe,#femChange{font-size:11px}
+#femReport{max-width:none;width:min(97vw,1320px);padding:15px}
+#femTable{max-height:62vh;overflow:auto}
+#femTable table{border-collapse:collapse;font:12px/1.5 var(--mono);width:100%;text-align:right;white-space:nowrap}
+#femTable td,#femTable th{padding:5px 6px;border-bottom:1px solid var(--edge)}
+#femTable th{position:sticky;top:0;background:#15374a;color:#fff;z-index:1}
+#femTable td:first-child{position:sticky;left:0;background:#f3f7f9}
+#femTable th:first-child{left:0;z-index:2}
+#femTable .picked{background:#ddf7ed}
+#femTable button{padding:3px 7px}
+#femTable tr:nth-child(17){border-top:2px solid #8da8b2}
+#femReport p{margin:9px 0;font-size:12px}
+#femReport>button{font-size:12px;margin:3px 0}
+@media(max-width:365px){#tabs button{font-size:10px}.femDirection{font-size:11px}}
