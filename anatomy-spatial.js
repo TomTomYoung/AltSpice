@@ -116,6 +116,8 @@
         const peak=a=>max(...a.map(u=>u[1]*u[2]));
         const area=PI*.25*params.width*params.height*peak(p.profile)/peak(p.base)*(p.muscle.bulk||1)**2*cos(params.angle*PI/180);
         muscles.push({id:p.id,area:p.area,label:p.name,force:.42*area,path:tendon(model,p,at,links,nodes),
+          solid:{mode:p.muscle.mode,p:{...params},side:p.side==='R'?-1:1,
+            scale:sqrt(peak(p.profile)/peak(p.base))*(p.muscle.bulk||1)},
           attachments:p.attachments});
       }
     }
@@ -127,15 +129,15 @@
     const entry=hint?.[m.straight?1:0];
     const warm=entry&&{goal:entry.goal,plan:muscles.map(p=>entry.bursts[p.id])};
     return Object.assign(m,{at,links,nodes,muscles,pads,dims,q0:q,foot,warm,
-      bagY:q[1]+h,bagZ:(m.upper+m.fore+m.hand)*.827+m.fist+m.radius});
+      nonlinear:!!cfg.nonlinear,bagY:q[1]+h,bagZ:(m.upper+m.fore+m.hand)*.827+m.fist+m.radius});
   }
 
 
-  function spatial(base){
+  function spatial(base,solid){
     const {min,max,abs,sqrt,exp,cos,sin,hypot,PI}=Math;
     const vec=n=>new Float64Array(n),clamp=(a,l,h)=>min(h,max(l,a));
     const zero=[0,0,0];
-    function system(m){
+    function system(m,elastic=false){
       const {nodes,links,at,pads,muscles,q0}=m,N=nodes.length;
       const q=Float64Array.from(q0),v=vec(N),f=vec(N),M=vec(N*N);
       const X=vec(N),Y=vec(N),Z=vec(N),W=vec(N),U=vec(N),V=vec(N);
@@ -399,6 +401,12 @@
         // Each motor channel also receives its own excitatory burst.
         for(let j=0;j<104;j++)if(pulse[j]>input[j])input[j]=pulse[j];
       }
+      let tissue;
+      function apply(out,i,p,force,weight){
+        jac(i,p[0],p[1],p[2]);
+        for(let j=i;j>=0;j=parent[j])
+          out[j]+=weight*(X[j]*force[0]+Y[j]*force[1]+Z[j]*force[2]);
+      }
       function drive(plan,t,h,exit=0,raw=null){
         geometry();
         if(raw){input.set(raw);coefficients()}
@@ -407,7 +415,10 @@
         const rise=1-exp(-h/.009),fall=1-exp(-h/.012);
         for(let j=0;j<104;j++){
           active[j]+=(input[j]-active[j])*(input[j]>active[j]?rise:fall);
-          const force=tension[j]=active[j]*capacity[j],ix=index[j],off=j*N;
+        }
+        if(tissue)tissue.update(t,length,active,capacity,tension,f,exit);
+        for(let j=0;j<104;j++){
+          const force=tissue?tension[j]:(tension[j]=active[j]*capacity[j]),ix=index[j],off=j*N;
           for(let k=0;k<ix.length;k++){
             const i=ix[k];f[i]+=arms[off+i]*force;
           }
@@ -443,7 +454,7 @@
         return 1;
       }
       function reset(){
-        q.set(q0);v.fill(0);active.set(standing);input.set(standing);pulse.fill(0);nextUpdate=0;
+        tissue?.reset();q.set(q0);v.fill(0);active.set(standing);input.set(standing);pulse.fill(0);nextUpdate=0;
         for(const a of foot){a.anchorX=a.x0;a.anchorZ=a.z0}
       }
       forward();inertia();support();floor();geometry();
@@ -457,7 +468,26 @@
         [K[i],C[i]]=gain[nodes[i].key.replace(/^[RL]/,'')];
       }
       coefficients();recruit(1500);standing.set(input);reset();
-      return {arms,index,points,geometry,M,q,v,f,standing,rest,residual,hold,input,pulse,demand,com,ground,foot,R,px,py,pz,parent,active,tension,length,input,hand,normal,
+      if(elastic){
+        tissue=solid.assemble(m,rest,points,apply);
+        // Balance the actual elastic reactions at the guard. Change the
+        // recruitment target, never add a balancing torque to dynamics.
+        const load=vec(N),resolved=vec(N);
+        for(let iter=0;iter<8;iter++){
+          load.fill(0);tissue.reset();
+          tissue.update(0,rest,standing,capacity,tension,load,0);
+          resolved.set(hold);
+          for(let j=0;j<104;j++)for(const i of index[j]){
+            const arm=arms[j*N+i];
+            load[i]+=arm*tension[j];
+            resolved[i]+=arm*standing[j]*capacity[j];
+          }
+          for(let i=6;i<N;i++)demand[i]=resolved[i]-load[i];
+          recruit(600);standing.set(input);
+        }
+        hold.set(demand);reset();
+      }
+      return {tissue,arms,index,points,geometry,M,q,v,f,standing,rest,residual,hold,input,pulse,demand,com,ground,foot,R,px,py,pz,parent,active,tension,length,input,hand,normal,
         forward,inertia,drive,floor,step,reset,fist,point};
     }
 
@@ -498,8 +528,8 @@
       return {compliance,loads};
     }
 
-    function simulation(m){
-      const b=system(m),bag=base.prepareBag(m),{basis}=bag;
+    function simulation(m,elastic=m.nonlinear){
+      const b=system(m,elastic),bag=base.prepareBag(m),{basis}=bag;
       const [startX,startY,startZ]=b.fist();
       const bagX=startX;
       const trail=vec(42000),D=m.fist+m.radius,L=1.22;
@@ -507,10 +537,14 @@
       const columns=b.index.flatMap((row,j)=>row.map(i=>45*j+i));
       function run(plan,{dt=.002,sub=.00025,modes=48,record=false,debug,follow=0,guard=0}={}){
         const samples=[];b.reset();w.fill(0);speed.fill(0);
+        let solidFrame=null,solidTime;
         function save(hand,force,watts,dent,flex){
           const arms=new Float32Array(columns.length);
           for(let j=0;j<columns.length;j++)arms[j]=b.arms[columns[j]];
-          samples.push({t,input:b.input.slice(),arms,q:b.q.slice(),v:b.v.slice(),force,watts,dent,x,
+          if(b.tissue&&solidTime!==b.tissue.time){
+            solidFrame=b.tissue.packed.slice();solidTime=b.tissue.time;
+          }
+          samples.push({t,solidFrame,input:b.input.slice(),arms,q:b.q.slice(),v:b.v.slice(),force,watts,dent,x,
             y:flex?w.slice(0,modes):null,active:b.active.slice(),length:b.length.slice(),tension:b.tension.slice(),
             ground:b.ground.slice(),pads:b.foot.map(p=>p.forces.slice()),hand:hand.slice(),com:b.com.slice()});
         }
@@ -625,7 +659,7 @@
             if(x>maxSwing){maxSwing=x;swingT=t}
           }
         }
-        return {hit,exit,release,peak,peakT,power,powerT,impulse,work,nx,nz,maxDent,dentT,maxSwing,swingT,
+        return {solid:b.tissue?.stats(),hit,exit,release,peak,peakT,power,powerT,impulse,work,nx,nz,maxDent,dentT,maxSwing,swingT,
           approach,contributions,frame:arm,plan,samples,bagX,bagY,bag,back,deviation,guard,
           returnHand,returnAngle,returnSpeed,returnBase,returnVelocity,settled,recontact,
           lateral:hypot(trail[N-3],trail[N-2]),maxStress:max(...Object.values(arm.loads).map(x=>x.stress))};
@@ -643,7 +677,7 @@
     }
 
     function optimize(m,progress=()=>{}){
-      const sim=simulation(m),ms=m.muscles;
+      const sim=simulation(m,false),ms=m.muscles;
       if(hypot(...sim.b.residual)>.003)throw Error('この体型では筋力で構えを保持できません。体型・筋量を確認してください。');
       let seed=m.seed||56329,count=0,valid=0;
       const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -779,10 +813,39 @@
         recover();
       }
       if(!best)throw Error('今回の探索では構えへの復帰、接触、軌道の条件を同時に満たせませんでした。');
+      if(m.nonlinear){
+        const full=simulation(m,true),unique=new Set([best.plan,...checked.sort((a,b)=>b.power-a.power).map(r=>r.plan)]);
+        // The elastic solution may return too slowly even when the pilot
+        // succeeds. Try nearby lower-amplitude drives before exhausting
+        // the full ranking. Keep any user-fixed pulses unchanged.
+        const shortlist=[...unique];
+        function attenuate(scale){
+          const plan=best.plan.map(([t,w,a],j)=>m.fixed?.[j]??[t,w,scale*a]);
+          plan.goal=best.plan.goal.slice();
+          plan.goal[2]*=scale;
+          if(plan.goal[4])plan.goal[4]*=scale;
+          return plan;
+        }
+        shortlist.splice(3,0,...[.92,.80,.68,.52].map(attenuate));
+        let solved=null,runs=0,passed=0,reason='';
+        for(const plan of shortlist){
+          if(runs>=12||(passed&&runs>=3))break;
+          progress(count,tries,++runs);
+          try{
+            const r=full.run(plan,{...precise,record:true});
+            if(r&&returned(r)&&admissible(m,r)){
+              passed++;
+              if(!solved||r.power>solved.power)solved=r;
+            }
+          }catch(e){reason=e.message}
+        }
+        if(!solved)throw Error(reason||'筋 FEM で接触・軌道・復帰を満たす候補がありません。');
+        best=solved;best.solid.runs=runs;best.solid.passed=passed;
+      }
       return {...best,count,valid,tries,straight:!!m.straight,columns:sim.columns,goal:best.plan.goal};
     }
 
     return {system,simulation,optimize,admissible,returned,precise};
   }
-  P.spatial={prepare,spatial,...spatial(I)};
+  P.spatial={prepare,spatial,...spatial(I,P.activeSolids)};
 })(AltSolid.anatomy);

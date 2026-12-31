@@ -74,6 +74,35 @@
         poly(path,'#ffd281',2,{'stroke-dasharray':'4 4'});
         dot(...project(path[0]),3,amber);
       }
+      if(muscle&&s.solidFrame){
+        const rings=result.solid.stations[pick],a=s.solidFrame,i=P.activeSolids.stride*pick;
+        const L=rings[8][0],deformed=a[i+11],dh=a[i+2]*result.solid.split[pick][0];
+        const prox=rings[2][0],dist=L-rings[6][0],belly=deformed-prox-dist-a[i+2];
+        const route=new T.CurvePath();
+        for(let n=1;n<muscle.length;n++)route.add(new T.LineCurve3(muscle[n-1],muscle[n]));
+        let x=new V(1,0,0),prev;
+        for(let k=0;k<rings.length;k++){
+          const [z,w,h,free]=rings[k];
+          const u=k<2?z*(1+dh/prox):k>6?deformed-(L-z)*(1+(a[i+2]-dh)/dist):
+            prox+dh+belly*(z-prox)/(L-dist-prox);
+          const fraction=Math.max(0,Math.min(1,u/deformed));
+          const center=route.getPoint(fraction),tangent=route.getTangent(fraction);
+          x.addScaledVector(tangent,-x.dot(tangent));
+          if(x.lengthSq()<.0001)x.set(0,1,0).cross(tangent);
+          x.normalize();
+          const y=tangent.clone().cross(x);
+          const next=Array.from({length:6},(_,n)=>center.clone()
+            .addScaledVector(x,w*(1+a[i]*free)*Math.cos(n*Math.PI/3))
+            .addScaledVector(y,h*(1+a[i+1]*free)*Math.sin(n*Math.PI/3)));
+          const color=k<3||k>6?'#ffdfaa':'#71f4e1';
+          if(prev)for(let n=0;n<6;n++){
+            const j=(n+1)%6;
+            add('polygon',{points:[prev[n],prev[j],next[j],next[n]].map(p=>project(p).join(',')).join(' '),
+              stroke:color,'stroke-width':.62,fill:color,'fill-opacity':.11});
+          }
+          prev=next;
+        }
+      }
       if(muscle){
         const strength=s.active?.[pick]||0;
         const color=strength>.1?'#ff9b68':mint;

@@ -442,3 +442,8 @@ button.bagMetric{color:#057066;padding:4px 0}
 .leverField b{font-family:var(--mono);color:#08675e}
 .bagDetail>strong{display:block;margin:4px 0}
 .bagMode .bagActions button{white-space:normal;font-size:11px;padding:5px 2px}
+.solidPanel{padding:8px;margin:8px 0;background:#eef6f6;border-radius:6px}
+.solidPanel canvas{display:block;width:100%;height:auto;margin-top:5px;border-radius:5px;cursor:ew-resize;touch-action:pan-y}
+.solidValues{display:grid;grid-template-columns:1fr 1fr;margin:5px 0;font-size:11px;gap:2px;color:#174452}
+.solidPanel .bagLine{flex-wrap:wrap}
+.solidPanel .bagLine button{font-size:11px;padding:5px 3px;white-space:nowrap}
