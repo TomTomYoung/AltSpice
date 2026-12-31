@@ -95,7 +95,15 @@
     const q=doc.physique=Object.assign(bodyDefaults(),cover);
     if(muscles)areas.forEach(([k],i)=>regionScale(q,k,'L',muscles[i]));
   }
-  const physique={areas,layers,defaults:bodyDefaults,settings:bodySettings,regionScale,height,setHeight,presets,preset};
+  const textile={style:'form',softness:100,tension:100,hem:100,flare:100};
+  function tissue(doc){
+    const t={...textile,...doc.tissue};
+    check(['form','sport','dress'].includes(t.style),'外皮の種類を確認してください。');
+    for(const [k,min,max] of [['softness',30,180],['tension',40,180],['hem',78,120],['flare',40,175]])
+      check(Number.isFinite(t[k])&&t[k]>=min&&t[k]<=max,'皮膚・衣服の値を確認してください。');
+    return t;
+  }
+  const physique={tissue,areas,layers,defaults:bodyDefaults,settings:bodySettings,regionScale,height,setHeight,presets,preset};
   const defaults=()=>({format:'AltSpice-Anatomy-1',
     values:Object.fromEntries([...specs,...pose,...skull,...S.teeth.motion].map(([k,,v])=>[k,v])), edits:{}});
   const spindle=[[0,.12],[.08,.3],[.23,.78],[.46,1],[.64,.91],[.83,.43],[.94,.18],[1,.12]];
@@ -105,7 +113,7 @@
   function design(doc){
     check(doc?.format==='AltSpice-Anatomy-1' && doc.values && doc.edits &&
       typeof doc.edits==='object' && !Array.isArray(doc.edits),'人体設計の JSON を選択してください。');
-    const body=bodySettings(doc);
+    const body=bodySettings(doc);tissue(doc);
     const v=doc.values, frames=[], parts=[],vault={};
     for(const [key,title,def,lo,hi] of skull){
       const value=Object.hasOwn(v,key)?v[key]:def;

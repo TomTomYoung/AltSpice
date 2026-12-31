@@ -125,6 +125,8 @@
 <dialog id="about">
   <form method="dialog"><button class="close">閉じる</button></form>
   <h2>人体設計の使い方</h2>
+  <p>「体型」で「アルちゃん」を選ぶと、固定のスポーツトップスとスパッツを着たモデルを表示します。「白ワンピ」でその上にワンピースを着せます。「歩行」「肘・膝の屈伸」はスライダーで動作位置を選び、「ここで停止」で姿勢を確定します。</p>
+  <p>人形の「圧縮色」は外皮のへこみを青緑から赤で示します。動作中は簡易接触を計算し、静止時に骨・筋の全三角形を覆う保護面を生成します。圧縮量は模式値です。</p>
   <p>「体型」で身長、骨格、筋肉と皮下脂肪をまとめて調整します。左右連動を外すと左右別に筋腹の倍率を設定できます。「外皮」のまま「姿勢」で関節を曲げられます。</p>
   <p>「脂肪・皮膚」で胸囲・腹囲・腰囲を選ぶと、皮膚と皮下脂肪の模式断面を表示します。体型は作図例で、体重や体脂肪率の推定には使えません。外皮は関節で重なる分割モデルです。</p>
   <p>左右は人体自身を基準にします。左右比較では右半身に骨格、左半身に骨と筋を表示します。着色された選択部品は「選択部を拡大」で接続先と一緒に確認できます。</p>
@@ -143,30 +145,37 @@
   <p>永久歯は萌出した一例です。歯根を顎骨に埋め込み、歯根膜は歯根に沿う層として造形し、歯槽の内壁は固定境界で近似しています。咬合は上下方向の歯冠間隔の近似で、歯同士の横方向の干渉や顎関節の制約は計算しません。<a href="https://www.ncbi.nlm.nih.gov/books/NBK570590/" target="_blank" rel="noopener">歯の参考資料</a></p>
   <p>参照　OpenStax <a href="https://openstax.org/books/anatomy-and-physiology-2e/pages/7-1-divisions-of-the-skeletal-system" target="_blank" rel="noopener">Anatomy and Physiology 2e 第7・8・11章</a>、<a href="https://www.ncbi.nlm.nih.gov/books/NBK554420/" target="_blank" rel="noopener">NCBI Bookshelf 上腕の筋</a></p>
 </dialog>
-<script src="three.r160.js"></script>
-<script src="cad-geometry.js"></script>
-<script src="cad-io.js"></script>
-<script src="solid-core.js"></script>
-<script src="solid-cut.js"></script>
-<script src="solid-params.js"></script>
-<script src="solid-export.js"></script>
+<script src="three.r160.js" data-fit></script>
+<script src="cad-geometry.js" data-fit></script>
+<script src="cad-io.js" data-fit></script>
+<script src="solid-core.js" data-fit></script>
+<script src="solid-cut.js" data-fit></script>
+<script src="solid-params.js" data-fit></script>
+<script src="solid-export.js" data-fit></script>
 <script src="solid-drawing.js"></script>
-<script src="solid-sections.js"></script>
-<script src="skull-vault.js"></script>
-<script src="skull-base.js"></script>
-<script src="skull-face.js"></script>
-<script src="solid-skull.js"></script>
+<script src="solid-sections.js" data-fit></script>
+<script src="skull-vault.js" data-fit></script>
+<script src="skull-base.js" data-fit></script>
+<script src="skull-face.js" data-fit></script>
+<script src="solid-skull.js" data-fit></script>
 <script src="skull-drawing.js"></script>
-<script src="solid-fields.js"></script>
-<script src="solid-ends.js"></script>
-<script src="solid-teeth.js"></script>
-<script src="anatomy-bite.js"></script>
+<script src="solid-fields.js" data-fit></script>
+<script src="solid-ends.js" data-fit></script>
+<script src="solid-teeth.js" data-fit></script>
+<script src="anatomy-bite.js" data-fit></script>
 <script src="anatomy-fem.js"></script>
-<script src="solid-muscle.js"></script>
-<script src="anatomy-detail.js"></script>
-<script src="anatomy-bones.js"></script>
-<script src="anatomy.js"></script>
+<script src="solid-muscle.js" data-fit></script>
+<script src="anatomy-detail.js" data-fit></script>
+<script src="anatomy-bones.js" data-fit></script>
+<script src="anatomy.js" data-fit></script>
 <script src="anatomy-skin.js"></script>
+<script src="anatomy-envelope.js" data-fit></script>
+<script src="anatomy-tissue.js"></script>
+<script src="sewing.js"></script>
+<script src="sewing-drape.js"></script>
+<script src="anatomy-avatar.js"></script>
+<script src="anatomy-dress.js"></script>
+<script src="anatomy-motion.js"></script>
 <script src="anatomy-physique-ui.js"></script>
 <script src="anatomy-view.js"></script>
 <script src="anatomy-force-ui.js"></script>

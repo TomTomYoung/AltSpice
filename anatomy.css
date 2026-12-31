@@ -348,3 +348,14 @@ dialog>button{display:block;width:100%;margin:8px 0;padding:11px;text-align:left
 @media(max-width:935px),(min-width:1101px) and (max-width:1170px){#stage .tools button{padding-inline:5px;font-size:12px}}
 @media(max-width:450px){#stage .tools button{font-size:11px;padding-inline:3px}#tabs button[data-tab]{padding:4px 0}}
 @media(max-width:360px){#stage .tools button{font-size:10px;padding-inline:2px}.physGirth button{font-size:10px}}
+.skinStyles{margin:4px 0 6px}
+.skinStyles button{padding:7px 1px;font-size:12px}
+.motionBar{display:flex;gap:5px}
+.motionBar button{flex:1;padding:6px 2px;font-size:12px}
+.skinStats{margin:4px 0 8px;color:#49727a;font-size:11.5px;font-variant-numeric:tabular-nums;min-height:18px}
+.skinStats[data-guard=ready]{color:#076956}
+.physNav button{font-size:11.5px;flex:auto;padding-inline:2px}
+@media(max-width:370px){.physNav button,.skinStats{font-size:10.5px}}
+.motionTrack:not([hidden]){display:flex;gap:8px;align-items:center;margin-top:6px}
+.motionTrack input{min-width:0;flex:1;accent-color:#0d7a77}
+.motionTrack button{min-width:70px;font-size:12px;padding:4px}

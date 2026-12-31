@@ -24,6 +24,7 @@
       if(standing){
         const floor=Math.min(0,bounds.min.y),top=Math.max(2000,bounds.max.y);
         center.y=(floor+top)/2;size.y=top-floor;
+        if(surface){center.x=center.z=0;size.x=2*Math.max(-bounds.min.x,bounds.max.x);size.z=2*Math.max(-bounds.min.z,bounds.max.z)}
       }
       if(force?.terminal&&!force.body){center.copy(force.center);size.copy(force.size)}
     }
@@ -212,9 +213,9 @@
         const i=j/2;
         const nx=n[i],ny=n[i+1],nz=n[i+2];
         const X=r[0]*nx+r[4]*ny+r[8]*nz,Y=r[1]*nx+r[5]*ny+r[9]*nz,Z=r[2]*nx+r[6]*ny+r[10]*nz;
-        const light=row.cellIds?(force.mode==='slice'?1:.83+.17*Math.max(0,Z)):.39+.64*Math.max(0,-.39*X+.54*Y+.75*Z)+.23*Math.max(0,X*.9+Y*.2-Z*.3);
+        const light=surface&&surface.style!=='form'?.65+.36*Math.max(0,-.39*X+.54*Y+.75*Z):row.cellIds?(force.mode==='slice'?1:.83+.17*Math.max(0,Z)):.39+.64*Math.max(0,-.39*X+.54*Y+.75*Z)+.23*Math.max(0,X*.9+Y*.2-Z*.3);
         const gloss=Math.max(0,-.23*X+.31*Y+.92*Z),g3=gloss*gloss*gloss,g6=g3*g3;
-        const shine=row.cellIds?0:26*g6*g6;
+        const shine=row.cellIds?0:(surface&&surface.style!=='form'?9:26)*g6*g6;
         const fade=row.muscle?(rings[Math.floor(i/3/sides)]?.fade??1):0;
         let shade=.39;
         if(skull&&p.id==='sphenoid'){
@@ -635,7 +636,15 @@
       return new Promise(resolve=>out.toBlob(resolve));
     }
     function resetFrame(){zoom=1;panX=panY=0}
-    return {update,snapshot,live(value){live=value;if(!value&&interactive)draw()},get rows(){return rows},fit:resetFrame,
+    function portrait(){
+      if(!surface)return;
+      const head=rows.find(r=>r.p.id==='skin_head').mesh.boundingBox.getCenter(new V());
+      yaw=0;pitch=0;resetFrame();draw();
+      zoom=Math.min(6,area.clientWidth/(410*scale),area.clientHeight/(430*scale));
+      panX=(center.x-head.x)*scale*zoom;panY=(head.y-center.y-31)*scale*zoom;
+      draw();
+    }
+    return {update,portrait,snapshot,live(value){live=value;if(!value&&interactive)draw()},get rows(){return rows},fit:resetFrame,
       orient(a,b){resetFrame();yaw=a;pitch=b;panTool(false)},
       front(){resetFrame();yaw=pitch=0;panTool(false)}};
   }

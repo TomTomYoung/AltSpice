@@ -2,14 +2,16 @@
 (function(S,C){
   'use strict';
   const A=S.anatomy,P=A.physique;
-  A.physiqueUI=function({panel,state,el,button,control,apply,renderPanel}){
+  A.physiqueUI=function({panel,state,el,button,control,apply,renderPanel,skinStage}){
     let group='muscles',side='L',level=1;
     const edit=d=>d.physique??=P.defaults();
     const rebuild=fn=>{if(apply(fn))renderPanel()};
     const cm=value=>(value/10).toFixed(1);
+    const current=()=>state().layer==='skin'&&skinStage.displayed||P.surface(state().model,state().doc);
     function build(){
       const {model,doc}=state(),q=P.settings(doc),v=doc.values;
       const form=el('div',panel,null,'physique');
+      if(state().layer==='skin')skinStage.controls(form);
       const bar=el('div',form,null,'physTemplates');
       for(const [id,title] of P.presets){
         const b=button(bar,title,()=>rebuild(d=>P.preset(d,id)),'');
@@ -26,7 +28,7 @@
       const layer=([key,title,,lo,hi,unit])=>control(form,title,q[key],lo,hi,1,unit,(d,n)=>edit(d)[key]=n,key);
       field('muscle');layer(P.layers[0]);
       const nav=el('div',form,null,'seg physNav');
-      for(const [k,title] of [['muscles','部位別の筋'],['layers','脂肪・皮膚'],['frame','骨格']]){
+      for(const [k,title] of [['muscles','部位別の筋'],['layers','脂肪・皮膚'],['frame','骨格'],['soft','物理・服']]){
         const b=button(nav,title,()=>{group=k;renderPanel()},'');
         b.dataset.phys=k;b.setAttribute('aria-pressed',k===group);
       }
@@ -54,7 +56,7 @@
         P.layers.slice(1).forEach(layer);
         const bar=el('div',form,null,'physGirth');
         for(let i=0;i<3;i++){
-          const b=button(bar,'',()=>{level=i;update(P.surface(state().model,state().doc))},'');
+          const b=button(bar,'',()=>{level=i;update(current())},'');
           b.dataset.girth=i;
         }
         const host=el('div',form,null,'physCross');
@@ -62,12 +64,19 @@
         const key=el('div',host);
         ['皮膚','皮下脂肪','筋・骨側'].forEach(label=>el('span',key,label));
         el('p',form,'前側が上です。周囲長は人形の外周を測った値です。皮下脂肪は基準厚に配分と部位ごとの係数を掛けます。');
+      }else if(group==='soft'){
+        const settings=P.tissue(doc);
+        for(const [k,title,lo,hi] of [['softness','脂肪の柔らかさ',30,180],['tension','皮膚の張り',40,180],['hem','スカート丈',78,120],['flare','裾の広がり',40,175]]){
+          control(form,title,settings[k],lo,hi,1,'%',(d,n)=>d.tissue={...P.tissue(d),[k]:n},'soft-'+k);
+        }
+        el('p',form,'人形の「圧縮色」は青緑が0、赤が12 mm以上のへこみです。静止後に骨・筋を囲む保護面を再計算します。');
+        el('p',form,'アルちゃんのスポーツトップスとスパッツは固定です。丈と裾の設定は白ワンピースに反映されます。');
       }else{
         for(const key of ['shoulders','chest','depth','hips','bone'])field(key);
         el('p',form,'「身長目安」は直立時の設計値です。腕や脚だけの長さは「寸法」で変更できます。');
       }
       el('p',form,'見本は共通寸法・筋倍率・外皮をまとめて変更します。体型は教育用の模式表現です。');
-      update(P.surface(model,doc));
+      if(group==='layers')update(current());
     }
     function update(surface){
       const svg=panel.querySelector('.physCross svg');
