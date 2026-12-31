@@ -8,16 +8,20 @@
       try{
         const result=api.optimize(data,(n,trial,solid,fraction)=>postMessage({n,trial,solid,fraction}));
         const buffers=new Set();
+        let last;
         if(data.nodal)for(const s of result.samples){
           for(const v of Object.values(s))if(ArrayBuffer.isView(v))buffers.add(v.buffer);
           for(const a of s.pads)buffers.add(a.buffer);
-          buffers.add(s.nodes.u.buffer);buffers.add(s.nodes.extra.buffer);
+          if(last!==s.nodes){
+            last=s.nodes;
+            for(const a of Object.values(last))buffers.add(a.buffer);
+          }
         }
         postMessage({result},[...buffers]);
       }catch(e){postMessage({error:e.message})}
     };
   }
-  const workerSource='('+worker.toString()+')(('+I.spatial.toString()+')(('+P.impact.core.toString()+')(),('+P.activeSolids.factory.toString()+')(),('+P.nodal.factory.toString()+')()))';
+  const workerSource='('+worker.toString()+')(('+I.spatial.toString()+')(('+P.impact.core.toString()+')(),('+P.activeSolids.factory.toString()+')(),('+P.nodal.factory.toString()+')(),('+P.dynamic.factory.toString()+')()))';
   function axisName(id){
     const axes={twist:'体幹回旋',lean:'体幹前後屈',roll:'体幹側屈',neckYaw:'頸部回旋',neckRoll:'頸部側屈',nod:'頸部屈伸',jaw:'下顎',
       hipYaw:'股関節回旋',hip:'股関節屈伸',abduct:'股関節外転',knee:'膝',ankle:'足関節屈伸',invert:'足部内反',toe:'足趾',
@@ -68,12 +72,12 @@
     };
   }
   A.impactUI=function({el,button,state,view,panel,switchTab,note,apply,save}){
-    const cfg={bagMass:32,stiffness:100,friction:.74,straight:false,nonlinear:false,nodal:false,fixed:{}};
+    const cfg={bagMass:32,stiffness:100,friction:.74,straight:false,nonlinear:false,nodal:false,dynamic:false,driveSet:0,fixed:{}};
     let rail,filterArea='',textFilter='',orderBy='work',overlay=true,showPath=true,padReadout,padMap,readout,trackBox;
     let models,material,section,values,status,rotation=.32;
     let layer='stress';
-    function mode(straight,elastic=cfg.nonlinear,nodal=cfg.nodal){
-      cfg.nodal=nodal;cfg.nonlinear=elastic||nodal;
+    function mode(straight,elastic=cfg.nonlinear,nodal=cfg.nodal,dynamic=cfg.dynamic){
+      cfg.dynamic=dynamic;cfg.nodal=nodal||dynamic;cfg.nonlinear=elastic||cfg.nodal;
       if(cfg.straight!==straight){cfg.straight=straight;cfg.fixed={}}
     }
     const wide=matchMedia('(min-width:1101px)');
@@ -115,8 +119,8 @@
         b.dataset.strike=straight?'straight':'free';
       }
       models=group(hub,'bagLine motionChoice');
-      for(const [name,on] of [['筋腱モデル',false],['非線形 3D 筋 FEM',true],['全節点 FEM','nodal']]){
-        const b=btn(models,name,()=>{mode(cfg.straight,on===true,on==='nodal');show()});
+      for(const [name,on] of [['筋腱モデル',false],['非線形 3D 筋 FEM',true],['全節点 FEM','nodal'],['動的 FEM','dynamic']]){
+        const b=btn(models,name,()=>{mode(cfg.straight,on===true,on==='nodal',on==='dynamic');show()});
         b.dataset.elastic=String(on);
       }
       box=group(hub,'bagMain');
@@ -128,6 +132,15 @@
       aux.replaceChildren();
       const {doc}=state();
       el('h2',aux,'全身 3D　／　104 筋');
+      if(cfg.dynamic){
+        const controls=group(aux,'bagSettings');
+        el('strong',controls,'筋指令と更新間隔');
+        for(const [k,title] of ['最大入力候補　4 ms','両刻みで復帰した候補　4 ms','両刻みで復帰した候補　2 ms'].entries()){
+          const button=btn(controls,title,()=>{cfg.driveSet=k;show()});
+          button.setAttribute('aria-pressed',cfg.driveSet===k);
+        }
+        el('small',controls,'初期体型での結果です。最大入力候補は 2 ms で復帰条件を外れました。下の2つは同じ指令を異なる刻みで再計算します。');
+      }
       if(Object.keys(cfg.fixed).length)btn(aux,'筋の指定を全解除（'+Object.keys(cfg.fixed).length+'）',()=>{cfg.fixed={};show()});
       const settings=group(aux,'bagSettings');
       function range(label,value,lo,hi,step,unit,onchange){
@@ -152,11 +165,14 @@
       if(key===docKey){if(r)paint(t);return}
       docKey=key;r=null;total=0;cloth={};options();
       for(const b of rail.children)b.setAttribute('aria-pressed',(b.dataset.strike==='straight')===cfg.straight);
-      for(const b of models.children)b.setAttribute('aria-pressed',b.dataset.elastic===(cfg.nodal?'nodal':String(cfg.nonlinear)));
-      $('tag').textContent=cfg.nodal?'全節点・筋膜 FEM':cfg.nonlinear?'筋・サンドバッグ FEM':'サンドバッグ FEM';
+      for(const b of models.children)b.setAttribute('aria-pressed',b.dataset.elastic===(cfg.dynamic?'dynamic':cfg.nodal?'nodal':String(cfg.nonlinear)));
+      $('tag').textContent=cfg.dynamic?'動的 3D 筋 FEM':cfg.nodal?'全節点・筋膜 FEM':cfg.nonlinear?'筋・サンドバッグ FEM':'サンドバッグ FEM';
       m=I.prepare(doc,cfg,state().model);
       const cached=cache.get(key);
       if(cached){cancel();r=cached.r;total=cached.total;render();return}
+      // A dense replay can exceed 150 MiB. Drop an old dynamic trajectory
+      // before allocating its replacement, including during a failed retry.
+      if(cfg.dynamic)for(const [k,item] of cache)if(item.r.solid?.dynamic)cache.delete(k);
       search();
     }
     function search(){
@@ -178,7 +194,7 @@
           if(solid){
             meter.removeAttribute('value');
             if(fraction!=null){meter.max=1;meter.value=fraction}
-            wait.textContent=(cfg.nodal?'6,552 節点・104筋':'104筋')+'　候補 '+solid+' の再計算'+(fraction!=null?'　'+round(fraction*100)+'%':'');
+            wait.textContent=(cfg.dynamic?'12,168 節点・104筋':cfg.nodal?'6,552 節点・104筋':'104筋')+'　候補 '+solid+' の再計算'+(fraction!=null?'　'+round(fraction*100)+'%':'');
             return;
           }
           meter.value=n;
@@ -191,7 +207,7 @@
           total+=result.count;
           if(!r||result.power>r.power)r=result;
           cache.set(docKey,{r,total});
-          if(cache.size>3)cache.delete(cache.keys().next().value);
+          while(cache.size>(cfg.dynamic?2:3))cache.delete(cache.keys().next().value);
         }
         render();
         if(error)note(error+' 前の解を保持しています。',true);
@@ -382,8 +398,14 @@
       const about=el('details',box);
       el('summary',about,'計算法と適用範囲');
       if(r.solid){
-        el('p',about,'従来の筋腱モデルで候補を絞り、筋 FEM の張力と反力で全身運動を解き直します。今回の再計算は '+r.solid.runs+' 件、条件を満たしたのは '+r.solid.passed+' 件です。');
-        if(r.solid.nodal){
+        if(!r.solid.dynamic)el('p',about,'従来の筋腱モデルで候補を絞り、筋 FEM の張力と反力で全身運動を解き直します。今回の再計算は '+r.solid.runs+' 件、条件を満たしたのは '+r.solid.passed+' 件です。');
+        if(r.solid.dynamic){
+          const a=r.solid;
+          el('p',about,'1筋117節点。筋・腱14,976四面体と厚み0.38 mmの筋膜29,952四面体を、慣性を含めて陰的に積分します。自由変位32,136成分。筋経路に対する相対運動です。');
+          el('p',about,'隣り合う断面の凸包を使い、更新時点とその間の直線補間で異なる筋の間に0.015 mm以上の分離を要求します。断面ガイドは移動可能で、初期補正は最大 '+fmt(a.fit,1)+' mm。接触圧はガイドの反力からの推定です。');
+          el('p',about,'最小体積比 '+fmt(a.minJ,4)+'　節点残差の最大 RMS '+fmt(a.error,4)+' N　相対運動エネルギーの最大値 '+fmt(a.peakE*1000,2)+' mJ');
+          el('p',about,'初回は探索済みの指令を使って現在の条件で再計算します。追加探索では開始時刻・持続・強さを差分進化で探索し、各候補を動的 FEM で評価します。有限回の探索で大域最大の保証はありません。');
+        }else if(r.solid.nodal){
           el('p',about,'全節点版は各筋の両端を骨に固定し、残りの49節点を3方向に解きます。断面の変形を共有せず、筋線維は節点に埋め込んだ曲線です。');
           el('p',about,'全11,232表面三角形の各3点で近接圧を評価します。面の交差を完全に排除する拘束ではありません。筋膜は表面に接着した膜と筋間の膜帯で近似します。');
           el('p',about,'四面体 '+r.solid.elements.toLocaleString()+'　膜 '+r.solid.membranes.toLocaleString()+'　三次元変位 '+r.solid.free.toLocaleString()+'　最小体積比 '+fmt(r.solid.minJ,3)+'　節点残差の最大 RMS '+fmt(r.solid.error,4)+' N');
@@ -398,7 +420,9 @@
       el('p',about,'ストレートは構えと初接触を結ぶ線分からの最大偏差10 mm以内、後退6 mm以内、両端の横・高さ方向のずれ55 mm以内の解に限定します。');
       el('p',about,'筋名で張力ピーク、数値で指令の変化へ移動します。骨上の付着点と経由点の折れ線を使い、関節軸ごとに経路長の角度微分の符号を反転して腕長を求めます。色は各筋の基準張力に対する割合です。');
       el('p',about,'右腕は初接触時の姿勢で線形化した空間梁、バッグは半径方向の膜要素と振り子です。離脱後も同じ運動方程式を積分します。結果は試行中の最良値で、人体の実測値や安全限界を表しません。');
-      note((r.solid?'筋 FEM '+r.solid.runs+' 件再計算　／　予備探索 ':'')+total.toLocaleString()+' 試行の最良解　／　45 自由度・104 筋　'+(cfg.straight?'ストレート':'自由打ち'));
+      if(r.solid?.dynamic){
+        note('動的 FEM　'+r.solid.steps+' 回更新　／　最小体積比 '+fmt(r.solid.minJ,3)+'　／　'+(r.solid.precomputed?'探索済み指令を再積分':total+' 回積分'));
+      }else note((r.solid?'筋 FEM '+r.solid.runs+' 件再計算　／　予備探索 ':'')+total.toLocaleString()+' 試行の最良解　／　45 自由度・104 筋　'+(cfg.straight?'ストレート':'自由打ち'));
       jump(r.powerT);
     }
     let live,levers,phase;
@@ -408,7 +432,7 @@
       details.replaceChildren();
       if(r.solid){
         material=r.solid.nodal?P.nodalView.material(m,r,j):P.activeSolids.build(u,r.solid.stations[j][8][0]);
-        status.textContent=u.label+(r.solid.nodal?'　／　63節点':'　／　144 要素');
+        status.textContent=u.label+(r.solid.dynamic?'　／　117節点':r.solid.nodal?'　／　63節点':'　／　144 要素');
         for(const b of box.querySelectorAll('[data-channel]')){
           const i=P.activeSolids.stride*j+Number(b.dataset.channel);
           b.disabled=!r.samples.some(s=>s.solidFrame[i]>1e-6);
@@ -524,9 +548,24 @@
         ctx.fillText(name+' '+round(p.y)+' N',side?393:22,side?42:197);
       }
     }
+    // Encode numerical time series in bounded chunks. Avoid retaining tens
+    // of thousands of rows plus a second UTF-16 copy during a model switch.
+    function stream(header){
+      const parts=['\ufeff'];let lines=[];
+      function flush(){
+        if(lines.length){parts.push(new Blob([lines.join('\r\n')]));lines=[]}
+      }
+      function push(row){
+        if(lines.length===0&&parts.length>1)parts.push('\r\n');
+        lines.push(row.join(','));
+        if(lines.length>=256)flush();
+      }
+      push(header);
+      return {push,blob(){flush();return new Blob(parts,{type:'text/csv;charset=utf-8'})}};
+    }
     function download(data,key){
-      const name='AltSpice-3D-'+(r.solid?.nodal?'Nodal-':r.solid?'FEM-':'')+(cfg.straight?'Straight':'Free')+'-'+key+'.csv';
-      save(new Blob(['\ufeff'+data.map(a=>a.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),name);
+      const name='AltSpice-3D-'+(r.solid?.dynamic?'Dynamic-':r.solid?.nodal?'Nodal-':r.solid?'FEM-':'')+(cfg.straight?'Straight':'Free')+'-'+key+'.csv';
+      save(data.blob?data.blob():new Blob(['\ufeff'+data.map(a=>a.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),name);
     }
     function solidPanel(){
       const area=group(box,'solidPanel');
@@ -562,21 +601,34 @@
           jump(r.samples.reduce((a,b)=>a.solidFrame[off]>=b.solidFrame[off]?a:b).t);
         }).dataset.channel=col;
       }
+      if(r.solid.dynamic){
+        el('small',area,'厚さ0.38 mmの立体筋膜。筋膜表示は外層を含む四面体の相当応力です。');
+        btn(group(area),'動的 FEM CSV',()=>{
+          const rows=stream(['初接触基準 ms','筋ID','相対運動エネルギー mJ','筋膜相当応力 kPa','接触拘束','残差 RMS N']);
+          let previous;
+          for(const s of r.samples)if(s.nodes!==previous){
+            previous=s.nodes;
+            for(let j=0;j<104;j++)rows.push([+((s.t-r.hit)*1000).toFixed(6),m.muscles[j].id,1000*s.nodes.kinetic[j],1000*s.nodes.extra[3*j],s.nodes.extra[3*j+1],s.nodes.extra[3*j+2]]);
+          }
+          download(rows,'Inertia');
+        });
+      }
       if(r.solid.nodal)btn(group(area),'選択筋の節点 CSV',()=>{
-        const rows=[['初接触基準 ms','ID','節点','骨固定','基準横 mm','基準厚 mm','基準長 mm','変位横 mm','変位厚 mm','変位長 mm']];
+        const rows=stream(['初接触基準 ms','ID','節点','骨固定','基準横 mm','基準厚 mm','基準長 mm','変位横 mm','変位厚 mm','変位長 mm']);
         let previous;
         for(const s of r.samples)if(s.nodes!==previous){
           previous=s.nodes;
-          for(let j=0;j<63;j++){
-            const off=189*pick+3*j;
-            rows.push([+((s.t-r.hit)*1000).toFixed(6),m.muscles[pick].id,j,+(j<7||j>=56),...material.ref[j],...s.nodes.u.subarray(off,off+3)]);
+          for(let j=0;j<(s.nodes.outer?117:63);j++){
+            const off=j<63?189*pick+3*j:162*pick+3*(j-63),arr=j<63?s.nodes.u:s.nodes.outer;
+            const pos=j<63?material.ref[j]:material.X3.subarray(3*j,3*j+3);
+            rows.push([+((s.t-r.hit)*1000).toFixed(6),m.muscles[pick].id,j,+(j<7||j>=56&&j<63),...pos,...arr.subarray(off,off+3)]);
           }
         }
         download(rows,'Nodes-'+m.muscles[pick].id);
       });
       btn(group(area),'104筋 FEM 時系列 CSV',()=>{
         const fields=['幅変化率','厚み変化率','腱伸び mm','筋間圧 kPa','筋膜力 N','起始 MPa','停止 MPa','線維長比','平均体積比','要素最小体積比','能動入力 N','FEM 更新時筋腱長 mm'];
-        const data=[['初接触基準 ms',...m.muscles.flatMap(u=>fields.map(label=>u.label+' / '+label))]];
+        const data=stream(['初接触基準 ms',...m.muscles.flatMap(u=>fields.map(label=>u.label+' / '+label))]);
         for(const s of r.samples)data.push([+((s.t-r.hit)*1000).toFixed(6),...Array.from(s.solidFrame,v=>+v.toFixed(6))]);
         download(data,'Solid');
       });
@@ -591,7 +643,7 @@
         '起始 '+fmt(a[i+5],2)+' MPa','停止 '+fmt(a[i+6],2)+' MPa'];
       if(s.nodes){
         const e=s.nodes.extra,k=3*pick;
-        items.push('膜 '+fmt(e[k]*1000,2)+' kPa','接触積分点 '+e[k+1],'残差 '+fmt(e[k+2],4)+' N','体積比 '+fmt(a[i+8],4));
+        items.push('膜 '+fmt(e[k]*1000,2)+' kPa',(s.nodes.outer?'接触拘束 ':'接触積分点 ')+e[k+1],'残差 '+fmt(e[k+2],4)+' N','体積比 '+fmt(a[i+8],4));
       }
       items.forEach((v,k)=>values.children[k].textContent=v);
     }

@@ -22,7 +22,8 @@
       }
     }
     function solve(o){
-      const {K,grad:g,step:s}=o;
+      const {K,step:s}=o;
+      const g=o.dynamic?o.dynamic.pull(o):o.grad;
       for(let i=lo;i<hi;i++){
         const b=i*width,end=min(i-lo,width-1);let x=g[i];
         for(let k=1;k<=end;k++)x-=K[b+k]*s[i-k];
@@ -33,6 +34,7 @@
         const b=i*width,end=min(i-lo,width-1),x=s[i];
         for(let k=1;k<=end;k++)s[i-k]-=K[b+k]*x;
       }
+      if(o.dynamic)o.dynamic.push(o);
     }
     function build(row,L,geometry,options={}){
       const {stations,belly}=geometry.build(row,L);
@@ -168,7 +170,7 @@
     // finite-volume and quartic terms. A logarithmic barrier prevents inversion.
     function evaluate(o,drive,record=false){
       const {u,grad:g,P,g:F,tets,sheet,bundles}=o;
-      let energy=0,minJ=Infinity,vol=0,v0=0,peak=0;
+      let energy=0,minJ=Infinity,vol=0,v0=0,peak=0,coreEnergy=0;
       g.fill(0);
       for(let n=0;n<tets.length;n++){
         const el=tets[n],{V,mu,kappa}=el;
@@ -188,7 +190,15 @@
         for(let k=0;k<9;k++)P[k]=p*P[k]+s*F[k];
         P[0]+=kappa*tr;P[4]+=kappa*tr;P[8]+=kappa*tr;
         scatter(g,el,P,V);
-        if(record)o.stress[n]=measure(P,F,J);
+        if(record){
+          o.stress[n]=measure(P,F,J);
+          if(n===143)coreEnergy=energy;
+          if(n>=144){
+            const k=(n-144)/3|0;
+            o.membrane[k]=max((n-144)%3?o.membrane[k]:0,o.stress[n]);
+            peak=max(peak,o.stress[n]);
+          }
+        }
       }
       // Bonded triangular fascia continuum with a finite in-plane strain term.
       let sheetEnergy=0;
@@ -201,6 +211,7 @@
         scatter(g,el,F,q*volume);
         if(record){o.membrane[n]=q*sqrt(H);peak=max(peak,o.membrane[n])}
       }
+      const energy3d=energy-coreEnergy;
       energy+=sheetEnergy;
       const T=drive/o.row.solid.p.count;
       let l=0,ref=0,derivative=0;
@@ -216,10 +227,11 @@
           g[p]+=h*x;g[p+1]+=h*y;g[p+2]+=h*z;
         }
       }
-      for(let k=0;k<size;k++){
+      if(o.dynamic)energy+=o.dynamic.inertia(o);
+      for(let k=0;k<u.length;k++){
         energy-=o.contact[k]*u[k];g[k]-=o.contact[k];
       }
-      o.derivative=derivative/(o.span*o.row.solid.p.count);o.minJ=minJ;o.J=vol/v0;o.fibre=l/ref;o.sheetEnergy=sheetEnergy;o.peak=peak;
+      o.derivative=derivative/(o.span*o.row.solid.p.count);o.minJ=minJ;o.J=vol/v0;o.fibre=l/ref;o.sheetEnergy=o.dynamic?energy3d:sheetEnergy;o.peak=peak;
       return energy;
     }
     // Reuse the last displacement, prescribe only the two bone footprints.
@@ -227,6 +239,7 @@
       const {u,grad:g,step:s,w}=o;
       if(o.linearization<0||abs(drive-o.linearization)>.42*(.07*o.row.force+drive)){
         for(let k=0;k<o.K.length;k++)o.K[k]=o.reference[k]+drive*o.activeK[k];
+        if(o.dynamic)o.dynamic.diagonal(o);
         factor(o.K);
         o.linearization=drive;
       }
@@ -235,6 +248,7 @@
         const z=o.X[i+2],t=min(1,max(0,(z-o.stations[2][0])/o.span));
         u[i+2]+=change*t;
       }
+      if(o.dynamic)o.dynamic.predict(o);
       let W=evaluate(o,drive);
       if(!Number.isFinite(W))throw Error(o.row.id+' 付着点変位が大きすぎます');
       let it=0;
@@ -242,11 +256,13 @@
         solve(o);
         let work=0;
         for(let i=lo;i<hi;i++)work+=s[i]*g[i];
+        if(o.dynamic)for(let i=size;i<u.length;i++)work+=s[i]*g[i];
         if(work<tol*tol*o.L)break;
         w.set(u);
         let alpha=.97,next;
         for(let n=0;n<18;n++){
           for(let i=lo;i<hi;i++)u[i]=w[i]-alpha*s[i];
+          if(o.dynamic)for(let i=size;i<u.length;i++)u[i]=w[i]-alpha*s[i];
           next=evaluate(o,drive);
           if(next<W-.0001*work*alpha)break;
           alpha*=.48;
@@ -261,7 +277,11 @@
       o.endT=T;
       T=0;
       for(let i=2;i<size;i+=3)T+=(g[i]+o.contact[i])*min(1,max(0,(o.X[i]-o.stations[2][0])/o.span));
-      o.residual=sqrt(res/(hi-lo));o.it=it;
+      if(o.dynamic)for(let i=size;i<u.length;i++){
+        res+=g[i]*g[i];
+        if(i%3===2)T+=(g[i]+o.contact[i])*o.weights[Math.floor((i-size)/18)];
+      }
+      o.residual=sqrt(res/(hi-lo+u.length-size));o.it=it;
       o.T=max(0,T);o.reaction=T;
       return o.T;
     }
@@ -437,7 +457,7 @@
       const f=sqrt(total);
       a.fascia+=f;c.fascia+=f;
     }
-    function assemble(m,rest,points,apply,geometry,R){
+    function assemble(m,rest,points,apply,geometry,R,dynamic){
       const solids=m.muscles.map((row,j)=>build(row,rest[j]*1000,geometry,m));
       const ribbons=[],packed=new Float32Array(count*stride),reactions=zeros(45);
       const scratch=zeros(3),v=zeros(3),extra=new Float32Array(3*count);
@@ -445,13 +465,16 @@
         const o=solids[i];setup(o,i,points,R);transform(o);
         for(let j=0;j<i;j++)if(o.row.id[0]===solids[j].row.id[0])bridges(o,solids[j],ribbons);
       }
+      const volume=dynamic?.create(m,solids,ribbons,bridges,transform);
       let next,steps,minJ,error,contactPeak,fasciaPeak,iterations,maxIt,contacts,energy,previous;
       function reset(){
         next=-Infinity;steps=error=contactPeak=fasciaPeak=iterations=maxIt=contacts=energy=0;minJ=1;previous=null;
+        volume?.reset();
         for(const o of solids){o.u.fill(0);o.contact.fill(0);o.linearization=-1}
       }
       function interfaces(){
         for(const o of solids)transform(o);
+        if(volume){volume.before(bridge);return}
         const stiffness=.00022*(m.compression??1);
         for(let i=1;i<count;i++){
           const a=solids[i];
@@ -480,22 +503,22 @@
       function snapshot(){
         if(!previous){
           const u=new Float32Array(count*size);
-          for(let j=0;j<count;j++)u.set(solids[j].u,j*size);
-          previous={u,extra:extra.slice()};
+          for(let j=0;j<count;j++)u.set(solids[j].u.subarray(0,size),j*size);
+          previous={u,extra:extra.slice(),...volume?.snapshot()};
         }
         return previous;
       }
       function update(t,length,active,capacity,tension,out,release){
         if(t+1e-10>=next){
           const after=release&&t-release>.16;
-          const dt=(m.solidStep||.004)*(after?2:1);
+          const dt=(m.solidStep||.004)*(after&&!volume?2:1);
           next=t+dt;steps++;previous=null;
           for(const o of solids)locate(o,points,R);
           interfaces();reactions.fill(0);
           let film=0;
           for(let j=0;j<count;j++){
             const o=solids[j],off=j*stride,drive=active[j]*capacity[j],L=length[j]*1000;
-            project(o);
+            if(!volume)project(o);
             tension[j]=equilibrium(o,L,drive,m.maxIterations||28,m.tolerance||.00013);
             error=max(error,o.residual);minJ=min(minJ,o.minJ);contacts+=o.pairs;
             iterations+=o.it;maxIt=max(maxIt,o.it);
@@ -512,7 +535,16 @@
             packed[off+8]=o.J;packed[off+9]=o.minJ;packed[off+10]=drive;packed[off+11]=L;
             extra[j*3]=o.peak;extra[j*3+1]=o.pairs;extra[j*3+2]=o.residual;
             film+=o.sheetEnergy;
-            if(o.residual>.25)throw Error(o.row.id+' の節点残差が許容範囲外です');
+            if(o.residual>(volume?.limit??.25))throw Error(o.row.id+' の節点残差が許容範囲外です');
+          }
+          if(volume){
+            volume.after(project,bridge);
+            for(let j=0;j<count;j++){
+              const o=solids[j],off=j*stride;
+              packed[off+3]=o.pressure;packed[off+4]=o.fascia;
+              extra[j*3+1]=o.pairs;
+              contactPeak=max(contactPeak,o.pressure);fasciaPeak=max(fasciaPeak,o.fascia);contacts+=o.pairs;
+            }
           }
           energy=max(energy,film*.001);
         }
@@ -526,9 +558,9 @@
       }
       const stats=()=>({nodal:true,steps,minJ,error,contactPeak,fasciaPeak,bridges:ribbons.length,contacts,energy,
         elements:count*144,nodes:count*63,free:count*147,membranes:count*96+ribbons.length,
-        faces:count*108,iterations,maxIt,stations:solids.map(o=>o.stations)});
+        faces:count*108,iterations,maxIt,stations:solids.map(o=>o.stations),...volume?.stats()});
       reset();
-      return {solids,update,reset,stats,snapshot,packed,reactions,ribbons,get time(){return next}};
+      return {solids,update,reset,stats,snapshot,packed,reactions,ribbons,volume,get time(){return next}};
     }
     return {build,solve,evaluate,equilibrium,assemble,closest,fibrePoint,setup,locate,transform,contact};
   }
