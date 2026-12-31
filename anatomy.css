@@ -323,3 +323,28 @@ dialog>button{display:block;width:100%;margin:8px 0;padding:11px;text-align:left
 #bodyTable td,#bodyTable th{border-bottom:1px solid var(--edge);padding:4px 6px}
 #bodyTable td:first-child{text-align:left;position:sticky;left:0;background:white}
 #bodyTable button{padding:3px 4px}
+#tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+#tabs button[data-tab]{font-size:12px;padding:6px 0;letter-spacing:0}
+#drawing:empty{margin-top:0}
+.physTemplates,.physGirth{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0 9px}
+.physTemplates button{background:#f4f9fa;color:#165764}
+.physTemplates button:hover{background:#e0f5ee}
+.physique .row{min-height:35px;border-bottom:1px solid #edf2f4}
+.physique .row:focus-within{background:#edf9f7}
+.physNav{margin:12px 0 6px}
+.physNav button,.physSides button,.physGirth button{font-size:12px;padding:6px 4px}
+.physSides,.physSides label,.physCross{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.physSides label{font-size:13px;font-weight:600}
+.physSides input{width:16px;height:16px;accent-color:var(--teal)}
+.physSides .seg{width:27%}
+.physGirth{margin:12px 0 6px;gap:3px}
+.physGirth button{font-size:11px;padding:7px 0;font-variant-numeric:tabular-nums}
+.physCross{background:#f1f7f9;border-radius:7px;padding:5px 12px 5px 5px;font-size:12px}
+.physCross svg{width:68%;display:block}
+.physCross span{display:block;margin:8px 0;white-space:nowrap}
+.physCross span:before{content:'';display:inline-block;background:#135768;border-radius:50%;width:9px;height:9px;margin-right:6px}
+.physCross span:nth-child(2):before{background:#efbc68}
+.physCross span:nth-child(3):before{background:#83b9c1}
+@media(max-width:935px),(min-width:1101px) and (max-width:1170px){#stage .tools button{padding-inline:5px;font-size:12px}}
+@media(max-width:450px){#stage .tools button{font-size:11px;padding-inline:3px}#tabs button[data-tab]{padding:4px 0}}
+@media(max-width:360px){#stage .tools button{font-size:10px;padding-inline:2px}.physGirth button{font-size:10px}}

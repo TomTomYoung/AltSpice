@@ -139,7 +139,11 @@
     if(i<3)markers.push(['切縁',0,h,b*.24]);
     else for(const [x,z,name] of peak)markers.push([name,a*x,top(x,z),b*z]);
     for(const [x,z,name,length] of roots)markers.push([name+'尖',x+p.bend,-length,z]);
-    function at(x,y,z){
+    // The roof is independent of y. Reuse its exact samples across every
+    // horizontal layer in the current z slice, including all fissures.
+    let slice=-1;
+    const heights=[];
+    function at(x,y,z,column,layer){
       let out=1e3;
       if(y<.6){
         const l=Math.max(-y,0);
@@ -170,7 +174,8 @@
       }
       const u=x/a,v=z/b,r=radius(u/rx,(v-mid)/rz,n);
       const flank=(r-1)*Math.min(a*rx,b*rz);
-      const roof=y<1?-6:y-top(u,v);
+      if(layer!==slice){slice=layer;heights.length=0}
+      const roof=y<1?-6:y-(column==null?top(u,v):(heights[column]??=top(u,v)));
       const crown=-merge(-flank,-roof,i<3?.32:.65);
       const trunk=-merge(-crown,y+(multi?2.75:1.6),multi?2.35:1.35);
       return merge(out,trunk,.92);
@@ -187,7 +192,7 @@
     if(!cache.has(key)){
       const sample=sampleTooth(t,p);
       const g=S.fieldMesh({sample,ops:[],step:t.i>=6?.32:.285,holes:0});
-      g.computeVertexNormals();
+      S.fieldNormals(g);
       const pins=sample.markers.map(([name,...point])=>({name,point:S.nearest(g,new V(...point))}));
       if(cache.size>=56)cache.delete(cache.keys().next().value);
       cache.set(key,{g,pins});

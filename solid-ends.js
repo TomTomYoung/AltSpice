@@ -209,7 +209,7 @@
       else faces.push(a,m,r,b,q,m,c,r,q,m,q,r);
     }
     const h=new T.BufferGeometry();
-    h.setAttribute('position',new T.Float32BufferAttribute(out,3));h.setIndex(faces);h.computeVertexNormals();
+    h.setAttribute('position',new T.Float32BufferAttribute(out,3));h.setIndex(faces);S.fieldNormals(h);
     return h;
   }
   function shape(raw,plans,step){
@@ -218,7 +218,7 @@
       [f.width,f.height].every(x=>Number.isFinite(x)&&x>0&&x<300)&&
       [f.dir,f.seed].every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))),'端部の作図指定を確認してください。');
     for(const f of plans)values(boneSpec,f.params);
-    raw.computeVertexNormals();
+    S.fieldNormals(raw);
     const frames=plans.map(p=>siteFrame(raw,p));
     const g=refine(raw,frames,0),fine=frames.filter(f=>Math.min(f.a,f.b)<step*5.3);
     const h=fine.length?refine(g,fine,1):g;

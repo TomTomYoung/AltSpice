@@ -109,7 +109,7 @@
     return {mesh, rings, length, surface, interpolate, points, profile, sides};
   }
 
-  function buildSections(doc, reusable) {
+  function buildSections(doc,reusable,defer) {
     check(doc?.format==='AltSpice-Sections-1' && Array.isArray(doc.frames) && doc.frames.length<=256 &&
       Array.isArray(doc.parts) && doc.parts.length<=800, '断面組立の形式を確認してください。');
     const { evaluate }=S.parameters(doc.params);
@@ -190,7 +190,29 @@
       return obj;
     }
     const frames=new Map(doc.frames.map(f=>[f.id,solve(f.id,'frame')]));
-    const rows=doc.parts.map(n=>solve(n.id,'part'));
+    // For the built-in viewer only, keep off-screen part metadata available
+    // in the tree without triangulating the rest of the body. On first use,
+    // populate the same row in place, so selection and export retain identity.
+    // Imported documents and the ordinary assembly API remain eager.
+    function rowFor(n){
+      if(!defer?.(n)||resolved.has(n.id))return solve(n.id,'part');
+      const deps=new Set([n.frame,...n.path.map(q=>q.on||q.frame||n.frame)]);
+      if(n.tooth)deps.add(n.tooth.parent);
+      graph.set(n.id,[...deps]);
+      let ready=false;
+      function materialize(target){
+        if(!ready){Object.assign(target,solve(n.id,'part'));ready=true}
+        return target;
+      }
+      return new Proxy({p:n},{
+        get(t,k){return (k==='p'?t:materialize(t))[k]},
+        has(t,k){return k in materialize(t)},
+        set(t,k,v){return Reflect.set(materialize(t),k,v)},
+        ownKeys(t){return Reflect.ownKeys(materialize(t))},
+        getOwnPropertyDescriptor(t,k){return Reflect.getOwnPropertyDescriptor(materialize(t),k)}
+      });
+    }
+    const rows=doc.parts.map(rowFor);
     // Keep shared vertex normals for interactive rendering. Expand only at export.
     const exportRows=(list=rows)=>list.map(r=>({p:r.p,g:r.mesh.toNonIndexed(),landmarks:r.landmarks,muscle:r.muscle,dental:r.dental}));
     return {frames,rows,graph,parts:new Map(rows.map(r=>[r.p.id,r])),exportRows};

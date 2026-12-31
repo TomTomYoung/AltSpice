@@ -27,6 +27,75 @@
     ['rear','後頭部の張出し',9,0,19],['nape','項部の絞り',15,3,22],
     ['inion','外後頭隆起',5,0,9]
   ];
+  // Assign by anatomical function rather than the tree's skeletal region.
+  // These ratios scale belly diameters. Individual drawings stay in mm.
+  const areas=[
+    ['pec','胸','pec pecTop serratus0 serratus1 serratus2 serratus3'],
+    ['shoulder','肩','deltoid deltoidA deltoidP'],
+    ['arm','腕・手','biceps bicepsShort brachialis triceps tricepsLat tricepsMed brachioradialis pronator flexR flexU extR extU inter0 inter1 inter2 inter3'],
+    ['back','背中','trap trapLow lat erector'],
+    ['core','腹','abs oblique'],
+    ['seat','殿部','gluteus gluteusM'],
+    ['leg','脚・足','adductor sartorius rectus vastLat vastMed vastInt bifem semiT semiM gastroM gastroL soleus tibialis fibLong footAb toeExt'],
+    ['neck','首・顎','masseter scm splenius']
+  ];
+  const byMuscle=new Map(areas.flatMap(([key,,ids])=>ids.split(' ').map(id=>[id,key])));
+  const layers=[['fat','皮下脂肪',12,0,65,'mm'],['belly','腹への配分',100,45,190,'%'],
+    ['hip','腰・殿部',100,45,180,'%'],['limb','腕・脚',100,45,180,'%'],['skin','皮膚厚',2,1,5,'mm']];
+  const bodyDefaults=()=>({linked:true,regions:Object.fromEntries(areas.map(([k])=>[k,{L:100,R:100}])),
+    ...Object.fromEntries(layers.map(([k,,def])=>[k,def]))});
+  function bodySettings(doc){
+    if(doc.physique===undefined)return bodyDefaults();
+    const q=doc.physique;
+    check(q&&typeof q.linked==='boolean'&&q.regions&&typeof q.regions==='object','体型の設定を確認してください。');
+    for(const [key,title,,lo,hi] of layers)
+      check(Number.isFinite(q[key])&&q[key]>=lo&&q[key]<=hi,title+'の範囲を確認してください。');
+    for(const [key,title] of areas)for(const side of ['L','R']){
+      const v=q.regions[key]?.[side];
+      check(Number.isFinite(v)&&v>=55&&v<=175,title+'の倍率は55〜175%です。');
+    }
+    return q;
+  }
+  function regionScale(q,key,side,val){
+    check(['L','R'].includes(side)&&areas.some(([k])=>k===key));
+    q.regions[key][side]=val;
+    if(q.linked)q.regions[key][side==='L'?'R':'L']=val;
+  }
+  // Nominal standing height from the shared joint spacings and standard head.
+  const height=v=>v.thigh+v.shin+v.torso+v.neck+76*v.foot/100+171*v.head/100;
+  const lengths=['thigh','shin','torso','neck','arm','fore','foot','hand','head'];
+  function setHeight(v,cm,initial=v){
+    for(const k of lengths)v[k]=initial[k];
+    const target=cm*10,ratio=target/height(v);
+    for(const [key,,,lo,hi] of specs)if(lengths.includes(key)){
+      const factor=key==='head'?1+(ratio-1)*.42:ratio;
+      v[key]=Math.min(hi,Math.max(lo,Math.round(v[key]*factor)));
+    }
+    for(const key of ['torso','thigh','shin','neck']){
+      const [,,,lo,hi]=specs.find(([k])=>k===key);
+      v[key]=Math.min(hi,Math.max(lo,v[key]+Math.round(target-height(v))));
+    }
+  }
+  // Templates are design examples. No anthropometric or medical classification.
+  const presets=[
+    ['standard','標準',null,{},{}],
+    ['tall','高身長',191,{shoulders:389,hips:192,chest:303,depth:204},{}],
+    ['short','低身長',151,{shoulders:330,hips:168,chest:262,depth:175, bone:94,muscle:94},{fat:10}],
+    ['slim','細身',null,{shoulders:339,hips:169,chest:258,depth:174,muscle:84},{fat:5}],
+    ['athletic','筋肉質',null,{shoulders:397,chest:308,depth:214,bone:104},{fat:7},[148,143,145,142,123,126,129,116]],
+    ['heavy','肥満',null,{shoulders:385,hips:200,chest:301,depth:213},{fat:52,belly:147,hip:124,limb:115}]
+  ];
+  function preset(doc,id){
+    const item=presets.find(([k])=>k===id);
+    check(item,'体型の見本を選択してください。');
+    const [,,cm,frame,cover,muscles]=item;
+    for(const [k,,val] of specs)doc.values[k]=val;
+    if(cm)setHeight(doc.values,cm);
+    Object.assign(doc.values,frame);
+    const q=doc.physique=Object.assign(bodyDefaults(),cover);
+    if(muscles)areas.forEach(([k],i)=>regionScale(q,k,'L',muscles[i]));
+  }
+  const physique={areas,layers,defaults:bodyDefaults,settings:bodySettings,regionScale,height,setHeight,presets,preset};
   const defaults=()=>({format:'AltSpice-Anatomy-1',
     values:Object.fromEntries([...specs,...pose,...skull,...S.teeth.motion].map(([k,,v])=>[k,v])), edits:{}});
   const spindle=[[0,.12],[.08,.3],[.23,.78],[.46,1],[.64,.91],[.83,.43],[.94,.18],[1,.12]];
@@ -36,6 +105,7 @@
   function design(doc){
     check(doc?.format==='AltSpice-Anatomy-1' && doc.values && doc.edits &&
       typeof doc.edits==='object' && !Array.isArray(doc.edits),'人体設計の JSON を選択してください。');
+    const body=bodySettings(doc);
     const v=doc.values, frames=[], parts=[],vault={};
     for(const [key,title,def,lo,hi] of skull){
       const value=Object.hasOwn(v,key)?v[key]:def;
@@ -91,7 +161,12 @@
       }
       else {
         check(!edit.shape,'骨の寸法には骨ノードを指定してください。');
-        S.muscleDesign(parts.at(-1),id,edit);
+        const part=parts.at(-1),area=byMuscle.get(id);
+        check(area,'筋の部位が未設定です　'+id);
+        S.muscleDesign(part,id,edit);
+        part.area=area;
+        const bulk=body.regions[area][side]/100;
+        if(bulk!==1)part.muscle.bulk=bulk;
       }
       S.ends.design(parts.at(-1),id,edit.ends);
     }
@@ -365,7 +440,7 @@
     return {format:'AltSpice-Sections-1',parts,frames};
   }
   const reusable=new Map();
-  function build(doc){
+  function build(doc,scope,edited){
     const source=design(doc);
     const joints=[...pose,...S.teeth.motion];
     if(joints.some(([k,,v])=>(doc.values[k]??v)!==v)){
@@ -373,7 +448,15 @@
       for(const [k,,v] of joints)values[k]=v;
       source.restFrames=design({...doc,values}).frames;
     }
-    const result=S.buildSections(source,reusable);
+    let defer;
+    if(scope==='skin')defer=()=>true;
+    else if(scope==='head'||scope==='headEdit'){
+      const head=new Set(source.parts.filter(skullBone).map(p=>p.id));
+      // Validate any displaced tendon insertions before committing a head edit.
+      const touched=edited&&head.has(edited)?new Set([edited]):head;
+      defer=p=>!p.tooth&&!head.has(p.id)&&!(scope==='headEdit'&&p.path.some(q=>touched.has(q.on)));
+    }else if(scope==='split')defer=p=>p.kind==='muscle'&&p.side==='R';
+    const result=S.buildSections(source,reusable,defer);
     return S.bite.bind({...result,source},doc);
   }
   function settings(sheet,part,kind){
@@ -406,5 +489,5 @@
   }
   const readToothSheet=(sheet,p)=>settings(sheet,p,'tooth');
   const skullBone=p=>p.kind==='bone'&&(p.frame==='skull'||p.id==='jaw')&&!/^(L|R)(malleus|incus|stapes)$/.test(p.id);
-  S.anatomy={specs,pose,skull,skullBone,defaults,design,build,readToothSheet,readBoneSheet,readMuscleSheet};
+  S.anatomy={specs,pose,physique,skull,skullBone,defaults,design,build,readToothSheet,readBoneSheet,readMuscleSheet};
 })(AltSolid,AltCAD);

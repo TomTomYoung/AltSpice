@@ -106,6 +106,8 @@
     const [a,b,c]=stations(source,L),restBelly=rest*(1-(p.prox+p.dist)/100),belly=L*(b-a);
     const response=clamp((restBelly/belly)**(p.gain/200),.62,1.65);
     const m=row.muscle={a,b,c,rest,belly,restBelly,prox:a*L,dist:(1-b)*L,response};
+    const bulk=source.bulk??1;
+    check(Number.isFinite(bulk)&&bulk>=.55&&bulk<=1.75,'筋腹の部位倍率を確認してください。');
     const reference=S.sectionCurve(base),position=mesh.attributes.position;
     const contacts=[], color=[],red=new T.Color(source.color),white=new T.Color('#f6e8cd');
     const ringAt=t=>rings.reduce((l,r)=>Math.abs(l.t-t)<Math.abs(r.t-t)?l:r);
@@ -118,8 +120,8 @@
       const tendon=mix(p.from,p.to,u);
       const neck=Math.min(p.width*.79,tendon*.82+p.width*.08);
       const footprint=t<a?mix(p.from,neck,t/a):t>b?mix(neck,p.to,(t-b)/(1-b)):neck;
-      const w=ws*mix(footprint,p.width*response,envelope)*(1-.12*band);
-      const h=hs*mix(p.thick*(1+.38*Math.sin(Math.PI*u)),p.height*response,envelope)*(1-.38*band);
+      const w=ws*mix(footprint,p.width*response*bulk,envelope)*(1-.12*band);
+      const h=hs*mix(p.thick*(1+.38*Math.sin(Math.PI*u)),p.height*response*bulk,envelope)*(1-.38*band);
       const angle=side*p.twist*radians*t,co=Math.cos(angle),si=Math.sin(angle);
       const x=ring.x.clone().multiplyScalar(co).addScaledVector(ring.y,si);
       const y=ring.y.clone().multiplyScalar(co).addScaledVector(ring.x,-si);

@@ -378,6 +378,42 @@ for(const row of cranial){
   }
   neutral.dispose();
 }
+// The default head route must not build hidden regions. Then request the
+// entire assembly, checking graph, part identity and full mesh precision.
+{
+  const source=A.design(A.defaults());
+  const count=new Map(),shape=S.shapeSections;
+  let partial;
+  try{
+    S.shapeSections=(row,recipe,matrix)=>{
+      const k=recipe.field?.atlas||'other';
+      count.set(k,(count.get(k)||0)+1);
+      return shape(row,recipe,matrix);
+    };
+    partial=S.buildSections(source,null,p=>!A.skullBone(p)&&!p.tooth);
+    assert.equal(partial.rows.length,342);
+    assert.equal(count.size,22);
+    assert.equal(count.has('other'),false);
+    for(const r of partial.rows){
+      assert.equal(r,partial.parts.get(r.p.id));
+      assert.deepEqual(partial.graph.get(r.p.id),base.graph.get(r.p.id));
+    }
+    assert.equal(count.has('other'),false);
+    const femur=partial.parts.get('Lfemur');
+    assert.deepEqual(femur.mesh.attributes.position.array,base.parts.get('Lfemur').mesh.attributes.position.array);
+    assert.equal(count.get('other'),1);
+    assert.equal(femur.mesh,partial.parts.get('Lfemur').mesh);
+    assert.equal(count.get('other'),1);
+  }finally{S.shapeSections=shape}
+  const headOnly=A.build(A.defaults(),'head');
+  for(const {p,mesh} of headOnly.rows){
+    const ref=base.parts.get(p.id);
+    assert.deepEqual(mesh.attributes.position.array,ref.mesh.attributes.position.array);
+    assert.deepEqual(mesh.index.array,ref.mesh.index.array);
+    assert.deepEqual(mesh.attributes.normal.array,ref.mesh.attributes.normal.array);
+  }
+  console.log('Lazy head assembly, graph and complete mesh equivalence OK');
+}
 const legacy=A.defaults();
 for(const [key] of A.skull)delete legacy.values[key];
 const oldHead=A.build(legacy);
@@ -520,3 +556,4 @@ if(process.env.TOOTH_SWEEP){
 console.log('FDI teeth, opposing crowns, hinge, contact, interference and drawing edits passed');
 require('./bite-mechanics.js')(base);
 require('./anatomy-fem.test.js')(base);
+require('./anatomy-physique.test.js');

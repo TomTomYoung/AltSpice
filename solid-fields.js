@@ -8,6 +8,39 @@
   const mix=(x,y,t)=>x+(y-x)*t;
   const clamp=x=>Math.max(0,Math.min(1,x));
   const xyz=[0,1,2];
+  // A cell's crossed edges, ambiguous-face pairing and ordered loops depend
+  // only on its eight sign bits. Trace them once, preserving the original
+  // edge order (including ties); interpolation and diagonal choice stay local.
+  const starts=[0,1,3,0,4,5,7,4,0,1,2,3],ends=[1,2,2,3,5,6,6,7,4,5,6,7];
+  const axes=[0,1,0,1,0,1,0,1,2,2,2,2];
+  const cells=Array.from({length:256},(_,mask)=>{
+    const sides=[[0,1,2,3],[4,5,6,7],[0,9,4,8],[2,10,6,11],[3,11,7,8],[1,10,5,9]];
+    const corner=[0,4,0,3,0,1],edges=[],loops=[],links=starts.map(()=>[]);
+    const join=(a,b)=>{links[a].push(b);links[b].push(a)};
+    for(let i=0;i<12;i++)if(((mask>>starts[i])^(mask>>ends[i]))&1)edges.push(i);
+    sides.forEach((side,j)=>{
+      const list=side.filter(e=>edges.includes(e));
+      if(list.length===2)join(...list);
+      if(list.length===4){
+        if(mask&(1<<corner[j]))list.push(list.shift());
+        join(list[0],list[1]);join(list[2],list[3]);
+      }
+    });
+    let seen=0;
+    for(const start of edges){
+      if(seen&(1<<start))continue;
+      let prev=-1,cur=start;
+      const loop=[];
+      do{
+        check(links[cur].length===2&&!(seen&(1<<cur)),'断面の交差を確認してください。');
+        loop.push(cur);seen|=1<<cur;
+        const next=links[cur][0]===prev?links[cur][1]:links[cur][0];
+        prev=cur;cur=next;
+      }while(cur!==start);
+      loops.push(loop);
+    }
+    return {edges,loops};
+  });
   function fieldMesh({ops,step,holes,sample}){
     check(Array.isArray(ops)&&(ops.length||sample)&&ops.length<=70&&step>=.055&&step<=12,'合成形状の定義を確認してください。');
     const low=[Infinity,Infinity,Infinity],high=low.map(x=>-x);
@@ -59,77 +92,53 @@
     if(sample){
       let i=0;
       for(let z=0;z<nz;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)
-        f[i++]=sample.at(low[0]+step*x,low[1]+step*y,low[2]+step*z);
+        f[i++]=sample.at(low[0]+step*x,low[1]+step*y,low[2]+step*z,x,z);
     }
     // One crossing per grid edge. Trace loops on the six faces of each cell.
     // On a checkerboard face, both neighbouring cells pair around negative corners.
     const offsets=[0,1,nx+1,nx,plane,plane+1,plane+nx+1,plane+nx];
-    const sides=[[0,1,2,3],[4,5,6,7],[0,9,4,8],[2,10,6,11],[3,11,7,8],[1,10,5,9]];
-    const edges=[[0,1],[1,2],[3,2],[0,3],[4,5],[5,6],[7,6],[4,7],[0,4],[1,5],[2,6],[3,7]];
-    const starts=[0,1,3,0,4,5,7,4,0,1,2,3],axes=[0,1,0,1,0,1,0,1,2,2,2,2];
-    const corner=[0,4,0,3,0,1];
     const points=[],indices=[],shared=new Int32Array(n*3).fill(-1);
-    const crossing=new Int32Array(12),links=new Int8Array(24);
-    function join(a,b){
-      links[2*a+(links[2*a]===-1?0:1)]=b;
-      links[2*b+(links[2*b]===-1?0:1)]=a;
-    }
-    const vtx=i=>new V().fromArray(points,i*3);
-    const position=(k,axis)=>axis===0?k%nx:axis===1?Math.floor(k/nx)%ny:Math.floor(k/plane);
+    const crossing=new Int32Array(12),loop=new Int32Array(12);
+    const a=new V(),b=new V(),c=new V(),mid=new V();
     for(let z=0;z<nz-1;z++)for(let y=0;y<ny-1;y++)for(let x=0;x<nx-1;x++){
       const base=z*plane+y*nx+x;
-      let mask=0;
-      for(let j=0;j<8;j++) if(f[base+offsets[j]]<0)mask|=1<<j;
+      const mask=(f[base]<0)|((f[base+1]<0)<<1)|((f[base+nx+1]<0)<<2)|((f[base+nx]<0)<<3)|
+        ((f[base+plane]<0)<<4)|((f[base+plane+1]<0)<<5)|((f[base+plane+nx+1]<0)<<6)|((f[base+plane+nx]<0)<<7);
       if(mask===0||mask===255)continue;
-      links.fill(-1);crossing.fill(-1);
-      for(let j=0;j<12;j++){
-        const [a,b]=edges[j];
-        if(((mask>>a)^(mask>>b))%2===0)continue;
-        const k=base+offsets[starts[j]],axis=axes[j],slot=3*k+axis;
+      const {edges,loops}=cells[mask];
+      for(let j=0;j<edges.length;j++){
+        const e=edges[j],start=starts[e],k=base+offsets[start],axis=axes[e],slot=3*k+axis;
         if(shared[slot]<0){
-          const val=f[k],fraction=Math.max(.001,Math.min(.999,val/(val-f[base+offsets[b]])));
+          const val=f[k],fraction=Math.max(.001,Math.min(.999,val/(val-f[base+offsets[ends[e]]])));
           shared[slot]=points.length/3;
-          for(let m=0;m<3;m++)points.push(low[m]+step*(position(k,m)+(axis===m?fraction:0)));
+          points.push(low[0]+step*(x+((start^(start>>1))&1)+(axis===0?fraction:0)),
+            low[1]+step*(y+((start>>1)&1)+(axis===1?fraction:0)),
+            low[2]+step*(z+(start>>2)+(axis===2?fraction:0)));
         }
-        crossing[j]=shared[slot];
+        crossing[e]=shared[slot];
       }
-      for(let j=0;j<6;j++){
-        const list=sides[j].filter(e=>crossing[e]>=0);
-        if(list.length===2)join(...list);
-        if(list.length===4){
-          if(mask&(1<<corner[j]))list.push(list.shift());
-          join(list[0],list[1]);join(list[2],list[3]);
-        }
-      }
-      for(let start=0;start<12;start++){
-        if(crossing[start]<0)continue;
-        let prev=-1,cur=start;
-        const loop=[];
-        do{
-          check(cur>=0&&loop.length<12&&crossing[cur]>=0,'断面の交差を確認してください。');
-          loop.push(crossing[cur]);crossing[cur]=-1;
-          const next=links[2*cur]===prev?links[2*cur+1]:links[2*cur];
-          prev=cur;cur=next;
-        }while(cur!==start);
-        // Orient using the outward sign at the first crossed edge.
-        const a=vtx(loop[0]),b=vtx(loop[1]),c=vtx(loop.at(-1));
+      for(let q=0;q<loops.length;q++){
+        const path=loops[q],start=path[0],len=path.length;
+        a.fromArray(points,3*crossing[start]);
+        b.fromArray(points,3*crossing[path[1]]);
+        c.fromArray(points,3*crossing[path[len-1]]);
         const normal=b.sub(a).cross(c.sub(a)).getComponent(axes[start]);
-        if((normal>0)!==!!(mask&(1<<starts[start])))loop.reverse();
-        // A fan about the cell interior avoids diagonals coplanar with a shared face.
-        if(loop.length===3)indices.push(...loop);
-        else if(!symmetric && loop.length===4){
-          // Choose the shorter diagonal without biasing mirrored parts.
-          const [a,b,c,d]=loop;
-          if(vtx(a).distanceToSquared(vtx(c))<vtx(b).distanceToSquared(vtx(d)))
-            indices.push(a,b,c,a,c,d);
-          else indices.push(a,b,d,d,b,c);
-        }
-        else{
-          const mid=new V();
-          for(const id of loop)mid.add(vtx(id));
+        const reverse=(normal>0)!==!!(mask&(1<<starts[start]));
+        for(let i=0;i<len;i++)loop[i]=crossing[path[reverse?len-1-i:i]];
+        if(len===3)indices.push(loop[0],loop[1],loop[2]);
+        else if(!symmetric&&len===4){
+          const i=loop[0],j=loop[1],k=loop[2],l=loop[3];
+          const d=a.fromArray(points,i*3).distanceToSquared(b.fromArray(points,k*3));
+          if(d<a.fromArray(points,j*3).distanceToSquared(b.fromArray(points,l*3)))
+            indices.push(i,j,k,i,k,l);
+          else indices.push(i,j,l,l,j,k);
+        }else{
+          mid.set(0,0,0);
+          for(let i=0;i<len;i++)mid.add(a.fromArray(points,3*loop[i]));
           const id=points.length/3;
-          points.push(...mid.divideScalar(loop.length).toArray());
-          for(let j=0;j<loop.length;j++)indices.push(id,loop[j],loop[(j+1)%loop.length]);
+          mid.divideScalar(len);
+          points.push(mid.x,mid.y,mid.z);
+          for(let i=0;i<len;i++)indices.push(id,loop[i],loop[(i+1)%len]);
         }
       }
     }
@@ -170,6 +179,29 @@
     }
     g.computeBoundingBox();
     return g;
+  }
+
+  // Indexed surfaces produced here have contiguous Float32 coordinates.
+  // Match the triangle accumulation order and rounding of THREE r160.
+  function fieldNormals(g){
+    const pos=g.attributes.position.array,ix=g.index.array;
+    if(!g.attributes.normal)g.setAttribute('normal',new T.BufferAttribute(new Float32Array(pos.length),3));
+    const out=g.attributes.normal.array;
+    out.fill(0);
+    for(let i=0;i<ix.length;i+=3){
+      const a=3*ix[i],b=3*ix[i+1],c=3*ix[i+2];
+      const x=pos[c]-pos[b],y=pos[c+1]-pos[b+1],z=pos[c+2]-pos[b+2];
+      const u=pos[a]-pos[b],v=pos[a+1]-pos[b+1],w=pos[a+2]-pos[b+2];
+      const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u;
+      out[a]+=nx;out[a+1]+=ny;out[a+2]+=nz;
+      out[b]+=nx;out[b+1]+=ny;out[b+2]+=nz;
+      out[c]+=nx;out[c+1]+=ny;out[c+2]+=nz;
+    }
+    for(let i=0;i<out.length;i+=3){
+      const x=out[i],y=out[i+1],z=out[i+2],m=1/(Math.sqrt(x*x+y*y+z*z)||1);
+      out[i]=x*m;out[i+1]=y*m;out[i+2]=z*m;
+    }
+    g.attributes.normal.needsUpdate=true;
   }
 
   // Use the closest point on the finished part, including cut and blended areas.
@@ -269,7 +301,11 @@
       const key=JSON.stringify([field,recipe.ends]);
       if(!cache.has(key)){
         if(cache.size>=160)cache.delete(cache.keys().next().value);
-        cache.set(key,S.ends.shape(field.atlas?S.skull.mesh(field):fieldMesh(field),recipe.ends,field.step));
+        const base=S.ends.shape(field.atlas?S.skull.mesh(field):fieldMesh(field),recipe.ends,field.step);
+        // The normals of the undeformed surface were used by ends.shape.
+        // Every posed copy recomputes its own normals after deformation.
+        base.deleteAttribute('normal');
+        cache.set(key,base);
       }
       const raw=cache.get(key),g=raw.clone(),a=g.attributes.position;
       const bounds=raw.boundingBox,extent=bounds.max.y-bounds.min.y;
@@ -300,26 +336,33 @@
         map.push([sx,sz,x,z,b*bend+delta.x,b*depthBend+delta.z,Math.sin(angle),Math.cos(angle),delta.y]);
       }
       const guides=row.rings;
+      const sameSection=row.profile.length===reference.length&&row.profile.every((p,i)=>p.every((v,j)=>v===reference[i][j]));
+      const guideX=new V(),guideZ=new V();
       // Develop a detailed straight pattern along the transported drawing frame.
       // Its local -Y runs from the root to the tip, +X across the first axis.
       function detailPoint(X,Y,Z){
         const {follow,scale=1,round=2}=detail;
         const t=clamp(follow?-Y/follow:(bounds.max.y-Y)/extent);
-        const h=4*t*(1-t),section=row.interpolate(t),base=original(t);
-        const angle=Math.atan2(Z,X);
-        const corr=1+(round-full)*.038*Math.cos(4*angle)+ridge*.01*h*Math.sin(3*angle);
+        const h=4*t*(1-t),section=row.interpolate(t),base=sameSection?section:original(t);
+        let corr=1;
+        if(round!==full||ridge){
+          const angle=Math.atan2(Z,X);
+          corr+=(round-full)*.038*Math.cos(4*angle);
+          corr+=ridge*.01*h*Math.sin(3*angle);
+        }
         const a=X*corr*scale*wide*.01*section[0]/base[0];
         const b=Z*corr*scale*thick*.01*section[1]/base[1];
         const rad=t*turn*Math.PI/180;
         const x=h*bend+a*Math.cos(rad)-b*Math.sin(rad);
         const z=h*depthBend+b*Math.cos(rad)+a*Math.sin(rad);
         if(!follow){
-          const shift=railShift?railShift(t):new V();
+          if(!railShift)return new V(x,Y*scale,z).applyMatrix4(place);
+          const shift=railShift(t);
           return new V(x+shift.x,Y*scale+shift.y,z+shift.z).applyMatrix4(place);
         }
         const j=Math.max(1,guides.findIndex(r=>r.t>=t));
         const g=guides[j-1],q=guides[j],u=(t-g.t)/(q.t-g.t);
-        const ux=g.x.clone().lerp(q.x,u).normalize(),uz=g.y.clone().lerp(q.y,u).normalize();
+        const ux=guideX.copy(g.x).lerp(q.x,u).normalize(),uz=guideZ.copy(g.y).lerp(q.y,u).normalize();
         const pos=g.center.clone().lerp(q.center,u);
         if(Y>0||Y< -follow)pos.addScaledVector(ux.clone().cross(uz),-(Y+t*follow));
         return pos.addScaledVector(ux,x*widthSide).addScaledVector(uz,z*widthSide*side);
@@ -366,7 +409,7 @@
         const ix=g.index.array;
         for(let i=0;i<ix.length;i+=3)[ix[i],ix[i+1]]=[ix[i+1],ix[i]];
       }
-      g.computeVertexNormals();g.computeBoundingBox();
+      fieldNormals(g);g.computeBoundingBox();
       row.mesh.dispose();row.mesh=g;
       const anchors=new Map();
       row.surface=(t,angle)=>{
@@ -397,5 +440,5 @@
       row.mesh.computeVertexNormals();row.mesh.computeBoundingBox();
     }
   }
-  Object.assign(S,{shapeSections,fieldMesh,nearest});
+  Object.assign(S,{shapeSections,fieldMesh,fieldNormals,nearest});
 })(AltSolid,THREE,AltCAD);
