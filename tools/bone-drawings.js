@@ -53,8 +53,8 @@ save('index.html',`<!doctype html><html lang="ja"><meta charset="utf-8"><meta na
 *{box-sizing:border-box}body{margin:0;color:#193347;background:#eaf0f3;font:14px/1.5 system-ui,sans-serif}
 header,.bar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}header{background:#112438;color:white;padding:14px 20px;font-weight:700;font-size:18px}header b{color:#96e7d2}
 main{display:grid;grid-template-columns:250px 1fr;height:calc(100dvh - 55px)}
-aside{background:white;padding:16px;min-height:0;display:flex;flex-direction:column}nav{overflow:auto;min-height:0}aside input,aside select{flex:none;height:38px}
-button,input,select{width:100%;font:inherit;color:inherit;padding:8px;border:0;border-radius:5px;background:white;text-align:left}
+aside{background:white;padding:16px;min-height:0;display:flex;flex-direction:column}nav{overflow:auto;min-height:0}aside input,aside select{flex:none;min-height:40px;line-height:normal;padding:5px 8px}
+button,input,select{width:100%;font:14px sans-serif;color:inherit;padding:8px;border:0;border-radius:5px;background:white;text-align:left}
 input,select{border:1px solid #ccd7df;margin-bottom:8px}button{cursor:pointer}button:hover,button.on{color:#00655a;background:#def6ee}
 button span{float:right}small,span,footer{color:#536d7f}section{overflow:auto;padding:16px;min-width:0}.bar{margin-bottom:12px;gap:10px}
 strong{font-size:17px;margin-right:auto}a{color:white;padding:6px 10px;border-radius:6px;background:#057569;text-decoration:none}
