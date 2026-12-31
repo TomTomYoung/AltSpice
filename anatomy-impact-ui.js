@@ -13,17 +13,20 @@
     const samples=r.samples;
     let peak=0,work=0,last=0,mode=0;
     const spans=[],lead=r.plan[j],on=lead[0];
+    function finish(end){
+      const start=samples[last],mm=(end.length[j]-start.length[j])*1000;
+      if(abs(mm)>.05)spans.push({start:start.t,end:end.t,mm});
+    }
     for(let i=1;i<samples.length&&samples[i].length;i++){
       const a=samples[i-1],b=samples[i],d=a.length[j]-b.length[j];
-      const next=d>0?1:-1;
+      const next=Math.sign(d);
       if(b.tension[j]>samples[peak].tension[j])peak=i;
       work+=d*(b.tension[j]+a.tension[j])*.5;
-      if((next!==mode&&mode||!samples[i+1]?.length)&&b.t-samples[last].t>.0005){
-        const end=samples[i+1]?.length?i-1:i,start=samples[last],mm=(samples[end].length[j]-start.length[j])*1000;
-        if(abs(mm)>.05)spans.push({start:start.t,end:samples[end].t,mm});
-        last=end;
+      if(next!==mode){
+        if(mode)finish(a);
+        last=i-1;mode=next;
       }
-      mode=next;
+      if(mode&&!samples[i+1]?.length)finish(b);
     }
     return {peak,on,lead,work,spans,j,label:m.muscles[j].label};
   }

@@ -20,6 +20,10 @@ with sync_playwright() as pw:
             return float(page.inner_text('#length').split()[0])
         power = value()
         assert power > 0 and page.locator('.bagRow').count() == 11
+        # The initial still interval must not count as eccentric motion.
+        press('構え')
+        start = page.inner_text('.bagClock').split()[0]
+        assert start not in page.inner_text('.bagDetail')
         assert page.evaluate('document.body.scrollWidth<=innerWidth && editor.scrollWidth<=editor.clientWidth')
         press('初接触')
         assert float(page.inner_text('.bagClock').split()[0]) == 0
