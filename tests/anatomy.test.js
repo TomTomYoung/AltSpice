@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 if (!global.THREE) global.THREE=vm.runInThisContext(fs.readFileSync(require.resolve('../three.r160.js'),'utf8')+';THREE');
 for(const f of ['cad-geometry','cad-io','solid-core','solid-cut','solid-params','solid-drawing',
-    'solid-export','solid-sections','anatomy'])require('../'+f);
+    'solid-export','solid-sections','solid-fields','anatomy-bones','anatomy'])require('../'+f);
 const S=AltSolid,C=AltCAD,A=S.anatomy,V=THREE.Vector3;
 const near=(a,b,eps=1e-4)=>assert.ok(Math.abs(a-b)<=eps,a+' != '+b);
 const doc=A.defaults(), base=A.build(doc);
@@ -130,3 +130,80 @@ const part=S.part('sections',1);
 part.profile='0,D,D 0.5,D/2,D/2 1,D,D';
 const run=D=>S.volume(S.build({format:'AltSpice-3D-1',parts:[part],params:'D='+D})[0].g);
 near(run(12)/run(6),4);
+
+// References to the underlying mesh are intentional. A selected node must never
+// mutate a previously displayed model when the user edits the design.
+assert.equal(bones.filter(r=>r.p.sculpt.field).length,49);
+assert.equal(bones.reduce((n,r)=>n+r.p.shapeSpecs.length,0),1868);
+for(const r of bones){
+  const p=r.p;
+  assert.ok(p.shapeSpecs.length>=5,p.id);
+  assert.equal(new Set(p.shapeSpecs.map(s=>s[0])).size,p.shapeSpecs.length);
+  for(const [k,,v] of p.shapeSpecs)assert.equal(p.sculpt.params[k],v);
+}
+for(const [key,holes] of [['Lpelvis',1],['Lumb3',1],['C2',3],['sacrum',8],['occipital',1],['Lfemur',0]]){
+  const g=base.parts.get(key).mesh;
+  near(1-(g.attributes.position.count-g.index.count/6)/2,holes);
+}
+const override=A.defaults();
+override.edits={
+  Lfemur:{shape:{lengthOffset:25,headDia:56,incline:135,version:26}},
+  Lradius:{shape:{lengthOffset:-15,shaftDia:17}},
+  Lfinger2_0:{shape:{segment:125}},Lpelvis:{shape:{hole:30}},
+  Lumb3:{shape:{canalWidth:25}},Lrib6:{shape:{fall:10,turn:14}}
+};
+const modified=A.build(JSON.parse(JSON.stringify(override)));
+inspect(modified,true);
+const shift=(key,i=0)=>modified.parts.get(key).points[i].distanceTo(base.parts.get(key).points[i]);
+near(shift('Ltibia'),25);
+near(shift('Ltars0'),25);
+near(shift('Rtars0'),0);
+near(shift('Lulna',modified.parts.get('Lulna').points.length-1),15);
+near(shift('Lcarp0'),15);
+near(shift('Rcarp0'),0);
+near(modified.parts.get('Lfinger2_0').length-base.parts.get('Lfinger2_0').length,69*.25);
+assert.equal(base.parts.get('Lfemur').p.sculpt.params.headDia,46);
+assert.equal(modified.parts.get('Rfemur').p.sculpt.params.headDia,46);
+assert.equal(modified.parts.get('Lfemur').p.sculpt.params.headDia,56);
+const solid=S.sectionPart(modified,'Lfemur'),[femur]=S.build(C.clone(solid));
+near(S.volume(femur.g),S.volume(modified.parts.get('Lfemur').mesh.toNonIndexed()),2);
+const rail=solid.parts[0].path.split(' ');
+rail[rail.length-1]=rail.at(-1).split(',').map((x,i)=>i===1?Number(x)-40:x).join(',');
+solid.parts[0].path=rail.join(' ');
+assert.ok(S.volume(S.build(solid)[0].g)>S.volume(femur.g));
+for(const shape of [{headDia:80},{headDia:null},{unknown:1},{lengthOffset:41}]){
+  const d=A.defaults();d.edits.Lfemur={shape};assert.throws(()=>A.build(d));
+}
+console.log('Bone landmarks, holes, independent lengths, local shape edits and 3D transfer OK');
+
+// Optional parameter sweep. Visit every control with all other controls of the
+// same part at their defaults. Stagger length controls so child geometry is
+// measured independently of any translation inherited from a parent.
+if(process.env.ANATOMY_SWEEP==='1'){
+  const batches=new Map();
+  for(const {p} of bones){
+    let j=0;
+    for(const spec of p.shapeSpecs){
+      const key=spec[0];
+      const batch=key==='lengthOffset'?key+p.id.slice(1):
+        key==='segment'?key+p.id.split('_')[1]:j++;
+      if(!batches.has(batch))batches.set(batch,[]);
+      batches.get(batch).push([p.id,spec]);
+    }
+  }
+  let checked=0;
+  for(const jobs of batches.values())for(const end of [3,4]){
+    const d=A.defaults();
+    for(const [id,spec] of jobs)d.edits[id]={shape:{[spec[0]]:spec[end]}};
+    const result=A.build(d);
+    for(const [id,spec] of jobs){
+      const a=base.parts.get(id).mesh.attributes.position.array;
+      const b=result.parts.get(id).mesh.attributes.position.array;
+      const name=id+' / '+spec[0]+' = '+spec[end];
+      assert.ok(b.every(Number.isFinite),name);
+      if(spec[end]!==spec[2])assert.ok(a.length!==b.length||b.some((x,i)=>Math.abs(x-a[i])>.0001),name);
+      checked++;
+    }
+  }
+  console.log('Bone parameter bounds checked',checked);
+}

@@ -3,6 +3,7 @@
   const A=S.anatomy, $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
   const panel=$('panel'), editor=$('editor'), clone=C.clone, one=x=>x.toFixed(1);
   let doc=A.defaults(), model=A.build(doc), selected='Lbiceps', tab='size', layer='split';
+  let compare=false, referenceKey, referenceBone;
   let focused=false, filter='all', station=0, checkpoint, saved=JSON.stringify(doc);
   const back=[], forward=[], view=A.view(choose), current=()=>model.parts.get(selected);
   const note=(msg='模式図 · 寸法と付着点は作図用の近似値です。',bad=false)=>{
@@ -24,7 +25,8 @@
     $('undo').disabled=!back.length;
     $('redo').disabled=!forward.length;
     if($('attachFocus'))$('attachFocus').textContent=focused?'全身に戻す':'付着点を拡大';
-    $('focus').textContent=focused?'組立に戻る':'選択部を拡大';
+    $('focus').textContent=focused?'組立に戻る':tab==='bone'?'骨を単独表示':'選択部を拡大';
+    if($('outline'))$('outline').setAttribute('aria-pressed',compare&&focused);
     $('focus').setAttribute('aria-pressed',focused);
     for(const [kind,value] of [['layer',layer],['tab',tab],['filter',filter]])
       all('[data-'+kind+']').forEach(b=>b.setAttribute('aria-pressed',b.dataset[kind]===value));
@@ -35,7 +37,24 @@
     $('tag').textContent=r.p.kind==='bone'?'骨':'筋';
     $('length').textContent=one(r.length)+' mm';
     $('width').textContent=one(Math.max(...r.profile.map(a=>a[1])))+' mm';
-    view.update(model,selected,layer,focused);
+    if($('extent')){
+      const size=r.mesh.boundingBox.getSize(new THREE.Vector3());
+      $('extent').textContent=size.toArray().map(one).join(' × ')+' mm';
+    }
+    let outline;
+    if(compare&&focused&&tab==='bone'){
+      const original=clone(doc);
+      if(original.edits[selected])delete original.edits[selected].shape;
+      const key=JSON.stringify([selected,original]);
+      if(key!==referenceKey){
+        const source=A.design(original);
+        source.parts=source.parts.filter(p=>p.id===selected);
+        referenceBone=S.buildSections(source).rows[0];
+        referenceKey=key;
+      }
+      outline=referenceBone;
+    }
+    view.update(model,selected,layer,focused,tab==='bone',outline);
     diagram();
     sync();
   }
@@ -83,8 +102,8 @@
     }
     $('library').classList.remove('visible');
     locate();
-    switchTab(tab);
-    note(p.kind==='muscle'?'「接続」で起始・停止の骨と付着位置を編集できます。':'「断面図」で幅・厚さを編集できます。');
+    switchTab(tab==='bone'&&p.kind==='muscle'?'size':tab);
+    if(tab!=='bone')note(p.kind==='muscle'?'「接続」で起始・停止の骨と付着位置を編集できます。':'「骨形状」でこの骨の形を編集できます。');
   }
   function setLayer(mode){
     focused=false;view.fit();layer=mode;
@@ -122,7 +141,12 @@
   $('undo').onclick=()=>restore(back,forward);
   $('redo').onclick=()=>restore(forward,back);
   function switchTab(target){
+    if(target==='bone'&&(tab!=='bone'||current().p.kind!=='bone')){
+      focused=true;view.fit();tab='bone';
+      if(current().p.kind!=='bone')return choose('Lfemur');
+    }
     tab=target;editor.scrollTop=0;renderPanel();scene();
+    if(tab==='bone')note('骨形状の変更は、組立と筋の付着点にも反映されます。');
   }
   all('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
   all('[data-layer]').forEach(b=>b.onclick=()=>setLayer(b.dataset.layer));
@@ -139,7 +163,7 @@
   function diagram(){
     const host=$('drawing'),r=current();
     host.replaceChildren();host.classList.toggle('open',tab==='draft');
-    if(tab==='pose'||tab==='links')return;
+    if(tab==='pose'||tab==='links'||tab==='bone')return;
     const lead=el('div',host,'展開図　幅・厚さ','subhead');
     button(lead,tab==='draft'?'三面図を開く':'断面を編集',()=>tab==='draft'?showSheet():switchTab('draft'));
     const svg=C.svg('svg',{viewBox:'0 0 300 142','aria-label':'経路に沿った幅と厚さの分布'});
@@ -337,9 +361,66 @@
       });
     }
   }
+  function bonePanel(){
+    const p=current().p;
+    const list=el('select',panel);
+    list.id='boneList';list.setAttribute('aria-label','編集する骨');
+    const common=el('optgroup',list);common.label='よく使う骨';
+    const groups=new Map();
+    const sample=new Set(['Lfemur','Lpelvis','Lumb3','Lhumerus','Lscapula','frontal','jaw','Ltibia','Lrib6']);
+    for(const {p:q} of model.rows){
+      if(q.kind!=='bone')continue;
+      if(!groups.has(q.region)){
+        const g=el('optgroup',list);g.label=q.region;groups.set(q.region,g);
+      }
+      const group=sample.has(q.id)?common:groups.get(q.region);
+      group.append(new Option(q.name+'　'+q.shapeSpecs.length+' 項目',q.id));
+    }
+    list.value=selected;
+    list.onchange=()=>{focused=true;choose(list.value)};
+    const bar=el('div',panel,null,'shapeActions');
+    const outline=button(bar,'初期輪郭',()=>{
+      compare=focused?!compare:true;
+      if(!focused){focused=true;view.fit()}
+      scene();
+      note(compare?'橙線がこの骨の初期輪郭です。姿勢と全身寸法は現在の値です。':'初期輪郭を隠しました。');
+    },'');
+    outline.id='outline';outline.setAttribute('aria-pressed',compare&&focused);
+    outline.title='この骨の形状編集前の輪郭を橙線で重ねます';
+    if(p.side){
+      const opposite=(p.side==='L'?'R':'L')+selected.slice(1);
+      button(bar,'反対側へ複写',()=>{
+        const src=doc.edits[selected]?.shape||{};
+        if(apply(d=>{(d.edits[opposite]??={}).shape=clone(src)}))
+          note(model.parts.get(opposite).p.name+' に骨形状を複写しました。');
+      },'').id='mirrorBone';
+    }
+    button(bar,'初期形状',()=>{
+      if(apply(d=>{delete edit(d).shape}))renderPanel();
+    },'').id='resetBone';
+    const size=el('div',panel,'外寸 XYZ','dimensions');
+    el('b',size).id='extent';
+    const form=el('div',panel,null,'shapeFields');
+    const params=p.sculpt.params;
+    for(const [key,label,initial,min,max,unit,inc] of p.shapeSpecs){
+      control(form,label,params[key],min,max,inc,unit,(d,v)=>{
+        (edit(d).shape??={})[key]=v;
+      },'shape-'+key);
+      form.lastChild.title=label+'　'+min+'〜'+max+' '+unit+'　初期値 '+initial;
+    }
+    button(panel,'この骨の三面図を開く',showSheet);
+    el('p',panel,'外寸は現在の姿勢での幅・高さ・奥行です。「初期輪郭」は骨形状だけを初期値にした輪郭を橙線で重ねます。部位の寸法は原図補正と倍率を掛ける前の設計値です。');
+    if('lengthOffset' in params)el('p',panel,'長さの補正は「寸法」の関節間距離に足します。前腕と下腿はそれぞれ2本の骨が一緒に伸縮します。');
+    if(selected.endsWith('ulna')||selected.endsWith('fibula')){
+      const partner=p.side+(selected.endsWith('ulna')?'radius':'tibia');
+      button(panel,model.parts.get(partner).p.name+'で長さを補正',()=>choose(partner));
+    }
+    if(p.side)el('p',panel,'左右は別々に編集できます。「反対側へ複写」は対になる骨の形状設定を上書きします。断面図と姿勢は変わりません。');
+  }
   function renderPanel(){
     panel.replaceChildren();
-    if(tab==='links')links();
+    if(tab==='bone')bonePanel();
+    else if(tab==='links')links();
     else if(tab==='draft')draft();
     else parameters();
   }

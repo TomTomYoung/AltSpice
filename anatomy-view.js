@@ -9,7 +9,7 @@
     const canvas=$('model'), ctx=canvas.getContext('2d'), svg=$('labels'), area=$('viewport');
     const camera=new T.OrthographicCamera();
     const center=new V(), size=new V();
-    let rows=[],active,layer,focus=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
+    let rows=[],active,reference,layer,focus=false,solo=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
     let w,h,ratio,ids,depth,image,scale,transform;
     // Screen pixels, independent of model units and of the render buffer resolution.
     let panX=0, panY=0, panMode=false;
@@ -17,13 +17,16 @@
     function fit(){
       const bounds=new T.Box3();
       for(const r of rows) bounds.union(r.mesh.boundingBox);
+      if(reference)bounds.union(reference.mesh.boundingBox);
       bounds.getCenter(center);
       bounds.getSize(size);
     }
-    function update(model,selection,mode,detail){
+    function update(model,selection,mode,detail,isolate=false,outline){
+      reference=outline;
+      solo=detail&&isolate;
       selected=selection;active=model.parts.get(selection);layer=mode;focus=detail;
       const related=new Set([selection]);
-      if(detail){
+      if(detail&&!solo){
         if(active.p.kind==='muscle') {
           for(const a of active.p.path) if(a.on) related.add(a.on);
         }
@@ -41,7 +44,7 @@
       const a=position.array, n=normal.array, triangles=mesh.index.array;
       const lit=new Float32Array(position.count*6), m=transform.elements, r=camera.matrixWorldInverse.elements;
       const bone=p.kind==='bone', mark=p.id===selected;
-      const base=mark?[255,175,62]:bone?[237,224,196]:p.finish.color==='#c34a41'?[188,66,52]:[211,82,65];
+      const base=mark&&!solo?[255,175,62]:bone?[237,224,196]:p.finish.color==='#c34a41'?[188,66,52]:[211,82,65];
       for(let i=0,j=0;i<a.length;i+=3,j+=6){
         const x=a[i],y=a[i+1],z=a[i+2];
         lit[j]=(m[0]*x+m[4]*y+m[8]*z+m[12]+1)*w*.5;
@@ -91,6 +94,12 @@
       const horiz=Math.hypot(size.x,size.z),vert=Math.hypot(size.y,size.z);
       scale=Math.min((height-18)/Math.max(1,focus?size.length():vert),
         width*(focus?.78:.83)/Math.max(1,focus?size.length():horiz))*zoom;
+      if(solo){
+        const dx=Math.abs(size.x*Math.cos(alpha))+Math.abs(size.z*Math.sin(alpha));
+        const dz=Math.abs(size.z*Math.cos(alpha))+Math.abs(size.x*Math.sin(alpha));
+        const dy=Math.abs(size.y*Math.cos(beta))+Math.abs(dz*Math.sin(beta));
+        scale=Math.min(width*(names?.67:.9)/Math.max(.05,dx),(height-44)/Math.max(.05,dy))*zoom;
+      }
       Object.assign(camera,{
         left:(-width/2-panX)/scale, right:(width/2-panX)/scale,
         top:(height/2+panY)/scale, bottom:(-height/2+panY)/scale,
@@ -100,15 +109,29 @@
         .multiplyScalar(9000).add(center);
       camera.lookAt(center);camera.updateProjectionMatrix();camera.updateMatrixWorld();
       transform=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      // Save the silhouette of the reference independently of visible and pickable parts.
+      let mask;
+      if(reference){
+        paint(reference,1);mask=ids.slice();
+        ids.fill(0);depth.fill(-Infinity);image.data.fill(0);
+      }
       rows.forEach((r,i)=>paint(r,i+1));
       // Thin depth discontinuities separate adjacent bones and muscle bellies.
       for(let i=w+1;i<ids.length;i++) if(ids[i] &&
         ((ids[i]!==ids[i-1]&&ids[i-1])||(ids[i]!==ids[i-w]&&ids[i-w]))){
         for(let k=0;k<3;k++)image.data[i*4+k]*=.68;
       }
+      if(mask){
+        const d=Math.ceil(ratio);
+        for(let y=d;y<h-d;y++)for(let i=y*w+d;i<(y+1)*w-d;i++){
+          if(mask[i]&&(!mask[i-d]||!mask[i+d]||!mask[i-d*w]||!mask[i+d*w])){
+            image.data.set([255,151,38,255],i*4);
+          }
+        }
+      }
       ctx.putImageData(image,0,0);
       annotate(width,height);
-      $('measure').textContent='表示 '+rows.length+' 点';
+      $('measure').textContent=reference?'橙線　初期輪郭':'表示 '+rows.length+' 点';
     }
     function annotate(W,H){
       svg.replaceChildren();svg.setAttribute('viewBox','0 0 '+W+' '+H);
@@ -132,6 +155,31 @@
         });
       }
       if(!names)return;
+      if(solo){
+        const groups=[[],[]];
+        for(const {name,point} of active.landmarks||[]){
+          const [x,y]=project(point);
+          if(x<0||x>W||y<0||y>H)continue;
+          groups[+(x>W/2)].push({name,x,y});
+        }
+        groups.forEach((list,side)=>{
+          const spacing=short?20:26;
+          let prev=-spacing;
+          list.sort((a,b)=>a.y-b.y);
+          list.forEach(({name,x,y},i)=>{
+            const ty=clamp(y,Math.max(14,prev+spacing),H-12-(list.length-i-1)*spacing);
+            prev=ty;
+            const edge=side?W-10:10;
+            const end=edge+(side?-1:1)*(name.length*(short?11:13)+8);
+            const points=[[x,y],[x+(end-x)*.7,ty],[end,ty]];
+            add('polyline',{points:points.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#55cfbd','stroke-width':1.2});
+            dot(x,y,3.6,'#74efda');
+            const caption=add('text',{x:edge,y:ty+4,fill:'#dcf7fa','font-size':short?11:13,'text-anchor':side?'end':'start'});
+            caption.textContent=name;caption.style.pointerEvents='none';
+          });
+        });
+        return;
+      }
       const rear=Math.cos(yaw*Math.PI/180)<0;
       const left=rear?(layer==='bone'?['occipital','Lscapula','Lhumerus','Lulna','Lpelvis','Lfemur','Lfibula','Ltars1']:
         ['Lsplenius','Ltrap','Ltriceps','Llat','Lgluteus','Lbifem','LgastroM']):layer==='muscle'?['Rscm','Rpec','Rbiceps','Rabs','Rrectus','Rtibialis']:
@@ -254,7 +302,7 @@
       const x=Math.floor((pos.x/area.clientWidth+.5)*w),y=Math.floor((pos.y/area.clientHeight+.5)*h);
       const hit=drag.part||rows[ids[y*w+x]-1]?.p.id;
       drag=null;
-      if(click&&hit)choose(hit);
+      if(click&&hit&&hit!==selected)choose(hit);
       else draw();
     }
     area.onpointerup=area.onpointercancel=area.onlostpointercapture=finish;
@@ -266,7 +314,7 @@
     $('in').onclick=()=>{magnify(1.3);draw()};
     $('out').onclick=()=>{magnify(1/1.3);draw()};
     $('names').onclick=()=>{names=!names;$('names').setAttribute('aria-pressed',names);draw()};
-    document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{yaw=+b.dataset.view;pitch=0;draw()});
+    document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{yaw=+b.dataset.view%360;pitch=b.dataset.pitch?89.999:0;draw()});
     new ResizeObserver(draw).observe(area);
     async function snapshot(){
       const out=document.createElement('canvas');out.width=w;out.height=h;

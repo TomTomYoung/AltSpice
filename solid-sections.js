@@ -107,7 +107,7 @@
     return {mesh, rings, length, surface, interpolate, points, profile, sides};
   }
 
-  function buildSections(doc) {
+  function buildSections(doc, reusable) {
     check(doc?.format==='AltSpice-Sections-1' && Array.isArray(doc.frames) && doc.frames.length<=256 &&
       Array.isArray(doc.parts) && doc.parts.length<=800, '断面組立の形式を確認してください。');
     const { evaluate }=S.parameters(doc.params);
@@ -142,8 +142,16 @@
           return vec(triple(p.point||p)).applyMatrix4(p.frame ? get(p.frame) : m);
         });
         const axis=vec(triple(n.axis||[1,0,0])).transformDirection(m);
-        obj=sections(points,n.profile.map(triple),axis,n.sides,n.steps);
-        obj.p=n;
+        const profile=n.profile.map(triple);
+        const key=reusable&&n.sculpt?JSON.stringify([n.sculpt,points,profile,axis,m.elements,n.sides,n.steps]):null;
+        const last=key&&reusable.get(id);
+        if(last&&last.key===key) obj={...last.row,p:n};
+        else{
+          obj=sections(points,profile,axis,n.sides,n.steps);
+          if(n.sculpt) S.shapeSections(obj,n.sculpt,m);
+          obj.p=n;
+          if(key) reusable.set(id,{key,row:obj});
+        }
       }
       graph.set(id,[...deps]);
       visiting.delete(id);
@@ -214,11 +222,16 @@
     p.profile=r.profile.map(a=>a.join(',')).join(' ');
     p.path=r.points.map(a=>a.toArray().join(',')).join(' ');
     p.axis=vec(n.axis||[1,0,0]).transformDirection(model.frames.get(n.frame)).toArray();
+    if(n.sculpt){
+      p.sculpt=C.clone(n.sculpt);
+      if(n.sculpt.field)p.sculpt.rail=r.points.map(a=>a.toArray());
+      p.partFrame=model.frames.get(n.frame).toArray();
+    }
     p.finish=n.finish;
     p.sides=r.sides; p.steps=n.steps;
     [p.x,p.y,p.z]=r.mesh.boundingBox.getCenter(new V()).toArray();
     return {format:'AltSpice-3D-1',parts:[p]};
   }
   S.types.sections='多断面掃引';
-  Object.assign(S,{sections,buildSections,sectionSheet,readSectionSheet,sectionPart});
+  Object.assign(S,{sectionCurve:curves,sections,buildSections,sectionSheet,readSectionSheet,sectionPart});
 })(AltSolid,THREE,AltCAD);

@@ -20,7 +20,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         page.goto(url)
         assert page.locator('.node').count() == 310
         assert page.evaluate('document.body.scrollWidth<=innerWidth')
-        assert '382.7' in page.inner_text('#length')
+        assert '384.4' in page.inner_text('#length')
 
         def click(sel):
             if phone:
@@ -64,7 +64,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         click('#redo')
         assert float(page.input_value('[data-number=Lelbow]')) == angle
         fill('[data-number=Lelbow]', 90)
-        assert '336.6' in page.inner_text('#length')
+        assert '340.4' in page.inner_text('#length')
         click('[data-tab=size]')
         fill('[data-number=arm]', 340)
         assert float(page.inner_text('#length').split()[0]) > 370

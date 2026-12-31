@@ -183,6 +183,10 @@
       const axis = p.axis || [1, 0, 0];
       check(Array.isArray(axis) && axis.length === 3 && axis.every(Number.isFinite));
       const row = S.sections(parse(p.path, true), profile, new V(...axis), p.sides, p.steps);
+      if (p.sculpt) {
+        check(Array.isArray(p.partFrame) && p.partFrame.length === 16 && p.partFrame.every(Number.isFinite));
+        S.shapeSections(row, p.sculpt, new T.Matrix4().fromArray(p.partFrame));
+      }
       const g = row.mesh.toNonIndexed();
       row.mesh.dispose();
       g.center();

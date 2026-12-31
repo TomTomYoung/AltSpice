@@ -135,3 +135,30 @@ dialog>button{display:block;width:100%;margin:8px 0;padding:11px;text-align:left
   .tools,.cameras{gap:2px}
 }
 .cameras button{touch-action:manipulation}
+
+#panel #boneList{margin:12px 0 8px;color:#075e59;font-weight:600}
+.shapeActions,.dimensions{display:flex;gap:5px;align-items:center;justify-content:space-between}
+.shapeActions button{font-size:12px;padding:6px 4px;flex:auto}
+.dimensions{font-size:12px;background:#eef6f7;color:#405e6e;padding:8px;border-radius:5px;margin:10px 0 5px}
+.dimensions b{font:600 12px var(--mono);color:#154960}
+.shapeFields .row{grid-template-columns:103px 1fr 54px 18px;gap:6px;border-bottom:1px solid #eef2f4}
+.shapeFields .row span:first-child{line-height:1.25}
+.shapeFields .row:focus-within{background:#edf9f7}
+.shapeFields{margin-bottom:10px}
+@media(max-width:870px){
+  #stage .cameras button{padding-inline:5px}
+  .cameras{gap:2px}
+}
+@media(max-width:370px){
+  #stage .cameras button{padding-inline:3px}
+  .shapeFields .row{grid-template-columns:92px 1fr 51px 19px}
+}
+#outline[aria-pressed=true]{color:#804005;border-color:#f0a248;background:#fff1dc}
+#panel #boneList{margin-top:6px}
+@media(max-width:370px){
+  .controls button{font-size:11px;padding-inline:2px}
+  #status{line-height:1.4}
+}
+@media(min-width:711px) and (max-width:760px){
+  #stage .cameras button{padding-inline:4px}
+}

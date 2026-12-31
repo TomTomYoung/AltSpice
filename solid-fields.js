@@ -1,0 +1,270 @@
+// Closed surfaces from smoothly joined / subtracted tapered ellipsoids.
+// The field and mesh live in the part frame. Joint motion reuses the same samples.
+(function(S,T,C){
+  'use strict';
+  const {check}=C,V=T.Vector3;
+  const cache=new Map();
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const mix=(x,y,t)=>x+(y-x)*t;
+  const clamp=x=>Math.max(0,Math.min(1,x));
+  const xyz=[0,1,2];
+  function fieldMesh({ops,step,holes}){
+    check(Array.isArray(ops)&&ops.length&&ops.length<=70&&step>=.2&&step<=12,'合成形状の定義を確認してください。');
+    const low=[Infinity,Infinity,Infinity],high=low.map(x=>-x);
+    const terms=ops.map(o=>{
+      check(Array.isArray(o)&&o.length===14&&o.every(Number.isFinite));
+      const [cut,k,...v]=o;
+      check((cut===1||cut===0)&&k>=0&&k<=40);
+      const a=v.slice(0,3),r=v.slice(3,6),b=v.slice(6,9),s=v.slice(9);
+      check([...r,...s].every(x=>x>0&&x<1000)&&[...a,...b].every(x=>Math.abs(x)<5000));
+      const l=[],h=[];
+      for(const i of xyz){
+        l[i]=Math.min(a[i]-r[i],b[i]-s[i])-k-step*2;
+        h[i]=Math.max(a[i]+r[i],b[i]+s[i])+k+step*2;
+        if(!cut){low[i]=Math.min(low[i],l[i]);high[i]=Math.max(high[i],h[i])}
+      }
+      return {cut,k,a,r,b,s,l,h};
+    });
+    const dims=low.map((x,i)=>Math.ceil((high[i]-x)/step)+2);
+    const symmetric=Math.abs(low[0]+high[0])<1e-6;
+    if(symmetric){
+      low[0]=-(dims[0]-1)*step/2;
+    }
+    const [nx,ny,nz]=dims,plane=nx*ny,n=plane*nz;
+    check(Number.isSafeInteger(n)&&n>0&&n<=650000,'格子の範囲を確認してください。');
+    const f=new Float32Array(n).fill(1e5);
+    // Visit only the padded local support of each primitive.
+    for(const {cut,k,a,b,r,s,l,h} of terms){
+      const [x0,y0,z0]=l.map((v,i)=>Math.max(0,Math.floor((v-low[i])/step)));
+      const [x1,y1,z1]=h.map((v,i)=>Math.min(dims[i]-1,Math.ceil((v-low[i])/step)));
+      const d=b.map((v,i)=>v-a[i]), weights=d.map((v,i)=>v/(r[i]+s[i])**2);
+      const denom=dot(d,weights)||1;
+      const [u,v,w]=weights.map(x=>x/denom);
+      for(let z=z0;z<=z1;z++)for(let y=y0;y<=y1;y++){
+        const Z=low[2]+z*step-a[2],Y=low[1]+y*step-a[1],base=Y*v+Z*w;
+        let i=z*plane+y*nx+x0;
+        for(let x=x0;x<=x1;x++,i++){
+          const X=low[0]+x*step-a[0],t=clamp(X*u+base);
+          const rx=mix(r[0],s[0],t),ry=mix(r[1],s[1],t),rz=mix(r[2],s[2],t);
+          const p=(X-t*d[0])/rx,q=(Y-t*d[1])/ry,j=(Z-t*d[2])/rz;
+          const dist=(Math.sqrt(p*p+q*q+j*j)-1)*Math.min(rx,ry,rz);
+          const prev=cut?-f[i]:f[i];
+          const delta=Math.max(0,k-Math.abs(prev-dist));
+          const val=Math.min(prev,dist)-(k?delta*delta/(4*k):0);
+          f[i]=cut?-val:val;
+        }
+      }
+    }
+    // One crossing per grid edge. Trace loops on the six faces of each cell.
+    // On a checkerboard face, both neighbouring cells pair around negative corners.
+    const offsets=[0,1,nx+1,nx,plane,plane+1,plane+nx+1,plane+nx];
+    const sides=[[0,1,2,3],[4,5,6,7],[0,9,4,8],[2,10,6,11],[3,11,7,8],[1,10,5,9]];
+    const edges=[[0,1],[1,2],[3,2],[0,3],[4,5],[5,6],[7,6],[4,7],[0,4],[1,5],[2,6],[3,7]];
+    const starts=[0,1,3,0,4,5,7,4,0,1,2,3],axes=[0,1,0,1,0,1,0,1,2,2,2,2];
+    const corner=[0,4,0,3,0,1];
+    const points=[],indices=[],shared=new Int32Array(n*3).fill(-1);
+    const crossing=new Int32Array(12),links=new Int8Array(24);
+    function join(a,b){
+      links[2*a+(links[2*a]===-1?0:1)]=b;
+      links[2*b+(links[2*b]===-1?0:1)]=a;
+    }
+    const vtx=i=>new V().fromArray(points,i*3);
+    const position=(k,axis)=>axis===0?k%nx:axis===1?Math.floor(k/nx)%ny:Math.floor(k/plane);
+    for(let z=0;z<nz-1;z++)for(let y=0;y<ny-1;y++)for(let x=0;x<nx-1;x++){
+      const base=z*plane+y*nx+x;
+      let mask=0;
+      for(let j=0;j<8;j++) if(f[base+offsets[j]]<0)mask|=1<<j;
+      if(mask===0||mask===255)continue;
+      links.fill(-1);crossing.fill(-1);
+      for(let j=0;j<12;j++){
+        const [a,b]=edges[j];
+        if(((mask>>a)^(mask>>b))%2===0)continue;
+        const k=base+offsets[starts[j]],axis=axes[j],slot=3*k+axis;
+        if(shared[slot]<0){
+          const val=f[k],fraction=Math.max(.001,Math.min(.999,val/(val-f[base+offsets[b]])));
+          shared[slot]=points.length/3;
+          for(let m=0;m<3;m++)points.push(low[m]+step*(position(k,m)+(axis===m?fraction:0)));
+        }
+        crossing[j]=shared[slot];
+      }
+      for(let j=0;j<6;j++){
+        const list=sides[j].filter(e=>crossing[e]>=0);
+        if(list.length===2)join(...list);
+        if(list.length===4){
+          if(mask&(1<<corner[j]))list.push(list.shift());
+          join(list[0],list[1]);join(list[2],list[3]);
+        }
+      }
+      for(let start=0;start<12;start++){
+        if(crossing[start]<0)continue;
+        let prev=-1,cur=start;
+        const loop=[];
+        do{
+          check(cur>=0&&loop.length<12&&crossing[cur]>=0,'断面の交差を確認してください。');
+          loop.push(crossing[cur]);crossing[cur]=-1;
+          const next=links[2*cur]===prev?links[2*cur+1]:links[2*cur];
+          prev=cur;cur=next;
+        }while(cur!==start);
+        // Orient using the outward sign at the first crossed edge.
+        const a=vtx(loop[0]),b=vtx(loop[1]),c=vtx(loop.at(-1));
+        const normal=b.sub(a).cross(c.sub(a)).getComponent(axes[start]);
+        if((normal>0)!==!!(mask&(1<<starts[start])))loop.reverse();
+        // A fan about the cell interior avoids diagonals coplanar with a shared face.
+        if(loop.length===3)indices.push(...loop);
+        else if(!symmetric && loop.length===4){
+          // Choose the shorter diagonal without biasing mirrored parts.
+          const [a,b,c,d]=loop;
+          if(vtx(a).distanceToSquared(vtx(c))<vtx(b).distanceToSquared(vtx(d)))
+            indices.push(a,b,c,a,c,d);
+          else indices.push(a,b,d,d,b,c);
+        }
+        else{
+          const mid=new V();
+          for(const id of loop)mid.add(vtx(id));
+          const id=points.length/3;
+          points.push(...mid.divideScalar(loop.length).toArray());
+          for(let j=0;j<loop.length;j++)indices.push(id,loop[j],loop[(j+1)%loop.length]);
+        }
+      }
+    }
+    check(indices.length>0&&indices.length<=540000,'合成形状の面数を確認してください。');
+    // The construction must yield one connected closed surface with the intended
+    // through holes. Refuse combinations that split a process or puncture a plate.
+    if(holes!=null){
+      const link=new Int32Array(points.length/3).fill(-1);
+      let pieces=link.length;
+      function root(i){
+        while(link[i]>=0){
+          if(link[link[i]]>=0)link[i]=link[link[i]];
+          i=link[i];
+        }
+        return i;
+      }
+      for(let i=0;i<indices.length;i+=3)for(let j=1;j<3;j++){
+        let a=root(indices[i]),b=root(indices[i+j]);
+        if(a===b)continue;
+        if(link[a]>link[b])[a,b]=[b,a];
+        link[a]+=link[b];link[b]=a;pieces--;
+      }
+      check(pieces===1&&link.length-indices.length/6===2-2*holes,
+        'この組み合わせでは骨が分離するか、孔の数が変わります。寸法を調整してください。');
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setIndex(indices);
+    // Two mild passes on shared vertices, preserving the topology of through holes.
+    const pos=g.attributes.position.array,tmp=new Float32Array(pos.length),count=new Uint16Array(pos.length/3);
+    for(const amount of [.45,.34]){
+      tmp.fill(0);count.fill(0);
+      for(let i=0;i<indices.length;i+=3)for(let j=0;j<3;j++){
+        const a=indices[i+j],b=indices[i+(j+1)%3];
+        count[a]++;
+        for(let k=0;k<3;k++)tmp[a*3+k]+=pos[b*3+k];
+      }
+      for(let j=0;j<pos.length;j++)pos[j]=mix(pos[j],tmp[j]/count[Math.floor(j/3)],amount);
+    }
+    g.computeBoundingBox();
+    return g;
+  }
+
+  // Use the closest point on the finished part, including cut and blended areas.
+  function nearest(g,point){
+    const p=g.attributes.position,ii=g.index.array,t=new T.Triangle(),out=new V(),q=new V();
+    let min=Infinity;
+    for(let i=0;i<ii.length;i+=3){
+      t.a.fromBufferAttribute(p,ii[i]);t.b.fromBufferAttribute(p,ii[i+1]);t.c.fromBufferAttribute(p,ii[i+2]);
+      t.closestPointToPoint(point,q);
+      const d=q.distanceToSquared(point);
+      if(d<min){min=d;out.copy(q)}
+    }
+    return out;
+  }
+  function shapeSections(row,recipe,matrix){
+    const {field,reference,side=1,origin,params,widthSide=side}=recipe;
+    check(Array.isArray(origin)&&origin.length===3&&origin.every(Number.isFinite)&&
+      (side===1||side===-1)&&params&&Object.values(params).every(Number.isFinite));
+    const {bend=0,depthBend=0,turn=0,full=2,ridge=0,wide=100,thick=100}=params;
+    const place=matrix.clone().multiply(new T.Matrix4().makeTranslation(...origin))
+      .multiply(new T.Matrix4().makeScale(side,1,1));
+    const inverse=place.clone().invert(), initial=row.surface;
+    if(field){
+      const key=JSON.stringify(field);
+      if(!cache.has(key)){
+        if(cache.size>=96)cache.delete(cache.keys().next().value);
+        cache.set(key,fieldMesh(field));
+      }
+      const raw=cache.get(key),g=raw.clone(),a=g.attributes.position;
+      const bounds=raw.boundingBox,extent=bounds.max.y-bounds.min.y;
+      check(Array.isArray(reference)&&reference.length>=2&&reference.length<=40);
+      const coords=row.points.map(p=>p.clone().applyMatrix4(inverse));
+      // In the generic solid editor an edited rail displaces the original solid.
+      let railShift;
+      if(recipe.rail){
+        check(Array.isArray(recipe.rail)&&recipe.rail.length>=2&&recipe.rail.length<=48);
+        const base=recipe.rail.map(a=>{
+          check(Array.isArray(a)&&a.length===3&&a.every(Number.isFinite));
+          return new V(...a).applyMatrix4(inverse);
+        });
+        const line=ps=>ps.length===2?new T.LineCurve3(...ps):new T.CatmullRomCurve3(ps);
+        const old=line(base),edited=line(coords);
+        railShift=t=>edited.getPointAt(t).sub(old.getPointAt(t));
+      }
+      // Apply edits to the base drawing after the solid operations. Use the
+      // reference centreline as the pivot for transverse scale and twist.
+      const first=coords[0],last=coords.at(-1);
+      const original=S.sectionCurve(reference),map=[];
+      for(let i=0;i<=128;i++){
+        const t=i/128,p=row.interpolate(t);
+        const base=original(t);
+        const sx=p[0]/base[0]*wide/100,sz=p[1]/base[1]*thick/100;
+        const x=mix(first.x,last.x,t),z=mix(first.z,last.z,t),b=4*t*(1-t),angle=turn*t*Math.PI/180;
+        const delta=railShift?railShift(t):new V();
+        map.push([sx,sz,x,z,b*bend+delta.x,b*depthBend+delta.z,Math.sin(angle),Math.cos(angle),delta.y]);
+      }
+      function deform(X,y,Z){
+        const t=clamp((bounds.max.y-y)/extent)*128;
+        const k=Math.min(127,Math.floor(t)),u=t-k;
+        const lo=map[k],hi=map[k+1],v=j=>mix(lo[j],hi[j],u);
+        const cx=v(2),cz=v(3),x=(X-cx)*v(0),z=(Z-cz)*v(1);
+        return [cx+v(4)+v(7)*x+v(6)*z,y+v(8),cz+v(5)+v(7)*z-v(6)*x];
+      }
+      for(let i=0;i<a.count;i++)a.setXYZ(i,...deform(a.getX(i),a.getY(i),a.getZ(i)));
+      row.landmarks=(recipe.marks||[]).map(({name,point})=>({
+        name,point:new V(...deform(...point)).applyMatrix4(place)
+      }));
+      if(side<0){
+        const ix=g.index.array;
+        for(let i=0;i<ix.length;i+=3)[ix[i],ix[i+1]]=[ix[i+1],ix[i]];
+      }
+      g.applyMatrix4(place);g.computeVertexNormals();g.computeBoundingBox();
+      row.mesh.dispose();row.mesh=g;
+      const anchors=new Map();
+      row.surface=(t,angle)=>{
+        const key=t+','+angle;
+        if(!anchors.has(key)){
+          if(anchors.size>=48)anchors.clear();
+          anchors.set(key,nearest(g,initial(t,angle)));
+        }
+        return anchors.get(key).clone();
+      };
+    }else{
+      const attr=row.mesh.attributes.position;
+      const signedPow=x=>Math.sign(x)*Math.abs(x)**(2/full);
+      const shift=new V();
+      row.rings.forEach((r,j)=>{
+        const u=r.t,b=4*u*(1-u),theta=turn*u*Math.PI/180*side;
+        const cs=Math.cos(theta),sn=Math.sin(theta);
+        shift.copy(r.x).multiplyScalar(b*bend*widthSide).addScaledVector(r.y,b*depthBend*widthSide*side);
+        for(let i=0;i<row.sides;i++){
+          const a=i*2*Math.PI/row.sides;
+          const extra=1+ridge*.01*b*Math.cos(3*(a-Math.PI/2))*widthSide*side;
+          const x=signedPow(Math.cos(a))*r.w*wide/200*extra;
+          const y=signedPow(Math.sin(a))*r.h*thick/200*extra;
+          const q=r.center.clone().add(shift).addScaledVector(r.x,x*cs-y*sn).addScaledVector(r.y,x*sn+y*cs);
+          attr.setXYZ(r.start+i,q.x,q.y,q.z);
+        }
+      });
+      row.mesh.computeVertexNormals();row.mesh.computeBoundingBox();
+    }
+  }
+  Object.assign(S,{shapeSections,fieldMesh});
+})(AltSolid,THREE,AltCAD);

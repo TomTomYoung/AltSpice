@@ -37,7 +37,7 @@
     const local=(frame,...point)=>({frame,point});
     const on=(on,t,angle)=>({on,t,angle});
     const scale=(pr,w,h)=>pr.map(([t,x,y=x])=>[t,w*x,h*y]);
-    let region='脊柱', side='', label='';
+    let region='脊柱', side='', label='', dimensions=v;
     function add(kind,id,name,frame,path,profile,axis=X,detail=1){
       const key=side+id, edit=Object.hasOwn(doc.edits,key)?doc.edits[key]:{};
       check(edit && typeof edit==='object','断面設定を確認してください。');
@@ -68,6 +68,8 @@
       parts.push({id:key,name:label+name,region,kind,side,frame,path,axis,base,drawing,
         profile:scale(drawing,ratio,ratio),sides:[12,16,24][detail],steps:[6,16,28][detail],
         finish:{color,metal:0,gloss:.27}});
+      if(kind==='bone') S.boneDesign(parts.at(-1),id,dimensions,edit.shape);
+      else check(!edit.shape,'骨の寸法には骨ノードを指定してください。');
     }
     const bone=(id,name,frame,path,w,h,pr=shaft,axis=X,detail=1)=>
       add('bone',id,name,frame,path,scale(pr,w,h),axis,detail);
@@ -116,6 +118,11 @@
     for(const s of [1,-1]){
       side=s===1?'L':'R'; label=s===1?'左 ':'右 ';
       const k=side, id=t=>k+t;
+      // The paired forearm and lower leg share their proximal and distal frames.
+      const adjust=key=>doc.edits[id(key)]?.shape?.lengthOffset??0;
+      const A=v.arm+adjust('humerus'), F=v.fore+adjust('radius');
+      const D=v.thigh+adjust('femur'), B=v.shin+adjust('tibia');
+      dimensions={...v,arm:A,fore:F,thigh:D,shin:B};
       const upper=id('upper'), lower=id('lower'), palm=id('palm'), fem=id('thigh'), shin=id('shin'), sole=id('sole');
       frame(upper,'body',[s*W,H,0],[-v[k+'swing'],0,s*v[k+'raise']],label+'肩');
       frame(lower,upper,[0,-A,0],[-v[k+'elbow'],0,0],label+'肘');
@@ -201,7 +208,9 @@
           let len=0;
           lengths.forEach((l,j)=>{
             const diam=(isHand?14:i?15:23)*size*(1-j*.13);
-            bone((isHand?'finger':'toe')+i+'_'+j,region+'・'+digit+(j?names[j-1]:isHand?'中手骨':'中足骨'),
+            const phalanx=(isHand?'finger':'toe')+i+'_'+j;
+            l*=(doc.edits[id(phalanx)]?.shape?.segment??100)/100;
+            bone(phalanx,region+'・'+digit+(j?names[j-1]:isHand?'中手骨':'中足骨'),
               isHand?palm:sole,[point(len),point(len+l-.6)],diam,diam,shaft,X,0);
             len+=l;
           });
@@ -221,7 +230,7 @@
       region='頭頸部';
       muscle('masseter','咬筋','skull',[a('zygomatic',.7,outer),
         local('skull',s*56*head,29*head,49*head),on('jaw',s===1?.82:.18,0)],19,33,spindle,Z);
-      muscle('scm','胸鎖乳突筋','body',[on('sternum',.03,90),trunk(26,H+33,42),
+      muscle('scm','胸鎖乳突筋','body',[on('sternum',.03,bilateral(59)),trunk(26,H+33,42),
         trunk(43,H+N*.78,12),a('temporal',.94,outer)],20,14);
       muscle('splenius','頭板状筋','body',[on('T3',.5,-90),trunk(28,H+29,-64),
         on('occipital',.78,s===1?-38:-142)],31,17);
@@ -328,8 +337,9 @@
     }
     return {format:'AltSpice-Sections-1',parts,frames};
   }
+  const reusable=new Map();
   function build(doc){
-    const source=design(doc), result=S.buildSections(source);
+    const source=design(doc), result=S.buildSections(source,reusable);
     return {...result,source};
   }
   S.anatomy={specs,pose,defaults,design,build};
