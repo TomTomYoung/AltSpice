@@ -74,7 +74,8 @@
         poly(path,'#ffd281',2,{'stroke-dasharray':'4 4'});
         dot(...project(path[0]),3,amber);
       }
-      if(muscle&&s.solidFrame){
+      if(muscle&&s.nodes)P.nodalView.overlay(m,result,s,pick,cache.get(m),project,add);
+      else if(muscle&&s.solidFrame){
         const rings=result.solid.stations[pick],a=s.solidFrame,i=P.activeSolids.stride*pick;
         const L=rings[8][0],deformed=a[i+11],dh=a[i+2]*result.solid.split[pick][0];
         const prox=rings[2][0],dist=L-rings[6][0],belly=deformed-prox-dist-a[i+2];
@@ -106,7 +107,7 @@
       if(muscle){
         const strength=s.active?.[pick]||0;
         const color=strength>.1?'#ff9b68':mint;
-        poly(muscle,ink,7);poly(muscle,color,2+strength*3);
+        if(!s.nodes){poly(muscle,ink,7);poly(muscle,color,2+strength*3)}
         for(const p of [muscle[0],muscle.at(-1)])dot(...project(p),3,color);
       }
     }};
