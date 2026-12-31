@@ -14,11 +14,11 @@
     const h=clamp((t-a.t)/(b.t-a.t),0,1);
     return new V().fromArray(p,(a.k+i)*3).lerp(new V().fromArray(p,(b.k+i)*3),h);
   }
-  function chart(body,v,opt){
-    const length=(.345*v.torso+.89*v.thigh)*opt.hem/100;
+  function chart(body,v,opt,seam,reserve){
+    const length=(seam*v.torso+.89*v.thigh)*opt.hem/100;
     const waist=body.sections[1].mm,hip=body.sections[2].mm;
     const rise=max(.31*v.torso,abs(hip-waist)*.3+26);
-    const data={...Sew.defaults,waist,hip,rise,length:max(length,rise+60),easeW:58,easeH:108,dart:14,flare:151*opt.flare/100};
+    const data={...Sew.defaults,waist,hip,rise,length:max(length,rise+60),easeW:82+reserve*118,easeH:164+reserve*95,dart:14,flare:151*opt.flare/100};
     const outline=Sew.panel(data).points;
     function width(t){
       const y=t*data.length;
@@ -30,22 +30,36 @@
     return {data,outline,width};
   }
   function dress(body,model,doc,cloth={},dt){
-    const v=doc.values,opt=P.tissue(doc),torso=body.parts.get('torso'),N=torso.n,H=body.fast?20:32;
-    const root=model.frames.get('root').elements,waist=root[13]+v.torso*.345;
+    const v=doc.values,opt=P.tissue(doc),torso=body.parts.get('torso'),M=torso.n,N=body.fast?36:M,H=body.fast?18:32;
+    // Raise the seam and recut with additional ease for a larger seat
+    // or abdomen. Keep the flare length measured from that seam.
+    const fat=P.settings(doc),bulk=max(fat.regions.leg.L,fat.regions.leg.R)*v.muscle/10000;
+    const reserve=clamp((fat.fat-14)/38+max(0,bulk-1)*1.65,0,1);
+    const line=.345+reserve*.16;
+    const root=model.frames.get('root').elements,waist=root[13]+v.torso*line;
     const add=(...args)=>body.rows.push(P.grid(...args));
+    const dirs=new Map();
     function bodice(u,y,r){
-      const a=u*tau,p=fit(torso,y,round(u*N)),angle=atan2(p.z-root[14],p.x-root[12]);
+      const a=u*tau,x=u*M,j=floor(x),p=fit(torso,y,j);
+      if(x>j)p.lerp(fit(torso,y,j+1),x-j);
+      let axes=dirs.get(round(y*100));
+      if(!axes){
+        axes=[fit(torso,y,0).sub(fit(torso,y,M/2)).normalize(),
+          fit(torso,y,M/4).sub(fit(torso,y,3*M/4)).normalize()];
+        dirs.set(round(y*100),axes);
+      }
+      const [right,front]=axes;
       const seam=clamp((y-.89)*5,0,1);
       p.y+=seam*(8+4*abs(cos(a)));
-      p.x+=r*cos(angle);p.z+=r*sin(angle);return p;
+      return p.addScaledVector(right,r*cos(a)).addScaledVector(front,r*sin(a));
     }
     const neck=u=>1.142-(sin(u*tau)>0?.066:.035)*sin(tau*u)**4;
-    add('bodice','白ワンピース・身頃',N,body.fast?23:42,(u,t)=>{
-      const y=.322+(neck(u)-.322)*t;
+    add('bodice','白ワンピース・身頃',M,body.fast?23:42,(u,t)=>{
+      const y=line-.023+(neck(u)-line+.023)*t;
       return bodice(u,y,8+2.5*cos(u*12*PI)*(1-t)**2);
     },(u,t)=>t>.987?ice:white,true);
-    add('neckline','襟ぐり',N,3,(u,t)=>bodice(u,neck(u)-.018+t*.023,10),ice,true);
-    add('belt','ウエスト切替',N,6,(u,t)=>bodice(u,.316+t*.062,14+sin(t*PI)*2),
+    add('neckline','襟ぐり',M,3,(u,t)=>bodice(u,neck(u)-.018+t*.023,10),ice,true);
+    add('belt','ウエスト切替',M,6,(u,t)=>bodice(u,line-.029+t*.062,14+sin(t*PI)*2),
       (u,t)=>t===0||t===1?ocean:t<.34?blue:[85,150,202],true);
     // The fitted white cap sleeves follow upper-arm stations, including
     // the seam over the deltoid. The dark cuffs belong to the fixed top.
@@ -58,7 +72,7 @@
         return p.addScaledVector(new V().fromArray(arm.normal,(r.k+j%arm.n)*3),7+5*sin(PI*v));
       },(u,v)=>v>.94?ice:white,s==='R');
     }
-    const pattern=chart(body,v,opt),length=pattern.data.length,limit=new Float32Array((H+1)*N);
+    const pattern=(cloth.pattern??=chart(body,v,opt,line,reserve)),length=pattern.data.length,limit=new Float32Array((H+1)*N);
     body.pattern=pattern;
     // Sample under the skirt along sloping cuts. A raised knee uses up
     // fabric along the length of the panel, lifting the front hem. A shin
@@ -87,17 +101,29 @@
       }
     }
     const xyz=[],w=N+1,unit=new V();
+    const flex=max(0,v.Lhip,v.Rhip)*PI/180;
+    const liftWeight=clamp((flex-.15)/.76,0,1);
     for(let j=0;j<=H;j++){
       const t=j/H,perimeter=4*pattern.width(t),swirl=t*t;
       const aspect=.21-.14*t;
       for(let i=0;i<=N;i++){
-        const a=i*tau/N,angle=a-v.twist*PI/180*.59*(1-t)**3;
+        const a=i*tau/N,angle=a-((v.pivot||0)+v.twist*.59)*(PI/180)*(1-.78*t)**2;
         const fold=swirl*(14*cos(a*12+.27)+6*cos(a*7+.2));
         const r=perimeter/tau*(1+aspect*cos(2*angle))+fold;
         const k=j*N+(round(angle*N/tau)+N)%N;
         const lower=max(r,limit[k]+5);
         unit.set(root[12]+lower*cos(angle),waist-t*length+lift(lower)-lift(r)+swirl*5*sin(a*7),root[14]+lower*sin(angle));
-        if(t<.19)unit.lerp(bodice(i/N,.345-t*length/v.torso,10),(1-t/.19)**2);
+        if(liftWeight>0){
+          // Route the front half across both knees, with the side gores
+          // rising continuously between the front and trailing edge.
+          const front=(1+sin(angle))*.5,reach=max(0,length*t-55);
+          const arc=min(flex,PI/2);
+          const frontZ=125+reserve*61+reach*sin(arc)*.81;
+          const z=frontZ*front-r*(1-front),y=waist-t*length+reach*(1-cos(arc))*(.17+.83*front);
+          const radius=r*(1+.02*front);
+          unit.lerp(new V(root[12]+radius*cos(angle),y,root[14]+z),liftWeight*min(1,t*4));
+        }
+        if(t<.19)unit.lerp(bodice(i/N,line-t*length/v.torso,10+reserve*7),(1-t/.19)**2);
         xyz.push(unit.toArray());
       }
     }
@@ -122,7 +148,7 @@
       const k=3*(j*w+i),x=out[k]-root[12],z=out[k+2]-root[14],r=sqrt(x*x+z*z);
       const b=clamp(round((waist-out[k+1]+lift(r))/length*H),0,H),a=(round(atan2(z,x)*N/tau)+N)%N;
       const floorR=limit[b*N+a]+4;
-      if(r<floorR&&r>.01&&j>=2){
+      if(r<floorR&&r>.01&&j>=2&&liftWeight===0){
         out[k]=root[12]+x*floorR/r;out[k+2]=root[14]+z*floorR/r;
       }
       peak=max(peak,abs(out[k+1]-xyz[j*w+i][1]));
@@ -130,6 +156,7 @@
     body.drape={steps:sim.ticks,nodes:sim.count,peak};
     add('skirt','白ワンピース・フレアスカート',N,H,(u,v)=>new V().fromArray(out,3*(round(u*N)+round(v*H)*w)),
       (u,v)=>v===1?ice:v===(H-2)/H?[161,206,240]:white);
+    P.fabric(body,cloth,N,H,model,doc);
   }
   P.dress=dress;
 })(AltSolid.anatomy.physique,THREE,AltSew,SewDrape);

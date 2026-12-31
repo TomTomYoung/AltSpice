@@ -350,8 +350,6 @@ dialog>button{display:block;width:100%;margin:8px 0;padding:11px;text-align:left
 @media(max-width:360px){#stage .tools button{font-size:10px;padding-inline:2px}.physGirth button{font-size:10px}}
 .skinStyles{margin:4px 0 6px}
 .skinStyles button{padding:7px 1px;font-size:12px}
-.motionBar{display:flex;gap:5px}
-.motionBar button{flex:1;padding:6px 2px;font-size:12px}
 .skinStats{margin:4px 0 8px;color:#49727a;font-size:11.5px;font-variant-numeric:tabular-nums;min-height:18px}
 .skinStats[data-guard=ready]{color:#076956}
 .physNav button{font-size:11.5px;flex:auto;padding-inline:2px}
@@ -359,3 +357,15 @@ dialog>button{display:block;width:100%;margin:8px 0;padding:11px;text-align:left
 .motionTrack:not([hidden]){display:flex;gap:8px;align-items:center;margin-top:6px}
 .motionTrack input{min-width:0;flex:1;accent-color:#0d7a77}
 .motionTrack button{min-width:70px;font-size:12px;padding:4px}
+.motionBar{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.motionBar button{padding:6px 2px;font-size:11px;white-space:nowrap}
+.motionTrack #motionSpeed{min-width:44px}
+.powerCard,#fabricReadout{margin-top:6px;font-size:11px;line-height:1.55;padding:7px 9px;border:1px solid #d0e3e4;border-radius:6px;background:#f3faf9;color:#365868;font-variant-numeric:tabular-nums}
+#fabricReadout{white-space:pre-line}
+#fabricReadout.excess{background:#fff1df;color:#893e15;border-color:#f4c187}
+.powerCompare{display:flex;justify-content:space-between;color:#087771}
+.powerCompare div+div{color:#a2571a}
+.powerCompare b{display:block;font-size:16px}
+#powerTrace{display:block;width:100%;height:37px;background:linear-gradient(transparent 48%,#d5e4e5 50%,transparent 52%);margin-block:3px}
+#powerPeak{font-size:11px;width:100%;padding:4px;margin-block:5px}
+#powerLegend{color:#556c74}

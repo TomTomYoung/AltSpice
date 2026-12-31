@@ -89,7 +89,9 @@
       const seat=bell(t,.035,.206),back=bell(t,.72,.255),neck=bell(t,1.19,.12);
       const f=layer>0?1:0,b=layer===2?B:0;
       const blend=smooth((t+.169)/.11),hard=Math.exp(-F/22);
-      const m=world?new T.Matrix4().makeRotationY(v.twist*Math.PI/180*smooth((t-.02)/.56)).setPosition(0,root.elements[13],0):null;
+      const mix=smooth((t-.02)/.56);
+      const m=world?root.clone().multiply(new T.Matrix4().makeRotationFromEuler(
+        new T.Euler((v.lean||0)*Math.PI/180*mix,v.twist*Math.PI/180*mix,0,'YXZ'))):null;
       const y=t<=1?t*H:t<1.119?H+(t-1)*40/.119:H+40+(t-1.119)*(v.neck-37)/.136;
       return ring(fast?48:88,(c,s)=>{
         const u=Math.abs(c),l=smooth(c*5+.5);
@@ -207,11 +209,22 @@
       });
       part('palm','手掌',sign>0?handRings:handRings.reverse(),light);
       for(let digit=0;digit<5;digit++){
-        const point=i=>model.parts.get(side+'finger'+digit+'_'+i).p.path;
+        const grip=v.grip||0,paths=grip||model.preview?S.anatomy.handPath(doc,v,side,digit):null;
+        const point=i=>paths?paths[i]:model.parts.get(side+'finger'+digit+'_'+i).p.path;
         const a=point(0)[1],end=point(digit?3:2)[1];
         const radius=(digit===0?11.5:digit===4?7.4:9)+.035*limbFat+.38*B;
         const nudge=digit?[-1,1.4,0,-1,-2][digit]:0;
         const finger=sample(fast?7:13,t=>{
+          if(grip){
+            const f=t*(paths.length-1),j=Math.min(paths.length-1,1+Math.floor(f));
+            const [a,b]=paths[j].map(p=>new V(...p)),dir=b.clone().sub(a).normalize();
+            const tangent=j>1?new V(...paths[j-1][1]).sub(new V(...paths[j-1][0])).normalize():dir;
+            const next=j+1<paths.length?new V(...paths[j+1][1]).sub(new V(...paths[j+1][0])).normalize():dir;
+            const along=(f+1-j),axis=dir.clone().add(tangent).lerp(dir.clone().add(next),along).normalize();
+            const q=new T.Quaternion().setFromUnitVectors(new V(0,1,0),axis.negate());
+            const center=a.lerp(b,along),r=radius*hand*(1-.1*t)*(.25+.75*Math.sqrt(clamp((1-t)*12)));
+            return ring(fast?8:14,(c,s)=>new V(c*r,0,s*r).applyQuaternion(q).add(center).applyMatrix4(frame('palm')));
+          }
           const u=lerp(-.29,1,t);
           const x=lerp(a[0],end[0],u)+sign*nudge*t*hand;
           const z=lerp(a[2],end[2],u),y=lerp(a[1],end[1]-6*hand,u);

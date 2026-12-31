@@ -95,6 +95,31 @@
     const q=doc.physique=Object.assign(bodyDefaults(),cover);
     if(muscles)areas.forEach(([k],i)=>regionScale(q,k,'L',muscles[i]));
   }
+  // Extra channels are optional in pre-motion design files.
+  const motionPose=[
+    ['lean','上体の前傾',0,-18,50,'°'],['nod','頭部の前傾',0,-45,45,'°'],
+    ['pivot','骨盤の回旋',0,-48,48,'°'],['riseY','骨盤の上下',0,-1100,650,'mm'],
+    ['travelZ','骨盤の前後',0,-1150,650,'mm'],['grip','手の握り',0,0,100,'%'],
+    ...['L','R'].flatMap(s=>[[s+'yaw',(s==='L'?'左':'右')+'腕の旋回',0,-115,115,'°'],
+      [s+'step',(s==='L'?'左':'右')+'股の旋回',0,-48,48,'°']])
+  ];
+  // Piecewise rigid phalanges. The base segment remains in the palm.
+  function handPath(doc,v,side,digit){
+    const hand=v.hand/100,sign=side==='L'?1:-1,flex=(v.grip||0)/100;
+    const [x,y]=[[29,28],[19,30],[0,31],[-14,30],[-24,28]][digit];
+    const dx=[.45,.106,0,-.13,-.22][digit];
+    let point=[sign*x*hand,-y*hand,0];
+    return S.digitLengths[0][digit].map((l,j)=>{
+      const id=side+'finger'+digit+'_'+j;
+      l*=(doc.edits[id]?.shape?.segment??100)/100;
+      const a=flex*(digit?[0,77,160,214]:[23,61,102])[j]*Math.PI/180;
+      const vector=digit?[sign*dx*(1-.85*flex),-Math.cos(a),-Math.sin(a)]:
+        [sign*(dx-flex*[.36,1.18,1.38][j]),-Math.cos(a)*(1-.42*flex),.23*(1-flex)-Math.sin(a)*(1-.55*flex)];
+      const pos=t=>point.map((p,k)=>p+hand*t*vector[k]);
+      const pair=[point,pos(l-.6)];point=pos(l);
+      return pair;
+    });
+  }
   const textile={style:'form',softness:100,tension:100,hem:100,flare:100};
   function tissue(doc){
     const t={...textile,...doc.tissue};
@@ -114,12 +139,15 @@
     check(doc?.format==='AltSpice-Anatomy-1' && doc.values && doc.edits &&
       typeof doc.edits==='object' && !Array.isArray(doc.edits),'人体設計の JSON を選択してください。');
     const body=bodySettings(doc);tissue(doc);
+    check(doc.values.stool===undefined||[0,1].includes(doc.values.stool),'腰掛けの設定を確認してください。');
     const v=doc.values, frames=[], parts=[],vault={};
     for(const [key,title,def,lo,hi] of skull){
       const value=Object.hasOwn(v,key)?v[key]:def;
       check(Number.isFinite(value)&&value>=lo&&value<=hi,title+' は '+lo+'〜'+hi+' mm です。');
       vault[key]=value;
     }
+    for(const [key,name,,min,max] of motionPose)
+      check(v[key]===undefined||Number.isFinite(v[key])&&v[key]>=min&&v[key]<=max,name+' の値を確認してください。');
     for(const [key,name,,min,max] of [...specs,...pose])
       check(Number.isFinite(v[key]) && v[key]>=min && v[key]<=max,name+' は '+min+'〜'+max+' です。');
     const {torso:H,arm:A,fore:F,thigh:D,shin:B,neck:N}=v,
@@ -185,9 +213,9 @@
     const muscle=(id,name,f,path,w,h,pr=spindle,axis=X)=>
       add('muscle',id,name,f,path,scale(pr,w,h),axis,1);
 
-    frame('root',null,[0,D+B+76*foot,0],[0,0,0],'骨盤基準');
-    frame('body','root',[0,0,0],[0,v.twist,0],'体幹');
-    frame('skull','body',[0,H+N-19*head,0],[0,v.turn,0],'頭蓋底');
+    frame('root',null,[0,D+B+76*foot+(v.riseY||0),v.travelZ||0],[0,v.pivot||0,0],'骨盤基準');
+    frame('body','root',[0,0,0],[v.lean||0,v.twist,0],'体幹');
+    frame('skull','body',[0,H+N-19*head,0],[v.nod||0,v.turn,0],'頭蓋底');
     bone('sacrum','仙骨','root',[[0,98,-45],[0,41,-61],[0,-7,-51]],106,42,
       [[0,.85],[.15,1],[.57,.65],[1,.22]]);
     bone('coccyx','尾骨','root',[[0,-5,-51],[0,-22,-43],[0,-32,-28]],22,15,[[0,1],[1,.3]]);
@@ -231,10 +259,10 @@
       const D=v.thigh+adjust('femur'), B=v.shin+adjust('tibia');
       dimensions={...v,arm:A,fore:F,thigh:D,shin:B};
       const upper=id('upper'), lower=id('lower'), palm=id('palm'), fem=id('thigh'), shin=id('shin'), sole=id('sole');
-      frame(upper,'body',[s*W,H,0],[-v[k+'swing'],0,s*v[k+'raise']],label+'肩');
+      frame(upper,'body',[s*W,H,0],[-v[k+'swing'],v[k+'yaw']||0,s*v[k+'raise']],label+'肩');
       frame(lower,upper,[0,-A,0],[-v[k+'elbow'],0,0],label+'肘');
       frame(palm,lower,[0,-F,0],[-v[k+'wrist'],0,0],label+'手首');
-      frame(fem,'root',[s*P,0,0],[-v[k+'hip'],0,0],label+'股関節');
+      frame(fem,'root',[s*P,0,0],[-v[k+'hip'],v[k+'step']||0,0],label+'股関節');
       frame(shin,fem,[0,-D,0],[v[k+'knee'],0,0],label+'膝');
       frame(sole,shin,[0,-B,0],[-v[k+'ankle'],0,0],label+'足首');
       region='頭頸部';
@@ -311,13 +339,14 @@
           const point=t=>[s*(origin[0]+dx*t)*size,
             (isHand?-origin[1]-t:-39-25*Math.min(1,t/67))*size,
             (isHand?(i===0?.23*t:0):origin[1]+t)*size];
+          const fingers=isHand&&v.grip?handPath(doc,v,k,i):null;
           let len=0;
           lengths.forEach((l,j)=>{
             const diam=(isHand?14:i?15:23)*size*(1-j*.13);
             const phalanx=(isHand?'finger':'toe')+i+'_'+j;
             l*=(doc.edits[id(phalanx)]?.shape?.segment??100)/100;
             bone(phalanx,region+'・'+digit+(j?names[j-1]:isHand?'中手骨':'中足骨'),
-              isHand?palm:sole,[point(len),point(len+l-.6)],diam,diam,shaft,X,0);
+              isHand?palm:sole,fingers?fingers[j]:[point(len),point(len+l-.6)],diam,diam,shaft,X,0);
             len+=l;
           });
         }
@@ -450,7 +479,7 @@
   const reusable=new Map();
   function build(doc,scope,edited){
     const source=design(doc);
-    const joints=[...pose,...S.teeth.motion];
+    const joints=[...pose,...motionPose,...S.teeth.motion];
     if(joints.some(([k,,v])=>(doc.values[k]??v)!==v)){
       const values={...doc.values};
       for(const [k,,v] of joints)values[k]=v;
@@ -497,5 +526,5 @@
   }
   const readToothSheet=(sheet,p)=>settings(sheet,p,'tooth');
   const skullBone=p=>p.kind==='bone'&&(p.frame==='skull'||p.id==='jaw')&&!/^(L|R)(malleus|incus|stapes)$/.test(p.id);
-  S.anatomy={specs,pose,physique,skull,skullBone,defaults,design,build,readToothSheet,readBoneSheet,readMuscleSheet};
+  S.anatomy={specs,pose,motionPose,handPath,physique,skull,skullBone,defaults,design,build,readToothSheet,readBoneSheet,readMuscleSheet};
 })(AltSolid,AltCAD);

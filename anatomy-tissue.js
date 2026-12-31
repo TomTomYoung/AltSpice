@@ -206,6 +206,7 @@
       parts:new Map(list.map(a=>[a.id,a])),style:opt.style};
     if(opt.style!=='form')P.avatar(body,model,doc,cloth,dt);
     if(guard)P.backing(body,guard,model,doc);
+    if(doc.values.stool)P.stool(body,doc);
     return body;
   }
   P.solveSkin=solve;

@@ -558,3 +558,4 @@ require('./bite-mechanics.js')(base);
 require('./anatomy-fem.test.js')(base);
 require('./anatomy-physique.test.js');
 require('./anatomy-tissue.test.js');
+require('./anatomy-actions.test.js');

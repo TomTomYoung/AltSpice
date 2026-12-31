@@ -2,44 +2,7 @@
 // before committing any pose to history or deriving a detailed envelope.
 (function(A,T){
   'use strict';
-  const P=A.physique,rad=Math.PI/180;
-  function gesture(doc,mode,phase){
-    const v={...doc.values},a=2*Math.PI*phase,f=(1-Math.cos(a))*.5;
-    if(mode==='bend'){
-      v.Lelbow=126*f;v.Relbow=90*f;v.Lraise=18;v.Rraise=18;
-      v.Lhip=78*f;v.Lknee=121*f;v.Lankle=15*f;v.turn=-21*f;
-    }else{
-      for(const s of ['L','R']){
-        const angle=a+(s==='L'?0:Math.PI),k=Math.sin(angle);
-        v[s+'swing']=-k*21;v[s+'raise']=14;v[s+'elbow']=16-k*6;
-        v[s+'hip']=k*19+5;v[s+'knee']=7+39*Math.max(0,Math.cos(angle))**2;
-        v[s+'ankle']=Math.min(25,v[s+'knee']*.55-k*13);
-      }
-      v.twist=8*Math.sin(a);v.turn=-5*Math.sin(a)-8;
-    }
-    return v;
-  }
-  function posed(model,v,walking){
-    const frames=new Map();
-    const rotations={body:[0,v.twist,0],skull:[0,v.turn,0]};
-    for(const s of ['L','R']){
-      rotations[s+'upper']=[-v[s+'swing'],0,(s==='L'?1:-1)*v[s+'raise']];
-      for(const [k,name,sign] of [['lower','elbow',-1],['palm','wrist',-1],['thigh','hip',-1],['shin','knee',1],['sole','ankle',-1]])
-        rotations[s+k]=[v[s+name]*sign,0,0];
-    }
-    for(const f of model.source.frames){
-      const r=rotations[f.id]||f.rotation;
-      const m=new T.Matrix4().makeRotationFromEuler(new T.Euler(r[0]*rad,r[1]*rad,r[2]*rad,'YXZ')).setPosition(...f.origin);
-      if(f.parent)m.premultiply(frames.get(f.parent));
-      frames.set(f.id,m);
-    }
-    if(walking){
-      const floor=Math.min(...['L','R'].flatMap(s=>[-44,164].map(z=>
-        new T.Vector3(0,-76,z).multiplyScalar(v.foot/100).applyMatrix4(frames.get(s+'sole')).y)));
-      for(const m of frames.values())m.elements[13]-=floor;
-    }
-    return {...model,frames};
-  }
+  const P=A.physique,{posed,gesture,modes}=P;
   function workerMain(){
     const a=AltSolid.anatomy;
     self.onmessage=({data})=>{
@@ -60,7 +23,7 @@
   P.stage=function({state,el,button,apply,scene,renderPanel,view,note,cover}){
     const $=id=>document.getElementById(id);
     const cache=new Map();
-    let phase=0,paused=false;
+    let phase=0,paused=false,slow=false,peak=0;
     let mode='',frame=0,clock=0,last=0,cloth={},pose=null,heat=false,job,timer=0,worker,failed=false;
     let currentKey='',lastUI=0,lastDoc,display,shown,playing=false;
     function keyOf(doc){
@@ -117,7 +80,7 @@
         clearTimeout(timer);
         shown=P.solveSkin(model,doc,{fast:true,heat});
       }else if(mode&&pose){
-        const m=posed(model,pose,mode==='walk');
+        const m=posed(model,pose);
         shown=P.solveSkin(m,{...doc,values:pose},{fast:true,heat,cloth,dt:clock});
       }else{
         if(doc!==lastDoc){currentKey=keyOf(doc);lastDoc=doc;failed=false}
@@ -128,6 +91,7 @@
         }
         shown=display.skin;
       }
+      if(mode&&shown.fabric)peak=Math.max(peak,shown.fabric.maxStrain);
       if(!mode||clock===0||performance.now()-lastUI>140){refresh();lastUI=performance.now()}
       return shown;
     }
@@ -144,11 +108,39 @@
         $('motionSeek').parentElement.hidden=!mode;
         $('motionSeek').value=Math.round(phase*1000);
         $('motionPlay').textContent=paused?'再生':'一時停止';
+        $('motionSpeed').setAttribute('aria-pressed',slow);
+        const punch=mode==='power'||mode==='straight';
+        $('powerCard').hidden=!punch;
+        if(punch){
+          const plans=P.punches(state().doc),p=plans[mode];
+          $('peakAll').textContent=plans.power.peak.toFixed(1)+' W';
+          $('peakLine').textContent=plans.straight.peak.toFixed(1)+' W';
+          $('powerFacts').textContent='右拳　'+p.speed.toFixed(2)+' m/s　駆動 '+Math.round(1000*p.duration)+' ms';
+          $('powerLegend').textContent=plans.count+' 候補中、ストレート '+plans.lineCount+' 候補。拳の運動エネルギーの増加率を比較。空振りのモデル推定値です。';
+          const c=$('powerTrace'),ctx=c.getContext('2d'),w=c.width,h=c.height;
+          ctx.clearRect(0,0,w,h);
+          for(const [q,col] of [[plans.power,'#087771'],[plans.straight,'#a2571a']]){
+            ctx.strokeStyle=col;ctx.lineWidth=q===p?4:2;ctx.beginPath();ctx.moveTo(0,h-4);
+            q.curve.forEach((x,i)=>ctx.lineTo(w*(i+1)/32,h-4-(h-8)*x/plans.power.peak));
+            ctx.lineTo(w,h-4);ctx.stroke();
+          }
+          const u=(p.period*phase-.62)/p.duration;
+          if(u>=0&&u<=1){ctx.fillStyle='#142c48';ctx.fillRect(w*u-2,0,4,h)}
+        }
+        const metrics=$('fabricReadout'),g=shown.fabric;
+        metrics.hidden=!g||!mode;
+        if(!metrics.hidden){
+          metrics.classList.toggle('excess',!!(g.inside||g.over));
+          metrics.textContent='スカート　伸び '+(100*g.maxStrain).toFixed(1)+'%　再生最大 '+(100*peak).toFixed(1)+'%\n'+
+            '12%超 '+g.over+' / '+g.edges+' 辺　体内 '+g.inside+' / '+g.points+' 点\n'+
+            '接触補正　同じ布 '+g.self+'　別布 '+g.layers+'　体 '+g.bodyHits;
+          metrics.title='現在のフレーム。体内の点は人体の簡略形状で計測。接触の補正回数は貫通の残数と異なります。';
+        }
       }
       if($('skinLoad'))$('skinLoad').setAttribute('aria-pressed',heat);
       for(const b of document.querySelectorAll('[data-motion]')){
         b.setAttribute('aria-pressed',mode===b.dataset.motion);
-        b.textContent=mode===b.dataset.motion?'ここで停止':b.dataset.motion==='walk'?'歩行':'肘・膝の屈伸';
+        b.textContent=mode===b.dataset.motion?'ここで停止':modes[b.dataset.motion][0];
       }
     }
     function exact(){
@@ -168,6 +160,7 @@
     }
     function seek(value,dt){
       phase=value;
+      if(dt===0)cloth={pattern:cloth.pattern};
       pose=gesture(state().doc,mode,phase);
       clock=dt;
       scene();
@@ -175,7 +168,8 @@
     function step(now){
       if(!playing||!cover()||paused)return;
       const dt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
-      seek((phase+dt/(mode==='walk'?1.54:3.25))%1,Math.min(.067,dt));
+      const delta=slow?dt*.25:dt;
+      seek((phase+delta/P.period(state().doc,mode))%1,Math.min(.067,delta));
       frame=requestAnimationFrame(step);
     }
     function pause(on){
@@ -188,10 +182,10 @@
       if(mode===next)return stop(true);
       stop();clearTimeout(timer);
       if(!cover())return;
-      mode=next;playing=true;phase=0;paused=false;last=performance.now();
+      mode=next;playing=true;peak=0;phase=0;paused=false;last=performance.now();
       view.live(true);
       step(last);
-      note('動作中は簡易接触です。「ここで停止」で姿勢を確定し、骨・筋の保護面を再計算します。');
+      note('再生中は簡易接触です。位置スライダーで一時停止し、「ここで停止」で姿勢を確定します。');
     }
     function controls(host,compact=false){
       const {doc}=state(),opt=P.tissue(doc);
@@ -207,7 +201,7 @@
         }
       }
       const bar=el('div',host,null,'motionBar');
-      for(const k of ['walk','bend'])button(bar,k==='walk'?'歩行':'肘・膝の屈伸',()=>toggle(k),'').dataset.motion=k;
+      for(const [k,[name]] of Object.entries(modes))button(bar,name,()=>toggle(k),'').dataset.motion=k;
       if(opt.style==='form')button(bar,'圧縮色',()=>{heat=!heat;scene()},'').id='skinLoad';
       else button(bar,'顔を拡大',()=>{stop();scene();view.portrait()},'').id='portrait';
       const track=el('div',host,null,'motionTrack');
@@ -221,10 +215,28 @@
         seek(t,0);
       };
       button(track,'一時停止',()=>pause(!paused),'').id='motionPlay';
+      button(track,'¼速',()=>{slow=!slow;refresh()},'').id='motionSpeed';
+      const card=el('div',host,null,'powerCard');
+      card.id='powerCard';card.hidden=true;
+      const results=el('div',card,null,'powerCompare');
+      for(const [label,id] of [['最大出力','peakAll'],['ストレート','peakLine']]){
+        const group=el('div',results,label);
+        el('b',group).id=id;
+      }
+      const trace=el('canvas',card);
+      Object.assign(trace,{id:'powerTrace',width:510,height:76});
+      trace.setAttribute('aria-label','駆動区間を同じ幅で比較。緑が最大出力、茶がストレート');
+      el('div',card).id='powerFacts';
+      button(card,'最大出力の瞬間',()=>{
+        const p=P.punches(state().doc)[mode];
+        pause(true);seek((.62+p.at*p.duration)/p.period,0);
+      },'').id='powerPeak';
+      el('div',card).id='powerLegend';
+      const fabric=el('div',host);fabric.id='fabricReadout';fabric.hidden=true;
       el('div',host,'','skinStats').id='skinStats';
       refresh();
     }
-    return {present,stop,exact,controls,refresh,get displayed(){return shown},get active(){return !!mode}};
+    return {present,stop,exact,controls,refresh,toggle,get displayed(){return shown},get active(){return !!mode}};
   };
   Object.assign(P,{posed,gesture});
 })(AltSolid.anatomy,THREE);
