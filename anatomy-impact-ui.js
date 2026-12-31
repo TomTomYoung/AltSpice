@@ -3,7 +3,7 @@
   const P=A.physique,I=P.spatial,$=id=>document.getElementById(id);
   const {min,max,round,abs}=Math,ms=x=>round(1000*x),fmt=(n,k=1)=>n.toFixed(k);
   const joint=['拳','手首','肘','肩'];
-  const workerSource='const api=('+I.spatial.toString()+')(('+P.impact.core.toString()+')());onmessage=({data})=>{try{postMessage({result:api.optimize(data,(n,trial)=>postMessage({n,trial}))})}catch(e){postMessage({error:e.message})}}';
+  const workerSource='const api=('+I.spatial.toString()+')(('+P.impact.core.toString()+')(),('+P.activeSolids.factory.toString()+')());onmessage=({data})=>{try{postMessage({result:api.optimize(data,(n,trial,solid)=>postMessage({n,trial,solid}))})}catch(e){postMessage({error:e.message})}}';
   function axisName(id){
     const axes={twist:'体幹回旋',lean:'体幹前後屈',roll:'体幹側屈',neckYaw:'頸部回旋',neckRoll:'頸部側屈',nod:'頸部屈伸',jaw:'下顎',
       hipYaw:'股関節回旋',hip:'股関節屈伸',abduct:'股関節外転',knee:'膝',ankle:'足関節屈伸',invert:'足部内反',toe:'足趾',
@@ -54,9 +54,11 @@
     };
   }
   A.impactUI=function({el,button,state,view,panel,switchTab,note,apply,save}){
-    const cfg={bagMass:32,stiffness:100,friction:.74,straight:false,fixed:{}};
+    const cfg={bagMass:32,stiffness:100,friction:.74,straight:false,nonlinear:false,fixed:{}};
     let rail,filterArea='',textFilter='',orderBy='work',overlay=true,showPath=true,padReadout,padMap,readout,trackBox;
-    function mode(straight){
+    let models,material,section,values,status,rotation=.32;
+    function mode(straight,elastic=cfg.nonlinear){
+      cfg.nonlinear=elastic;
       if(cfg.straight!==straight){cfg.straight=straight;cfg.fixed={}}
     }
     const wide=matchMedia('(min-width:1101px)');
@@ -97,6 +99,11 @@
         const b=btn(rail,label,()=>{mode(straight);show()});
         b.dataset.strike=straight?'straight':'free';
       }
+      models=group(hub,'bagLine motionChoice');
+      for(const [name,on] of [['筋腱モデル',false],['非線形 3D 筋 FEM',true]]){
+        const b=btn(models,name,()=>{mode(cfg.straight,on);show()});
+        b.dataset.elastic=String(on);
+      }
       box=group(hub,'bagMain');
       aux=group(hub,'bagAux');
       relocate();
@@ -130,6 +137,8 @@
       if(key===docKey){if(r)paint(t);return}
       docKey=key;r=null;total=0;cloth={};options();
       for(const b of rail.children)b.setAttribute('aria-pressed',(b.dataset.strike==='straight')===cfg.straight);
+      for(const b of models.children)b.setAttribute('aria-pressed',b.dataset.elastic===String(cfg.nonlinear));
+      $('tag').textContent=cfg.nonlinear?'筋・サンドバッグ FEM':'サンドバッグ FEM';
       m=I.prepare(doc,cfg,state().model);
       const cached=cache.get(key);
       if(cached){cancel();r=cached.r;total=cached.total;render();return}
@@ -148,9 +157,14 @@
         const body=P.solveSkin(posed,{...doc,values:v},{fast:true});
         view.update(model,'Rpec','skin',false,false,null,false,false,null,null,body);
       }
-      function done({result,error,n,trial}){
+      function done({result,error,n,trial,solid}){
         if(id!==runId)return;
         if(n){
+          if(solid){
+            meter.removeAttribute('value');
+            wait.textContent='104筋を非線形 FEM で再計算中　候補 '+solid+' 件目';
+            return;
+          }
           meter.value=n;
           wait.textContent=n+' 試行　'+(trial?'構えへの復帰を検証中　'+trial+' 件目':'筋活動のタイミングを探索中…');
           return;
@@ -273,6 +287,7 @@
       const path=btn(line,'拳の軌跡',()=>{showPath=!showPath;path.setAttribute('aria-pressed',showPath);paint(t)});
       path.setAttribute('aria-pressed',showPath);
       btn(line,'追加探索',search).id='bagMore';
+      if(r.solid)solidPanel();
       const filters=group(box,'driveFilters');
       const searchField=el('input',filters);searchField.type='search';searchField.placeholder='筋名で検索';searchField.value=textFilter;
       searchField.setAttribute('aria-label','104筋の検索');
@@ -341,13 +356,18 @@
       btn(actions,'体型を編集',()=>switchTab('physique'));
       const about=el('details',box);
       el('summary',about,'計算法と適用範囲');
+      if(r.solid){
+        el('p',about,'従来の筋腱モデルで候補を絞り、筋 FEM の張力と反力で全身運動を解き直します。今回の再計算は '+r.solid.runs+' 件、条件を満たしたのは '+r.solid.passed+' 件です。');
+        el('p',about,'各筋の経路を展開した四面体メッシュに、筋腹の幅・厚みと両腱の合計伸びの3自由度を用います。筋腹3点の圧迫と近傍の引張連結で接触・筋膜を近似します。付着応力は固定端に接する腱要素の最大相当応力です。');
+        el('p',about,r.solid.elements.toLocaleString()+' 要素　筋膜 '+r.solid.bridges+' 本　筋 FEM '+r.solid.steps.toLocaleString()+' 回更新　筋腹の最小体積比 '+fmt(r.solid.minJ,3));
+      }
       el('p',about,'各筋の指令開始・持続時間・振幅の計312変数を探索し、バッグ表面の瞬間入力 F×v を最大化します。関節角度と速度の誤差から筋への指令を約4 msごとに解き直し、構えに戻れた解を残します。');
       el('p',about,'初期集団に標準のアルちゃんで事前探索した指令を1組含め、体型と床・バッグ条件に合わせて毎回運動方程式を解きます。両動作は同じ構えとバッグ位置です。');
       el('p',about,'骨盤は空間内を自由に動き、足裏の左右各6点に圧縮・減衰・摩擦を計算します。構えは重力と床反力につり合う104筋の張力で支えます。反力矢印の根元は圧力中心です。');
       el('p',about,'ストレートは構えと初接触を結ぶ線分からの最大偏差10 mm以内、後退6 mm以内、両端の横・高さ方向のずれ55 mm以内の解に限定します。');
       el('p',about,'筋名で張力ピーク、数値で指令の変化へ移動します。骨上の付着点と経由点の折れ線を使い、関節軸ごとに経路長の角度微分の符号を反転して腕長を求めます。色は各筋の基準張力に対する割合です。');
       el('p',about,'右腕は初接触時の姿勢で線形化した空間梁、バッグは半径方向の膜要素と振り子です。離脱後も同じ運動方程式を積分します。結果は試行中の最良値で、人体の実測値や安全限界を表しません。');
-      note(total.toLocaleString()+' 試行の最良解　／　45 自由度・104 筋　'+(cfg.straight?'ストレート':'自由打ち'));
+      note((r.solid?'筋 FEM '+r.solid.runs+' 件再計算　／　予備探索 ':'')+total.toLocaleString()+' 試行の最良解　／　45 自由度・104 筋　'+(cfg.straight?'ストレート':'自由打ち'));
       jump(r.powerT);
     }
     let live,levers,phase;
@@ -355,6 +375,15 @@
       const row=rows.find(a=>a.j===pick),j=row.j,u=m.muscles[j],peak=r.samples[row.peak];
       for(const a of rows)a.button.setAttribute('aria-pressed',a===row);
       details.replaceChildren();
+      if(r.solid){
+        material=P.activeSolids.build(u,r.solid.stations[j][8][0]);
+        status.textContent=u.label+'　／　144 要素';
+        for(const b of box.querySelectorAll('[data-channel]')){
+          const i=P.activeSolids.stride*j+Number(b.dataset.channel);
+          b.disabled=!r.samples.some(s=>s.solidFrame[i]>1e-6);
+          b.title=b.disabled?'この筋には該当する荷重がありません':'ピークへ移動';
+        }
+      }
       el('strong',details,u.label+'　／　'+fmt(row.work,2)+' J');
       el('small',details,u.attachments.join(' → '));
       const [on,d,a]=row.lead;
@@ -407,6 +436,8 @@
 
       live.textContent='指令 '+round(100*s.input[pick])+'%　活動 '+round(100*s.active[pick])+'%　長さ '+fmt(1000*s.length[pick])+' mm　張力 '+round(s.tension[pick])+' N';
       for(const [n,out] of levers)out.textContent=fmt(1000*s.arms[n],2);
+      if(r.solid)paintSolid(s);
+
     }
     function jump(time){pause();paint(time)}
     function toggle(){
@@ -463,9 +494,50 @@
       }
     }
     function download(data,key){
-      const name='AltSpice-3D-'+(cfg.straight?'Straight':'Free')+'-'+key+'.csv';
+      const name='AltSpice-3D-'+(r.solid?'FEM-':'')+(cfg.straight?'Straight':'Free')+'-'+key+'.csv';
       save(new Blob(['\ufeff'+data.map(a=>a.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),name);
     }
+    function solidPanel(){
+      const area=group(box,'solidPanel');
+      status=el('strong',area);
+      section=el('canvas',area);
+      section.width=620;section.height=260;section.id='solidSection';
+      section.setAttribute('aria-label','経路を展開した筋と腱の変形・相当応力。左右にドラッグして回転');
+      let drag;
+      section.onpointerdown=e=>{drag=[e.clientX,rotation];section.setPointerCapture(e.pointerId)};
+      section.onpointermove=e=>{
+        if(section.hasPointerCapture(e.pointerId)){
+          rotation=drag[1]+(e.clientX-drag[0])*.03;
+          paintSolid(r.samples[nearest(r.samples,t)]);
+        }
+      };
+      el('small',area,'展開図・横断面を強調　白線は線維方向。左右にドラッグで回転');
+      values=group(area,'solidValues');
+      for(let i=0;i<8;i++)el('span',values);
+      const jumps=group(area);
+      for(const [label,col] of [['最大圧迫',3],['最大筋膜力',4],['起始ピーク',5],['停止ピーク',6]]){
+        btn(jumps,label,()=>{
+          const off=P.activeSolids.stride*pick+col;
+          jump(r.samples.reduce((a,b)=>a.solidFrame[off]>=b.solidFrame[off]?a:b).t);
+        }).dataset.channel=col;
+      }
+      btn(group(area),'104筋 FEM 時系列 CSV',()=>{
+        const fields=['幅変化率','厚み変化率','腱伸び mm','筋間圧 kPa','筋膜力 N','起始 MPa','停止 MPa','線維長比','平均体積比','要素最小体積比','能動入力 N','FEM 更新時筋腱長 mm'];
+        const data=[['初接触基準 ms',...m.muscles.flatMap(u=>fields.map(label=>u.label+' / '+label))]];
+        for(const s of r.samples)data.push([+((s.t-r.hit)*1000).toFixed(6),...Array.from(s.solidFrame,v=>+v.toFixed(6))]);
+        download(data,'Solid');
+      });
+    }
+    function paintSolid(s){
+      const a=s.solidFrame,i=P.activeSolids.stride*pick;
+      P.activeView.draw(section,material,a,i,rotation);
+      const items=['幅 '+fmt(a[i]*100)+'%','厚み '+fmt(a[i+1]*100)+'%',
+        '線維長比 '+fmt(a[i+7],3),'腱伸び '+fmt(a[i+2],2)+' mm',
+        '筋間圧 '+fmt(a[i+3],2)+' kPa','筋膜力 '+fmt(a[i+4],2)+' N',
+        '起始 '+fmt(a[i+5],2)+' MPa','停止 '+fmt(a[i+6],2)+' MPa'];
+      items.forEach((v,k)=>values.children[k].textContent=v);
+    }
+
     function summary(){
       const data=[['ID','筋','初接触基準・追加指令開始 ms','指令持続 ms','指令追加振幅 %','張力最大 ms','最大張力 N','仕事 J','初期長 mm','最短 mm','最長 mm','短縮区間 ms / 変化 mm','伸長区間 ms / 変化 mm','保持活動 %','指令変化 ms','復帰活動 %']];
       for(const row of rows){
