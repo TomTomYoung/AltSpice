@@ -1,0 +1,208 @@
+// Orthographic inspection. Indexed meshes, software Z-buffer with interpolated
+// lighting and a part-ID buffer for picking, including offline systems without WebGL.
+(function(S,T,C){
+  'use strict';
+  const V=T.Vector3;
+  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  function view(choose){
+    const $=id=>document.getElementById(id);
+    const canvas=$('model'), ctx=canvas.getContext('2d'), svg=$('labels'), area=$('viewport');
+    const camera=new T.OrthographicCamera();
+    const center=new V(), size=new V();
+    let rows=[],active,layer,focus=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
+    let w,h,ratio,ids,depth,image,scale,transform;
+    function fit(){
+      const bounds=new T.Box3();
+      for(const r of rows) bounds.union(r.mesh.boundingBox);
+      bounds.getCenter(center);
+      bounds.getSize(size);
+    }
+    function update(model,selection,mode,detail){
+      selected=selection;active=model.parts.get(selection);layer=mode;focus=detail;
+      const related=new Set([selection]);
+      if(detail){
+        if(active.p.kind==='muscle') {
+          for(const a of active.p.path) if(a.on) related.add(a.on);
+        }
+        if(active.p.kind==='bone'){
+          for(const r of model.rows) if(r.p.path.some(a=>a.on===selection)) related.add(r.p.id);
+        }
+      }
+      rows=model.rows.filter(({p})=>detail?related.has(p.id):
+        mode==='both'||mode===p.kind||(mode==='split'&&(p.kind==='bone'||p.side==='L')));
+      fit();
+      draw();
+    }
+    function paint(row,id){
+      const {mesh,p,rings,sides}=row, {position,normal}=mesh.attributes;
+      const a=position.array, n=normal.array, triangles=mesh.index.array;
+      const lit=new Float32Array(position.count*6), m=transform.elements, r=camera.matrixWorldInverse.elements;
+      const bone=p.kind==='bone', mark=p.id===selected;
+      const base=mark?[255,175,62]:bone?[237,224,196]:p.finish.color==='#c34a41'?[188,66,52]:[211,82,65];
+      for(let i=0,j=0;i<a.length;i+=3,j+=6){
+        const x=a[i],y=a[i+1],z=a[i+2];
+        lit[j]=(m[0]*x+m[4]*y+m[8]*z+m[12]+1)*w*.5;
+        lit[j+1]=(1-(m[1]*x+m[5]*y+m[9]*z+m[13]))*h*.5;
+        lit[j+2]=r[2]*x+r[6]*y+r[10]*z;
+        const nx=n[i],ny=n[i+1],nz=n[i+2];
+        const X=r[0]*nx+r[4]*ny+r[8]*nz,Y=r[1]*nx+r[5]*ny+r[9]*nz,Z=r[2]*nx+r[6]*ny+r[10]*nz;
+        const light=.39+.64*Math.max(0,-.39*X+.54*Y+.75*Z)+.23*Math.max(0,X*.9+Y*.2-Z*.3);
+        const shine=26*Math.pow(Math.max(0,-.23*X+.31*Y+.92*Z),12);
+        const t=rings[Math.floor(i/3/sides)]?.t??0;
+        const fade=bone||mark?0:Math.max(0,1-Math.min(t,1-t)*6)*.86;
+        const socket=p.id==='sphenoid'||p.id==='ethmoid'||p.id==='vomer'||p.id.endsWith('concha');
+        const grain=bone?(socket?.39:1):.97+.03*Math.cos(i*Math.PI/3);
+        for(let k=0;k<3;k++) lit[j+3+k]=((1-fade)*base[k]+fade*(231-k*15))*light*grain+shine;
+      }
+      for(let i=0;i<triangles.length;i+=3){
+        const A=triangles[i]*6,B=triangles[i+1]*6,D=triangles[i+2]*6;
+        const x=lit[A],y=lit[A+1],x1=lit[B],y1=lit[B+1],x2=lit[D],y2=lit[D+1];
+        const dx=x1-x,dy=y1-y,ex=x2-x,ey=y2-y,det=dx*ey-dy*ex;
+        if(det>=-1e-7) continue;
+        const left=Math.max(0,Math.ceil(Math.min(x,x1,x2))),right=Math.min(w-1,Math.floor(Math.max(x,x1,x2)));
+        const top=Math.max(0,Math.ceil(Math.min(y,y1,y2))),bottom=Math.min(h-1,Math.floor(Math.max(y,y1,y2)));
+        for(let py=top;py<=bottom;py++) for(let px=left;px<=right;px++){
+          const b=((px-x)*ey-(py-y)*ex)/det,c=(dx*(py-y)-dy*(px-x))/det,f=1-b-c;
+          if(b<-.00001||c<-.00001||f<-.00001)continue;
+          const z=lit[A+2]*f+lit[B+2]*b+lit[D+2]*c, q=py*w+px;
+          if(z<depth[q])continue;
+          depth[q]=z;
+          ids[q]=id;
+          for(let k=3;k<6;k++)image.data[q*4+k-3]=lit[A+k]*f+lit[B+k]*b+lit[D+k]*c;
+          image.data[q*4+3]=255;
+        }
+      }
+    }
+    function draw(){
+      if(!rows.length)return;
+      const width=area.clientWidth,height=area.clientHeight;
+      if(!width||!height)return;
+      ratio=drag?1:Math.min(2,Math.sqrt(2300000/(width*height)));
+      const W=Math.round(width*ratio),H=Math.round(height*ratio);
+      if(w!==W||h!==H){
+        canvas.width=w=W;canvas.height=h=H;
+        depth=new Float32Array(w*h);ids=new Uint16Array(w*h);image=ctx.createImageData(w,h);
+      }
+      ids.fill(0);depth.fill(-Infinity);image.data.fill(0);
+      const alpha=yaw*Math.PI/180,beta=pitch*Math.PI/180;
+      const horiz=Math.hypot(size.x,size.z),vert=Math.hypot(size.y,size.z);
+      scale=Math.min((height-18)/Math.max(1,focus?size.length():vert),
+        width*(focus?.78:.83)/Math.max(1,focus?size.length():horiz))*zoom;
+      Object.assign(camera,{left:-width/scale/2,right:width/scale/2,top:height/scale/2,bottom:-height/scale/2,near:1,far:20000});
+      camera.position.set(Math.sin(alpha)*Math.cos(beta),Math.sin(beta),Math.cos(alpha)*Math.cos(beta))
+        .multiplyScalar(9000).add(center);
+      camera.lookAt(center);camera.updateProjectionMatrix();camera.updateMatrixWorld();
+      transform=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      rows.forEach((r,i)=>paint(r,i+1));
+      // Thin depth discontinuities separate adjacent bones and muscle bellies.
+      for(let i=w+1;i<ids.length;i++) if(ids[i] &&
+        ((ids[i]!==ids[i-1]&&ids[i-1])||(ids[i]!==ids[i-w]&&ids[i-w]))){
+        for(let k=0;k<3;k++)image.data[i*4+k]*=.68;
+      }
+      ctx.putImageData(image,0,0);
+      annotate(width,height);
+      $('measure').textContent='表示 '+rows.length+' 点';
+    }
+    function annotate(W,H){
+      svg.replaceChildren();svg.setAttribute('viewBox','0 0 '+W+' '+H);
+      const short=H<410||W<480;
+      function project(p){
+        const q=p.clone().applyMatrix4(transform);
+        return [(q.x+1)*W*.5,(1-q.y)*H*.5];
+      }
+      const add=(name,attrs)=>{const el=C.svg(name,attrs);svg.append(el);return el};
+      const dot=(x,y,r,fill)=>add('circle',{cx:x,cy:y,r,fill,stroke:'#112638','stroke-width':1});
+      const visible=rows.includes(active);
+      if(visible && active.p.kind==='muscle' && (focus || layer==='muscle')){
+        add('polyline',{points:active.rings.map(r=>project(r.center).join(',')).join(' '),fill:'none',
+          stroke:'#fff8dc','stroke-opacity':.82,'stroke-width':1.2,'stroke-dasharray':'4 3'});
+        const ends=[active.points[0],active.points.at(-1)];
+        ends.forEach((p,i)=>{
+          const [x,y]=project(p),fill=i?'#ffd685':'#79f1da';
+          dot(x,y,5,fill);
+          if(focus) add('text',{x:clamp(x+11,6,W-34),y:clamp(y+4,14,H-4),fill,'font-size':13}).textContent=i?'停止':'起始';
+        });
+      }
+      if(!names)return;
+      const rear=Math.cos(yaw*Math.PI/180)<0;
+      const left=rear?(layer==='bone'?['occipital','Lscapula','Lhumerus','Lulna','Lpelvis','Lfemur','Lfibula','Ltars1']:
+        ['Lsplenius','Ltrap','Ltriceps','Llat','Lgluteus','Lbifem','LgastroM']):layer==='muscle'?['Rscm','Rpec','Rbiceps','Rabs','Rrectus','Rtibialis']:
+        ['frontal','Rclavicle','Rhumerus','Rradius','Rpelvis','Rfemur','Rtibia','Rtars0'];
+      const right=rear?(layer==='muscle'||layer==='both'?['Rtrap','RdeltoidP','Rtriceps','RextU','Rgluteus','RsemiT','Rsoleus']:
+        ['Rscapula','Rhumerus','Rulna','sacrum','Rfemur','Rtibia','Rtars1']):layer==='bone'?['Lscapula','sternum','Lrib6','Lulna','Lfinger2_0','Lpatella','Lfibula']:
+        ['Lscm','Ldeltoid','Lbiceps','LflexR','Lrectus','LvastMed','Ltibialis'];
+      const keys=focus?rows.map(r=>r.p.id).slice(0,10):[...left,...right];
+      const groups=[[],[]];
+      const pins=new Set();
+      if(visible) keys.unshift(selected);
+      for(const key of keys){
+        const r=rows.find(row=>row.p.id===key);
+        if(!r||pins.has(key))continue;
+        // Anchor the leader to a visible pixel of this part, never to a hidden centreline.
+        const [cx,cy]=project(r.rings[Math.floor(r.rings.length*.5)].center);
+        const index=rows.indexOf(r)+1;
+        let x=cx,y=cy,best=Infinity;
+        const step=1/ratio;
+        for(let b=-16;b<=16;b+=step) for(let a=-16;a<=16;a+=step){
+          if(a*a+b*b>=best)continue;
+          const xx=Math.floor((cx+a)*ratio),yy=Math.floor((cy+b)*ratio);
+          if(xx>=0&&xx<w&&yy>=0&&yy<h&&ids[xx+yy*w]===index){x=cx+a;y=cy+b;best=a*a+b*b}
+        }
+        if(!Number.isFinite(best))continue;
+        if(x<4||x>W-4||y<0||y>H)continue;
+        const side=x>W/2?1:0;
+        const list=groups[side],minSpace=short?35:31;
+        if(list.length>=(short?4:8)||list.some(l=>Math.abs(l.y-y)<minSpace))continue;
+        if(focus && key===selected && r.p.kind==='muscle')continue;
+        const bits=r.p.name.replace(/^[左右] /,'').split('・');
+        const text=['足','手'].includes(bits[0])?bits[1]:bits[0];
+        const edge=side?W-13:13, len=text.length*(short?10:12)+12;
+        if(Math.abs(edge-x)<len+6 && key!==selected)continue;
+        list.push({r,x,y,text,edge,len});pins.add(key);
+      }
+      groups.forEach((list,side)=>{
+        for(const {r,x,y,text,edge,len} of list){
+          const chosen=selected===r.p.id, color=chosen?'#ffd58c':'#d9e7ed';
+          const end=edge+(side?-1:1)*len;
+          const ty=clamp(y-10,13,H-6);
+          add('polyline',{points:[[x,y],[x+(end-x)*.34,ty],[end,ty]].map(p=>p.join(',')).join(' '),
+            fill:'none',stroke:chosen?'#efb35d':'#85a9bd','stroke-width':chosen?1.4:.9});
+          dot(x,y,chosen?3.8:2.6,chosen?'#ffbf59':'#9ee4df');
+          const el=add('text',{x:edge,y:ty+4,fill:color,'font-size':short?10.5:12.5,'text-anchor':side?'end':'start'});
+          el.textContent=text;
+          el.onclick=()=>choose(r.p.id);
+        }
+      });
+    }
+    canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};
+    canvas.onpointermove=e=>{
+      if(!drag)return;
+      yaw=drag[2]-(e.clientX-drag[0])*.5;pitch=clamp(drag[3]+(e.clientY-drag[1])*.45,-85,85);draw();
+    };
+    canvas.onpointerup=e=>{
+      if(!drag)return;
+      const click=Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4;
+      const hit=ids[Math.floor(e.offsetY*ratio)*w+Math.floor(e.offsetX*ratio)];
+      drag=null;
+      if(click && hit)choose(rows[hit-1].p.id);
+      else draw();
+    };
+    canvas.onpointercancel=()=>{drag=null;draw()};
+    const enlarge=n=>{zoom=clamp(zoom*n,.4,12);draw()};
+    canvas.onwheel=e=>{e.preventDefault();enlarge(Math.exp(-e.deltaY*.0015))};
+    $('in').onclick=()=>enlarge(1.3);$('out').onclick=()=>enlarge(1/1.3);
+    $('names').onclick=()=>{names=!names;$('names').setAttribute('aria-pressed',names);draw()};
+    document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{yaw=+b.dataset.view;pitch=0;draw()});
+    new ResizeObserver(draw).observe(area);
+    async function snapshot(){
+      const out=document.createElement('canvas');out.width=w;out.height=h;
+      const c=out.getContext('2d');c.fillStyle='#142b3e';c.fillRect(0,0,w,h);c.drawImage(canvas,0,0);
+      const copy=svg.cloneNode(true);copy.setAttribute('width',w);copy.setAttribute('height',h);
+      const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(copy));
+      await img.decode();c.drawImage(img,0,0);
+      return new Promise(resolve=>out.toBlob(resolve));
+    }
+    return {update,snapshot,get rows(){return rows},fit(){zoom=1},front(){zoom=1;yaw=0;pitch=0}};
+  }
+  S.anatomy.view=view;
+})(AltSolid,THREE,AltCAD);

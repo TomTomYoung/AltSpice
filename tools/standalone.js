@@ -4,12 +4,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
+const anatomy = process.argv.includes('--anatomy');
 const couture = process.argv.includes('--couture');
 const umbrella = process.argv.includes('--umbrella');
 const mechanism = process.argv.includes('--mechanism');
 const lab = process.argv.includes('--lock-dynamics');
 const locks = lab || process.argv.includes('--locks');
-const html = read(locks ? 'locks.html' : 'index.html')
+const html = read(anatomy ? 'anatomy.html' : locks ? 'locks.html' : 'index.html')
+  .replace(/href="anatomy.html"/g, 'href="https://tomtomyoung.github.io/AltSpice/anatomy.html"')
   .replace('href="locks.html"', 'href="https://tomtomyoung.github.io/library/engineering/locks.html"')
   .replace(/href="index.html#/g, 'href="https://tomtomyoung.github.io/AltSpice/#')
   .replace('<body>', lab ? '<body data-start="lock-test" data-offline="locks">' : locks ? '<body data-offline="locks">' : '<body>')
@@ -20,6 +22,6 @@ const html = read(locks ? 'locks.html' : 'index.html')
   .replace(/<script src="([\w.-]+\.js)"><\/script>/g, (_, name) =>
     `<script>\n${read(name).replace(/<\/script/gi, '<\\/script')}\n</script>`);
 if (/<script src=|<link rel="stylesheet"/.test(html)) throw new Error('Unbundled dependency');
-const output = path.resolve(lab ? 'AltSpice-Lock-Dynamics.html' : locks ? 'AltSpice-Locks.html' : couture ? 'AltSpice-HD-Walk.html' : mechanism ? 'AltSpice-Umbrella-3D.html' : umbrella ? 'AltSpice-CAD.html' : 'Spice.html');
+const output = path.resolve(anatomy ? 'AltSpice-Anatomy.html' : lab ? 'AltSpice-Lock-Dynamics.html' : locks ? 'AltSpice-Locks.html' : couture ? 'AltSpice-HD-Walk.html' : mechanism ? 'AltSpice-Umbrella-3D.html' : umbrella ? 'AltSpice-CAD.html' : 'Spice.html');
 fs.writeFileSync(output, html, { flag: 'wx' });
 console.log(output);

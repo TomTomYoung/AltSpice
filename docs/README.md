@@ -13,6 +13,8 @@
 | 開発環境を用意し、回帰試験を実行する | [開発とテスト](HANDOFF.md) |
 | 実際の出力例を見る | [2段 RC フィルタの SVG](rc-filter.svg) |
 
+[人体設計の操作と検証](ANATOMY.md)
+
 ## 過去の記録
 
 [Legacy 4.0](legacy4.0.md) は旧実装の記録です。[2026年9月の描画監査](RENDERING_AUDIT.md) は [PR #2](https://github.com/TomTomYoung/Spice/pull/2) 時点の再現条件と修正内容を残しています。その後の改修結果は [検証結果](PROGRESS.md) を参照してください。

@@ -75,7 +75,7 @@
       }
       for (const h of p.holes || []) for (const k of ['a', 'b', 'diameter']) h[k] = evaluate(h[k]);
       if (p.edge) p.edge.size = evaluate(p.edge.size);
-      if (p.sizing) {
+      if (p.sizing && p.type !== 'sections') {
         const a = S.parse(p.profile),
           points = a.map((v) => v.toArray());
         const mins = [0, 1].map((i) => Math.min(...points.map((q) => q[i]))),
@@ -178,6 +178,10 @@
         '形状の座標や配置、下の入力欄でも寸法名と四則演算を使えます。座標列の式には空白を入れません。',
       );
       if (p.link) return;
+      if (p.type === 'sections') {
+        element('p', panel, '「形状」の各断面の幅・厚さや経路の座標に、共通寸法名と式を使えます。');
+        return;
+      }
       const bind = (label, old, fn) =>
         input(
           panel,

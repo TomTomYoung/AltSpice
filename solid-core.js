@@ -13,6 +13,7 @@
         .join(','),
     ).join(' '),
     loft: '-26,-18 26,-18 26,18 -26,18',
+    sections: '0,12,10 0.12,18,16 0.45,9,8 0.83,13,11 0.96,20,14 1,16,10',
   };
   function part(type, id) {
     check(Object.hasOwn(types, type));
@@ -22,7 +23,7 @@
       name: types[type] + ' ' + id,
       profile: profiles[type],
       end: '-10,-12 10,-12 10,12 -10,12',
-      path: '-30,0,0 -20,18,0 0,22,10 18,15,18 30,0,15',
+      path: type === 'sections' ? '0,40,0 4,15,0 0,-40,3' : '-30,0,0 -20,18,0 0,22,10 18,15,18 30,0,15',
       height: type === 'loft' ? 42 : 18,
       twist: 0,
       x: 0,
@@ -176,6 +177,18 @@
     return triangles(buf);
   }
   function make(p) {
+    if (p.type === 'sections') {
+      check(S.sections, '多断面掃引を読み込んでください。');
+      const profile = p.profile.trim().split(/\s+/).map(t => t.split(',').map(Number));
+      const axis = p.axis || [1, 0, 0];
+      check(Array.isArray(axis) && axis.length === 3 && axis.every(Number.isFinite));
+      const row = S.sections(parse(p.path, true), profile, new V(...axis), p.sides, p.steps);
+      const g = row.mesh.toNonIndexed();
+      row.mesh.dispose();
+      g.center();
+      g.computeBoundingBox();
+      return g;
+    }
     const a = parse(p.profile),
       h = number(p.height);
     check(h > 0, '高さは正の値です。');

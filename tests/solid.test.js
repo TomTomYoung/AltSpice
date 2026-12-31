@@ -178,3 +178,4 @@ require('./spring.test.js');
 
 require('./spring-drive.test.js');
 require('./rotor-contact.test.js');
+require('./anatomy.test.js');
