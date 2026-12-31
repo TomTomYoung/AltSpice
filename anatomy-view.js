@@ -370,6 +370,7 @@
       }
       const add=(name,attrs)=>{const el=C.svg(name,attrs);svg.append(el);return el};
       const dot=(x,y,r,fill)=>add('circle',{cx:x,cy:y,r,fill,stroke:'#112638','stroke-width':1});
+      if(surface?.impact?.annotate&&names)surface.impact.annotate({project,add,dot,W,H,short});
       if(standing){
         if(names&&Math.abs(pitch)<1){
           const x=short?38:56,ink='#93b7c9';

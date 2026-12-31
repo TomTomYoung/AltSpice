@@ -91,7 +91,7 @@
       const blend=smooth((t+.169)/.11),hard=Math.exp(-F/22);
       const mix=smooth((t-.02)/.56);
       const m=world?root.clone().multiply(new T.Matrix4().makeRotationFromEuler(
-        new T.Euler((v.lean||0)*Math.PI/180*mix,v.twist*Math.PI/180*mix,0,'YXZ'))):null;
+        new T.Euler((v.lean||0)*Math.PI/180*mix,v.twist*Math.PI/180*mix,(v.roll||0)*Math.PI/180*mix,'YXZ'))):null;
       const y=t<=1?t*H:t<1.119?H+(t-1)*40/.119:H+40+(t-1.119)*(v.neck-37)/.136;
       return ring(fast?48:88,(c,s)=>{
         const u=Math.abs(c),l=smooth(c*5+.5);
@@ -209,7 +209,8 @@
       });
       part('palm','手掌',sign>0?handRings:handRings.reverse(),light);
       for(let digit=0;digit<5;digit++){
-        const grip=v.grip||0,paths=grip||model.preview?S.anatomy.handPath(doc,v,side,digit):null;
+        const grip=v[side+'grip']??v.grip??0,paths=grip||model.preview?
+          S.anatomy.handPath(doc,grip===v.grip?v:{...v,grip},side,digit):null;
         const point=i=>paths?paths[i]:model.parts.get(side+'finger'+digit+'_'+i).p.path;
         const a=point(0)[1],end=point(digit?3:2)[1];
         const radius=(digit===0?11.5:digit===4?7.4:9)+.035*limbFat+.38*B;
@@ -240,8 +241,15 @@
         [toe*.64,54,23,-54,0],[toe*.8,51,21,-56,-6],[toe*.95,37,16,-60,-18],[toe,8,6,-61,-25]]);
       const boot=sample(fast?19:36,t=>{
         const [z,w,r,y,x]=shoe(lerp(-62,toe,t));
-        return ring(fast?20:32,(c,s)=>loc('sole',(x+c*(w+B+.08*limbFat+leg*3))*foot,
-          Math.max(-76,y+s*(r+B+limbFat*.075))*foot,z*foot));
+        const bend=v[side+'toeBend']||0;
+        return ring(fast?20:32,(c,s)=>{
+          let a=Math.max(-76,y+s*(r+B+limbFat*.075)),b=z;
+          if(bend&&z>112){
+            a+=62;b-=112;
+            [a,b]=[a*Math.cos(bend)-b*Math.sin(bend)-62,b*Math.cos(bend)+a*Math.sin(bend)+112];
+          }
+          return loc('sole',(x+c*(w+B+.08*limbFat+leg*3))*foot,a*foot,b*foot);
+        });
       });
       // Plane X,Y, path +Z. Reflection reverses the winding.
       part('sole','足部',sign>0?boot.reverse():boot,light);

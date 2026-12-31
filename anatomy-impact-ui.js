@@ -1,9 +1,9 @@
 (function(A){
   'use strict';
-  const P=A.physique,I=P.impact,$=id=>document.getElementById(id);
+  const P=A.physique,I=P.spatial,$=id=>document.getElementById(id);
   const {min,max,round,abs}=Math,ms=x=>round(1000*x),fmt=(n,k=1)=>n.toFixed(k);
   const joint=['拳','手首','肘','肩'];
-  const workerSource='const api=('+I.core.toString()+')();onmessage=({data})=>{try{postMessage({result:api.optimize(data,n=>postMessage({n}))})}catch(e){postMessage({error:e.message})}}';
+  const workerSource='const api=('+I.spatial.toString()+')(('+P.impact.core.toString()+')());onmessage=({data})=>{try{postMessage({result:api.optimize(data,n=>postMessage({n}))})}catch(e){postMessage({error:e.message})}}';
   function nearest(a,t){
     let i=0,j=a.length-1;
     while(i<j){const k=(i+j)>>1;if(a[k].t<t)i=k+1;else j=k}
@@ -47,9 +47,13 @@
     };
   }
   A.impactUI=function({el,button,state,view,panel,switchTab,note,apply,save}){
-    const cfg={bagMass:32,stiffness:100,friction:.74};
+    const cfg={bagMass:32,stiffness:100,friction:.74,straight:false,fixed:{}};
+    let rail,filterArea='',textFilter='',orderBy='work',overlay=true,showPath=true,padReadout,padMap,readout,trackBox;
+    function mode(straight){
+      if(cfg.straight!==straight){cfg.straight=straight;cfg.fixed={}}
+    }
     const wide=matchMedia('(min-width:1101px)');
-    let m,r,docKey,task,frame=0,speed=.2,t=0,cloth={},hot=false,close=false,pick=5;
+    let m,r,docKey,task,frame=0,speed=.2,t=0,cloth={},hot=false,close=false,pick=7;
     let hub,aux,side,box,play,seek,clock,info,details,diagnostics,graph,rows,scope,loadTable;
     let runId=0,clock0=0,total=0,active=false;
     const cache=new Map();
@@ -81,6 +85,11 @@
       $('length').previousElementSibling.textContent='最大入力';
       $('width').previousElementSibling.textContent='最大衝撃力';
       hub=group(panel,'bagHub');
+      rail=group(hub,'bagLine motionChoice');
+      for(const [label,straight] of [['自由打ち',false],['ストレート',true]]){
+        const b=btn(rail,label,()=>{mode(straight);show()});
+        b.dataset.strike=straight?'straight':'free';
+      }
       box=group(hub,'bagMain');
       aux=group(hub,'bagAux');
       relocate();
@@ -89,7 +98,8 @@
     function options(){
       aux.replaceChildren();
       const {doc}=state();
-      el('h2',aux,'計算条件');
+      el('h2',aux,'全身 3D　／　104 筋');
+      if(Object.keys(cfg.fixed).length)btn(aux,'筋の指定を全解除（'+Object.keys(cfg.fixed).length+'）',()=>{cfg.fixed={};show()});
       const settings=group(aux,'bagSettings');
       function range(label,value,lo,hi,step,unit,onchange){
         const line=el('label',settings,null,'bagSetting');
@@ -102,7 +112,7 @@
         slide.onchange=()=>onchange(+slide.value);
       }
       range('全身の筋',doc.values.muscle,55,150,1,'%',x=>apply(d=>d.values.muscle=x));
-      range('質量',cfg.bagMass,15,65,1,' kg',x=>{cfg.bagMass=x;show()});
+      range('バッグ質量',cfg.bagMass,15,65,1,' kg',x=>{cfg.bagMass=x;show()});
       range('バッグ剛性',cfg.stiffness,55,180,5,'%',x=>{cfg.stiffness=x;show()});
       range('床の摩擦係数',cfg.friction,.15,1,.01,'',x=>{cfg.friction=x;show()});
       btn(aux,'体型・部位別の筋を編集',()=>switchTab('physique')).className='bagEnter';
@@ -112,6 +122,7 @@
       const {doc}=state(),key=JSON.stringify([doc,cfg]);
       if(key===docKey){if(r)paint(t);return}
       docKey=key;r=null;total=0;cloth={};options();
+      for(const b of rail.children)b.setAttribute('aria-pressed',(b.dataset.strike==='straight')===cfg.straight);
       m=I.prepare(doc,cfg);
       const cached=cache.get(key);
       if(cached){cancel();r=cached.r;total=cached.total;render();return}
@@ -122,11 +133,11 @@
       const id=runId;
       box.replaceChildren();
       const wait=el('p',box,'筋活動の開始・持続・強さを探索中…');
-      const meter=el('progress',box);meter.max=1916;
+      const meter=el('progress',box);meter.max=493;
       note('筋の指令から関節運動とバッグへの伝達パワーを計算中');
       if(!r){
         $('length').textContent=$('width').textContent='—';
-        const {model,doc}=state(),{posed,v}=I.rig(model,doc,m.q0);
+        const {model,doc}=state(),{posed,v}=I.rig(model,doc,m,m.q0);
         const body=P.solveSkin(posed,{...doc,values:v},{fast:true});
         view.update(model,'Rpec','skin',false,false,null,false,false,null,null,body);
       }
@@ -144,7 +155,7 @@
         render();
         if(error)note(error+' 前の解を保持しています。',true);
       }
-      const spec={...m,seed:56329+total};
+      const spec={...m,seed:56329+total,prior:r?.plan};
       function fallback(){
         task?.terminate();task=null;
         setTimeout(()=>{
@@ -162,6 +173,11 @@
     }
     function loadPanel(){
       diagnostics.replaceChildren();
+      el('h3',diagnostics,'床反力と接触点');
+      padMap=el('canvas',diagnostics);padMap.id='footLoad';padMap.width=536;padMap.height=226;
+      padMap.setAttribute('aria-label','真上から見た両足。円の面積は鉛直床反力、白い十字は圧力中心');
+      padReadout=group(diagnostics,'loadFeet');
+      el('small',diagnostics,'上が前方。円は鉛直荷重、十字は圧力中心。赤い輪は滑り。矢印は反力の方向です。');
       el('h3',diagnostics,'接触中の力とパワー');
       const legend=group(diagnostics,'bagLegend');
       el('b',legend,'衝撃力  N');el('b',legend,'入力  W');
@@ -206,7 +222,7 @@
       zoom.setAttribute('aria-pressed',close);
       el('small',diagnostics,'青 → 黄 → 赤で増加。腕は梁の最大垂直応力、バッグは内向き変位。各々の全時刻・全要素の最大値を基準に表示。');
       el('h3',diagnostics,'接触直前の拳速度への寄与');
-      ['骨盤の前進','骨盤の回旋','体幹の回旋','肩','肘'].forEach((key,j)=>{
+      ['骨盤の並進','骨盤の回転','体幹の回転','肩甲帯・肩','肘','前腕・手首'].forEach((key,j)=>{
         const line=el('div',diagnostics,key,'bagMetric');
         el('b',line,fmt(r.contributions[j],2)+' m/s');
       });
@@ -233,17 +249,49 @@
         b.title=relative(time)+' ms';
       }
       info=group(box,'bagNow');
+      readout=group(box,'spatialReadout');
+      const line=group(box,'bagLine');
+      const mark=btn(line,'筋の走行',()=>{overlay=!overlay;mark.setAttribute('aria-pressed',overlay);paint(t)});
+      mark.setAttribute('aria-pressed',overlay);
+      const path=btn(line,'拳の軌跡',()=>{showPath=!showPath;path.setAttribute('aria-pressed',showPath);paint(t)});
+      path.setAttribute('aria-pressed',showPath);
+      btn(line,'追加探索',search).id='bagMore';
+      const filters=group(box,'driveFilters');
+      const searchField=el('input',filters);searchField.type='search';searchField.placeholder='筋名で検索';searchField.value=textFilter;
+      searchField.setAttribute('aria-label','104筋の検索');
+      const select=(title,options,value,fn)=>{
+        const menu=el('select',filters);menu.setAttribute('aria-label',title);
+        for(const [id,name] of options)el('option',menu,name).value=id;
+        menu.value=value;menu.onchange=()=>{fn(menu.value);list()};return menu;
+      };
+      select('部位',[['','全104筋'],['R','右側'],['L','左側'],...P.areas],filterArea,x=>filterArea=x);
+      select('並べ替え',[['work','仕事量順'],['time','指令開始順'],['force','最大張力順'],['id','部品順']],orderBy,x=>orderBy=x);
+      searchField.oninput=()=>{textFilter=searchField.value;list()};
       const legend=group(box,'bagLegend');
-      el('strong',legend,'筋群と指令開始');el('b',legend,'短縮');el('b',legend,'伸長');
+      el('strong',legend,'筋名と指令開始（ms）');el('b',legend,'短縮');el('b',legend,'伸長');
       el('small',box,'初接触 0 ms　黒線は指令、色の濃さは張力比');
-      scope=group(box,'bagTracks');
+      scope=group(box,'bagTracks spatialTracks');
+      trackBox=group(scope,'trackList');
       const order=row=>row.lead[2]&&row.on<r.exit?row.on:Infinity;
       rows=m.muscles.map((_,j)=>track(m,r,j)).sort((a,b)=>order(a)-order(b));
+      function list(){
+        trackBox.replaceChildren();
+        const tests=rows.filter(x=>{
+          const u=m.muscles[x.j];
+          return (!filterArea||filterArea===u.area||filterArea===u.id[0])&&
+            (x.label.replace(/\s/g,'')+u.id).toLowerCase().includes(textFilter.trim().replace(/\s/g,'').toLowerCase());
+        });
+        tests.sort((a,b)=>orderBy==='work'?Math.abs(b.work)-Math.abs(a.work):orderBy==='time'?order(a)-order(b):
+          orderBy==='force'?r.samples[b.peak].tension[b.j]-r.samples[a.peak].tension[a.j]:a.j-b.j);
+        for(const row of tests)trackBox.append(row.host);
+        if(!tests.length)el('p',trackBox,'該当する筋がありません。');
+        scope.scrollTop=0;
+      }
       for(const row of rows){
         const {label,j,lead,on,peak}=row;
-        const h=group(scope,'bagRow');
-        const b=btn(h,label,()=>{pick=j;detail();jump(r.samples[peak].t)});
-        b.title=m.muscles[j].members.map(p=>p.name).join('、');
+        const h=row.host=group(trackBox,'bagRow');
+        const b=btn(h,(cfg.fixed[j]?'● ':'')+label,()=>{pick=j;detail();jump(r.samples[peak].t)});
+        b.title=label+'　'+m.muscles[j].attachments.join(' → ');
         row.button=b;
         const chart=group(h,'bagTrack');
         plot(chart,r,0,r.exit,(ctx,X,h,a,b)=>{
@@ -260,19 +308,22 @@
         const onset=btn(h,lead[2]&&on<r.exit?String(ms(on-r.hit)):'—',()=>{pick=j;detail();jump(min(on,r.exit))});
         onset.title='活動指令の開始へ移動（ms）';
       }
+      list();
       details=group(box,'bagDetail');
       detail();loadPanel();
       const actions=group(box,'bagLine bagActions');
-      btn(actions,'追加探索',search).id='bagMore';
+      btn(actions,'104筋一覧 CSV',summary);
       btn(actions,'時系列 CSV',csv);
       btn(actions,'体型を編集',()=>switchTab('physique'));
       const about=el('details',box);
       el('summary',about,'計算法と適用範囲');
-      el('p',about,'11筋群の活動指令の開始・持続・振幅を変え、バッグ表面への正の入力 F×v の瞬間最大を探します。追加探索では別の初期集団を試し、最良解を残します。');
-      el('p',about,'筋断面から求めた張力を、活動の遅れと等価筋腱長・速度で補正します。低速再生では接触区間を12コマ以上に分け、離脱後の揺れは等速に戻します。黒線は活動指令、筋名を押すとその筋群の最大張力に移動します。色は張力の上限に対する比です。');
-      el('p',about,'足を固定し、床摩擦を制約とした水平面5自由度の近似です。右腕は初接触時の姿勢で線形化した12本の梁、バッグは半径方向の三角形1,536要素と振り子で表現します。離れた後はバッグの自由振動を解き、腕は表示用に構えへ戻します。');
-      el('p',about,'結果は試した範囲内の最大です。ヒトの実測、医学的な安全限界、全姿勢での大域最大は示しません。');
-      note(total.toLocaleString()+' 試行の最良解　／　水平面 5 自由度・11 筋群');
+      el('p',about,'各筋の指令開始・持続時間・振幅の計312変数を探索し、バッグ表面の瞬間入力 F×v を最大化します。追加探索では同じ条件で得た最良解を残します。');
+      el('p',about,'初期集団に標準のアルちゃんで事前探索した指令を1組含め、体型と床・バッグ条件に合わせて毎回運動方程式を解きます。ストレートと自由打ちでは構えとバッグ位置が異なります。');
+      el('p',about,'骨盤は空間内を自由に動き、足裏の左右各6点に圧縮・減衰・摩擦を計算します。初期姿勢は関節の予荷重で支えます。反力矢印の根元は圧力中心です。');
+      el('p',about,'ストレートは構えと初接触を結ぶ線分からの最大偏差10 mm以内、後退6 mm以内、両端の横・高さ方向のずれ55 mm以内の解に限定します。');
+      el('p',about,'筋名で張力ピーク、数値で指令開始へ移動します。等価筋腱長は図面の基準長と仮定したモーメントアームで計算。重ねた筋の走行は付着点と作図経路を示します。色は各筋の基準張力に対する割合です。');
+      el('p',about,'右腕は初接触時の姿勢で線形化した空間梁、バッグは半径方向の膜要素と振り子です。離脱後は構えに戻す表示用補間です。結果は試行中の最良値で、人体の実測値や安全限界を表しません。');
+      note(total.toLocaleString()+' 試行の最良解　／　45 自由度・104 筋　'+(cfg.straight?'ストレート':'自由打ち'));
       jump(r.powerT);
     }
     let live;
@@ -281,7 +332,7 @@
       for(const a of rows)a.button.setAttribute('aria-pressed',a===row);
       details.replaceChildren();
       el('strong',details,u.label+'　／　'+fmt(row.work,2)+' J');
-      el('small',details,u.members.map(p=>p.name).join('・'));
+      el('small',details,u.attachments.join(' → '));
       const [on,d,a]=row.lead;
       el('div',details,a&&on<r.exit?'指令 '+relative(on)+' 〜 '+relative(min(on+d,r.exit))+' ms　振幅 '+round(100*a)+'%':'指令なし');
       btn(details,'最大張力 '+round(peak.tension[j])+' N　'+relative(peak.t)+' ms',()=>jump(peak.t));
@@ -290,20 +341,35 @@
         const b=btn(details,(p.mm>0?'伸長':'短縮')+'　'+relative(p.start)+' 〜 '+relative(p.end)+' ms　'+fmt(abs(p.mm),2)+' mm',()=>jump((p.start+p.end)*.5));
         b.className=p.mm>0?'stretch':'shorten';
       }
+      const spec=el('details',details);
+      el('summary',spec,'この筋の指令を指定して再探索');
+      const inputs=[];
+      for(const [label,n,lo,hi] of [['構えからの開始 ms',ms(on),0,320],['持続 ms',ms(d),40,355],['振幅 %',round(a*100),0,100]]){
+        const line=el('label',spec,label,'driveParam');
+        const field=el('input',line);Object.assign(field,{type:'number',min:lo,max:hi,value:n});
+        inputs.push(field);
+      }
+      btn(spec,'指定して再探索',()=>{
+        if(inputs.some(b=>!b.value||!b.reportValidity()))return;
+        cfg.fixed={...cfg.fixed,[j]:inputs.map((b,i)=>+b.value/(i===2?100:1000))};show();
+      });
     }
     function paint(time){
       const {doc,model}=state();
       const i=nearest(r.samples,time),s=r.samples[i];
       const dt=frame?max(.001,min(.042,time-t)):0;t=time;
       if(!frame)cloth={};
-      const body=I.surface(model,doc,m,r,s,hot,close,cloth,dt);
+      const body=I.surface(model,doc,m,r,s,hot,close,cloth,dt,overlay?pick:null,showPath);
       view.update(model,'Rpec','skin',false,false,null,false,false,null,null,body);
       clock.textContent=relative(s.t)+' ms';seek.value=s.t*1000;
       scope.style.setProperty('--cursor',min(100,100*s.t/r.exit)+'%');
       graph.style.setProperty('--cursor',max(0,min(100,100*(s.t-r.hit)/(r.exit-r.hit)))+'%');
       info.textContent=round(s.force)+' N　'+round(s.watts)+' W　へこみ '+fmt(s.dent*1000)+' mm　振れ '+fmt(s.x*100)+' cm';
       for(const a of diagnostics.querySelectorAll('[data-scale]'))a.textContent=fmt(s.force*a.dataset.scale,+a.dataset.digits);
-      loadTable.textContent=s.length?'床推力 '+round(s.ground)+' N　回旋 '+round(s.turn)+' N·m':'離脱後　バッグの自由振動';
+      loadTable.textContent=s.length?'床反力　合計 '+round(s.ground[1]+s.ground[4])+' N（鉛直）':'離脱後　バッグの自由振動';
+      floorMap(s);
+      readout.textContent='拳の最大偏差 '+fmt(1000*r.deviation)+' mm　'+(s.ground?'鉛直　右 '+round(s.ground[1])+' N　左 '+round(s.ground[4])+' N':'離脱後');
+
       live.textContent=s.length?'活動 '+round(100*s.active[pick])+'%　筋腱長 '+fmt(1000*s.length[pick])+' mm　張力 '+round(s.tension[pick])+' N':'離脱後の筋活動は計算対象外です。';
     }
     function jump(time){pause();paint(time)}
@@ -324,18 +390,77 @@
       }
       frame=requestAnimationFrame(step);
     }
+    function floorMap(s){
+      const ctx=padMap.getContext('2d');
+      ctx.fillStyle='#142c41';ctx.fillRect(0,0,536,226);
+      ctx.lineWidth=1;ctx.strokeStyle='#375267';
+      for(let j=0;j<13;j++){
+        ctx.beginPath();ctx.moveTo(j*44,0);ctx.lineTo(j*44,226);
+        ctx.moveTo(0,j*44);ctx.lineTo(536,j*44);ctx.stroke();
+      }
+      padReadout.replaceChildren();
+      if(!s.pads){el('div',padReadout,'離脱後の接地は計算対象外');return}
+      const center=m.leg*.045;
+      const project=(x,z)=>[268+370*x/m.leg,113-314*(z-center)/m.leg];
+      const circle=(x,y,r,color)=>{
+        ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+      };
+      for(let side=0;side<2;side++){
+        const name=side?'左':'右',color=side?'#ffbd78':'#78f4db',p=I.pressure(s,side);
+        const [fx,fy,fz]=s.ground.slice(side*3,side*3+3);
+        const col=group(padReadout,'footSide');
+        el('b',col,name+'　'+p.count+'/6 点　'+(p.slide?'滑り':p.count?'接地':'浮き'));
+        el('div',col,'鉛直 '+round(fy)+' N');
+        el('div',col,'横 '+round(fx)+'　前 '+round(fz)+' N');
+        for(let i=6*side;i<6*side+6;i++){
+          const [x,,z,,load,,slip]=s.pads[i], [a,b]=project(x,z);
+          const radius=max(3,Math.sqrt(load)*1.28);
+          circle(a,b,radius+2,slip?'#ff5151':'#162c3b');
+          circle(a,b,radius,load?color:'#677888');
+        }
+        if(!p.count)continue;
+        const [x,y]=project(p.x,p.z);
+        ctx.lineWidth=3;ctx.strokeStyle='white';ctx.beginPath();
+        ctx.moveTo(x-9,y);ctx.lineTo(x+9,y);ctx.moveTo(x,y-9);ctx.lineTo(x,y+9);ctx.stroke();
+        ctx.fillStyle=color;ctx.font='bold 20px sans-serif';
+        ctx.fillText(name+' '+round(p.y)+' N',side?393:22,side?42:197);
+      }
+    }
+    function download(data,key){
+      const name='AltSpice-3D-'+(cfg.straight?'Straight':'Free')+'-'+key+'.csv';
+      save(new Blob(['\ufeff'+data.map(a=>a.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),name);
+    }
+    function summary(){
+      const data=[['ID','筋','最初の接触基準・指令開始 ms','指令持続 ms','指令振幅 %','張力最大 ms','最大張力 N','仕事 J','初期長 mm','最短 mm','最長 mm','短縮区間 ms / 変化 mm','伸長区間 ms / 変化 mm']];
+      for(const row of rows){
+        const {j,label,work,spans,on,peak,lead}=row,u=m.muscles[j],best=r.samples[peak];
+        const lengths=r.samples.filter(s=>s.length).map(s=>s.length[j]*1000);
+        const periods=sign=>spans.filter(p=>sign*p.mm>0).map(p=>'［'+relative(p.start)+' ～ '+relative(p.end)+'］ '+fmt(p.mm,3)).join('　');
+        const live=lead[2]>0&&on<r.exit;
+        data.push([u.id,label,live?relative(on):'',live?fmt(lead[1]*1000):'',live?fmt(lead[2]*100,2):0,
+          live?relative(best.t):'',fmt(best.tension[j]),fmt(work,4),fmt(lengths[0],2),fmt(min(...lengths),2),fmt(max(...lengths),2),periods(-1),periods(1)]);
+      }
+      download(data,'104');
+    }
     function csv(){
-      const data=[['初接触基準 ms','力 N','入力 W','へこみ mm','振れ mm','骨盤前後 mm','骨盤 °','体幹 °','肩 °','肘 °','床推力 N','床回旋 N·m',
-        ...joint.flatMap(k=>['軸力 N','せん断 N','曲げ N·m','垂直応力 MPa'].map(u=>k+u)),
+      const data=[['初接触基準 ms','力 N','入力 W','へこみ mm','振れ mm',
+        ...m.nodes.map((n,i)=>n.key+(i<3?' mm':' deg')),
+        ...['右','左'].flatMap(k=>['横','鉛直','前'].map(u=>k+'床反力'+u+' N')),
+        ...['拳','重心'].flatMap(k=>['X','Y','Z'].map(u=>k+u+' mm')),
+        ...m.pads.flatMap((p,i)=>['X mm','Y mm','Z mm','Fx N','Fy N','Fz N','滑り'].map(u=>p.s+(i%6+1)+u)),
+        ...joint.flatMap(k=>['軸力 N','せん断 N','曲げ N·m','ねじり N·m','垂直応力 MPa'].map(u=>k+u)),
         ...m.muscles.flatMap(a=>['指令','活動','筋腱長 mm','張力 N'].map(k=>a.label+k))]];
       for(const s of r.samples){
-        const row=[(s.t-r.hit)*1000,s.force,s.watts,s.dent*1000,s.x*1000,...s.q.map((n,j)=>j?180*n/Math.PI:n*1000),s.ground,s.turn];
-        for(const key of joint)for(const k of ['axial','shear','moment','stress'])row.push(s.force*r.frame.loads[key][k]);
+        const row=[(s.t-r.hit)*1000,s.force,s.watts,s.dent*1000,s.x*1000,...s.q.map((n,j)=>j<3?1000*n:180*n/Math.PI),
+          ...(s.ground||Array(6)),...s.hand.slice(0,3).map(x=>1000*x),...(s.com?s.com.map(x=>1000*x):Array(3))];
+        if(s.pads)for(const p of s.pads)row.push(...p.map((x,i)=>i<3?x*1000:x));
+        else row.push(...Array(m.pads.length*7));
+        for(const key of joint)for(const k of ['axial','shear','moment','torsion','stress'])row.push(s.force*r.frame.loads[key][k]);
         r.plan.forEach(([on,d,a],j)=>row.push(...s.active?[a*max(0,min(1,(s.t-on)/.016,(on+d-s.t)/.016)),s.active[j],1000*s.length[j],s.tension[j]]:['','','','']));
         data.push(row.map(x=>typeof x==='number'?+x.toFixed(6):''));
       }
-      save(new Blob(['\ufeff'+data.map(a=>a.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),'AltSpice-Impact.csv');
+      download(data,'Series');
     }
-    return {build,show,stop,pause};
+    return {build,show,stop,pause,mode};
   };
 })(AltSolid.anatomy);
