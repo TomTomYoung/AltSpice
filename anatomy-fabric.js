@@ -251,13 +251,16 @@
       const p=nodes[i],k=p.index;p.x=xyz[k];p.y=xyz[k+1];p.z=xyz[k+2];
     }
     const sim=cloth.sim;
-    sim.samples.forEach(({i},j)=>{
+    // The renderer may sample the same 60 Hz cloth step many times
+    // during slow motion. Feed corrections back once per solver step.
+    if(cloth.correctedTick!==sim.ticks)sim.samples.forEach(({i},j)=>{
       if(!sim.mass[j])return;
       for(let a=0;a<3;a++){
         const k=3*j+a,delta=.62*(xyz[3*i+a]-sim.x[k]);
         sim.x[k]+=delta;sim.prev[k]+=delta*.93;
       }
     });
+    cloth.correctedTick=sim.ticks;
     S.fieldNormals(skirt.mesh);skirt.mesh.computeBoundingBox();
     body.fabric={...measure(state),before:before.maxStrain,initial:initial.count,deep:residual.deep,
       inside:residual.count,bodyHits,self,layers,remSelf,remLayers,points:size-N,threshold,gap};

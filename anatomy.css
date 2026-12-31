@@ -369,3 +369,49 @@ dialog>button{display:block;width:100%;margin:8px 0;padding:11px;text-align:left
 #powerTrace{display:block;width:100%;height:37px;background:linear-gradient(transparent 48%,#d5e4e5 50%,transparent 52%);margin-block:3px}
 #powerPeak{font-size:11px;width:100%;padding:4px;margin-block:5px}
 #powerLegend{color:#556c74}
+
+/* Bag analysis uses the node column for the active load case. */
+.bagMode #library,.bagMode #browse,.bagMode #drawing{display:none}
+#impactSide{display:none;overflow:auto;background:white;padding:16px}
+@media(min-width:1101px){
+  .bagMode main{grid-template-columns:clamp(246px,20vw,306px) minmax(0,1fr) clamp(368px,30vw,470px)}
+  #impactSide{display:block}
+}
+.bagEnter{display:block;width:100%;background:#e7f6f3;color:#09685f;border-color:#acd9d0;padding:8px 2px;margin:4px 0 8px;font-size:12px}
+.bagHub,.bagAux{font:12px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums;min-width:0}
+.bagHub button,.bagAux button{font-size:12px;padding:5px 7px}
+.bagLine,.bagLegend,.bagMetric,.bagSetting{display:flex;align-items:center;gap:4px}
+.bagLine{justify-content:space-between;margin:5px 0}
+.bagLine button{flex:1}
+.bagClock{margin-left:auto;font:600 15px var(--mono);min-width:106px;text-align:right;color:#006b61}
+.bagHub .bagEvents button{padding:5px 2px;font-size:11px}
+.bagNow{color:#effffd;background:#183749;text-align:center;padding:7px 2px;border-radius:5px;white-space:nowrap;font-size:11px}
+.bagLegend{margin:10px 0 1px;gap:12px}
+.bagLegend strong{margin-right:auto;font-size:13px}
+.bagLegend b:first-of-type,.bagDetail .shorten{color:#067366}
+.bagLegend b:last-of-type,.bagDetail .stretch{color:#ad4c22}
+.bagLegend b:before{content:'';display:inline-block;width:9px;height:9px;margin-right:5px;background:currentColor}
+.bagHub small,.bagAux small{display:block;color:#526f7c;font-size:11px;line-height:1.55}
+.bagTracks,.bagGraph,.bagTrack{position:relative;margin:4px 0;background:#f0f6f7}
+.bagTracks{background:none}
+.bagRow{display:grid;grid-template-columns:106px 1fr 39px;align-items:center;gap:5px}
+.bagRow button,.bagDetail button{padding:3px 2px;text-align:left;font-size:11.5px;background:transparent;border:0;white-space:normal}
+.bagRow button:last-child{text-align:right;font:12px var(--mono);padding:3px 0}
+.bagTrack canvas,.bagGraph canvas{width:100%;display:block;height:18px;cursor:crosshair}
+.bagGraph canvas{height:71px}
+.bagGraph:after,.bagTrack:after{content:'';display:block;position:absolute;top:-1px;bottom:-1px;left:var(--cursor);width:2px;background:#13283b;pointer-events:none}
+.bagDetail{background:#eef6f6;padding:9px 11px;margin:7px 0;border-left:3px solid #218e85}
+.bagDetail button{display:block;width:100%;font-size:12px}
+.bagDetail small{margin-bottom:5px}
+.bagHub progress{accent-color:var(--teal);width:100%}
+.bagSetting{flex-wrap:wrap;justify-content:space-between;margin:8px 0}
+.bagSetting input{height:13px}
+.bagMetric{border:0;border-bottom:1px solid #dbe6ea;padding:4px 0;width:100%;font-size:12px;justify-content:space-between}
+button.bagMetric{color:#057066;padding:4px 0}
+.bagGrid{display:grid;grid-template-columns:auto 1fr 1.25fr 1.24fr;text-align:right;row-gap:3px;margin-bottom:8px}
+.bagGrid b{font-size:10.5px;color:#526c79}
+.bagGrid strong,.bagGrid b:first-child{text-align:left}
+.bagLoads{background:#eaf3f4;padding:5px;margin:6px 0}
+.bagAux .bagLine button{font-size:11px;padding:5px 2px}
+@media(max-width:1100px){.bagAux{margin-top:15px;border-top:1px solid #ccdfe2;padding:14px 0}}
+@media(max-width:360px){.bagNow{font-size:10px}.bagHub .bagLine button{font-size:10px}.bagRow{grid-template-columns:95px 1fr 34px}}
