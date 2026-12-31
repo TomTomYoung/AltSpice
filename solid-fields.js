@@ -8,8 +8,8 @@
   const mix=(x,y,t)=>x+(y-x)*t;
   const clamp=x=>Math.max(0,Math.min(1,x));
   const xyz=[0,1,2];
-  function fieldMesh({ops,step,holes}){
-    check(Array.isArray(ops)&&ops.length&&ops.length<=70&&step>=.055&&step<=12,'合成形状の定義を確認してください。');
+  function fieldMesh({ops,step,holes,sample}){
+    check(Array.isArray(ops)&&(ops.length||sample)&&ops.length<=70&&step>=.055&&step<=12,'合成形状の定義を確認してください。');
     const low=[Infinity,Infinity,Infinity],high=low.map(x=>-x);
     const terms=ops.map(o=>{
       check(Array.isArray(o)&&o.length===14&&o.every(Number.isFinite));
@@ -25,6 +25,7 @@
       }
       return {cut,k,a,r,b,s,l,h};
     });
+    if(sample)for(const i of xyz){low[i]=sample.low[i];high[i]=sample.high[i]}
     const dims=low.map((x,i)=>Math.ceil((high[i]-x)/step)+2);
     const symmetric=Math.abs(low[0]+high[0])<1e-6;
     if(symmetric){
@@ -54,6 +55,11 @@
           f[i]=cut?-val:val;
         }
       }
+    }
+    if(sample){
+      let i=0;
+      for(let z=0;z<nz;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)
+        f[i++]=sample.at(low[0]+step*x,low[1]+step*y,low[2]+step*z);
     }
     // One crossing per grid edge. Trace loops on the six faces of each cell.
     // On a checkerboard face, both neighbouring cells pair around negative corners.
@@ -147,7 +153,7 @@
         link[a]+=link[b];link[b]=a;pieces--;
       }
       check(pieces===1&&link.length-indices.length/6===2-2*holes,
-        'この組み合わせでは骨が分離するか、孔の数が変わります。寸法を調整してください。');
+        'この組み合わせでは部品が分離するか、孔の数が変わります。寸法を調整してください。');
     }
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setIndex(indices);
@@ -223,7 +229,7 @@
       const mid=bell(y,39,13)*ramp(z,58,86),lower=ramp(30-y,0,22);
       const bridge=bell(x,11,9)*ramp(y,49,69);
       return [x+bridge*1.8-2.6*mid*bell(x,35,16),
-        y+mid*1.8+(y<10?(10-y)*.44:0),
+        y+mid*1.8+7*ramp(38-y,0,33),
         z+3*lower*ramp(z,48,79)-mid*4-bridge*5];
     };
     if(part==='zygomatic')return (x,y,z)=>{
@@ -237,7 +243,7 @@
       const lat=Math.abs(x),chin=ramp(z,48,83);
       const angle=bell(z,28,14)*bell(y,0,18);
       return [x*(1-.17*chin+.025*angle),y+3*bell(lat,31,13)*chin-3*angle
-        +(y< -17?(-17-y)*.42:0),z-chin*(4+2.5*bell(y,-8,5))-4*angle];
+        +(y< -17?(-17-y)*.42:0)-ramp(39-y,0,31)*(11+9*ramp(76-z,0,39)),z-chin*(4+2.5*bell(y,-8,5))-4*angle];
     };
   }
   function shapeSections(row,recipe,matrix){
@@ -312,7 +318,7 @@
         const t=clamp((bounds.max.y-y)/extent)*128;
         const k=Math.min(127,Math.floor(t)),u=t-k;
         const lo=map[k],hi=map[k+1],v=j=>mix(lo[j],hi[j],u);
-        const cx=v(2),cz=v(3),x=(X-cx)*v(0),z=(Z-cz)*v(1);
+        const cx=recipe.face?.part==='jaw'?0:v(2),cz=v(3),x=(X-cx)*v(0),z=(Z-cz)*v(1);
         return [cx+v(4)+v(7)*x+v(6)*z,y+v(8),cz+v(5)+v(7)*z-v(6)*x];
       }
       if(detail)check(Number.isFinite(detail.scale)&&detail.scale>0&&detail.scale<10&&
@@ -327,6 +333,15 @@
         mapPoint=(x,y,z)=>{
           const [a,b,c]=warp(cx+x/k,cy+y/k,cz+z/k);
           return basis((a-cx)*k,(b-cy)*k,(c-cz)*k);
+        };
+      }
+      // The neck coordinates are already in the contoured jaw. Use the same
+      // section scaling and twist as the alveolar process to move the socket.
+      if(['jaw','maxilla'].includes(recipe.face?.part)){
+        const local=matrix.clone().invert(),scale=detail?.scale||1;
+        row.socket=point=>{
+          const q=point.clone().applyMatrix4(matrix).applyMatrix4(inverse).divideScalar(scale);
+          return basis(q.x,q.y,q.z).applyMatrix4(local);
         };
       }
       for(let i=0;i<a.count;i++){

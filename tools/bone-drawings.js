@@ -3,7 +3,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 global.THREE=vm.runInThisContext(fs.readFileSync(require.resolve('../three.r160.js'),'utf8')+';THREE');
 for(const f of ['cad-geometry','cad-io','solid-core','solid-cut','solid-params','solid-export','solid-drawing','solid-sections',
-  'solid-fields','solid-muscle','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
+  'solid-fields','solid-teeth','solid-muscle','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
 const S=AltSolid,C=AltCAD,A=S.anatomy;
 const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 // Minimal XML output for the CAD renderer, without a browser or network dependencies.
@@ -19,7 +19,8 @@ global.document={createElementNS(ns,tag){
 }};
 const project=A.defaults(),model=A.build(project);
 const muscles=process.argv.includes('--muscles');
-const bones=model.rows.filter(r=>r.p.kind===(muscles?'muscle':'bone'));
+const teeth=process.argv.includes('--teeth');
+const bones=model.rows.filter(r=>r.p.kind===(teeth?'tooth':muscles?'muscle':'bone'));
 const records=[],report=[];
 const save=(file,content)=>fs.writeFileSync(file,content,{flag:'wx'});
 fs.mkdirSync('CAD');fs.mkdirSync('SVG');
@@ -31,7 +32,9 @@ for(const [i,r] of bones.entries()){
     const sheet=S.drawing([row]);
     row.g.dispose();
     const data=JSON.stringify(sheet);
-    if(muscles){
+    if(teeth){
+      assert.deepEqual(A.readToothSheet(JSON.parse(data),p),{});
+    }else if(muscles){
       const {anchors,muscle}=A.readMuscleSheet(JSON.parse(data),p);
       for(const [k] of p.muscleSpecs.slice(4))assert.equal(muscle[k],p.muscle.params[k]);
       for(const [i,a] of anchors.entries()){
@@ -46,14 +49,14 @@ for(const [i,r] of bones.entries()){
     assert(svg.includes('形状設定')&&!/NaN|Infinity/.test(svg));
     save('CAD/'+name+'.cad.json',data);save('SVG/'+name+'.svg',svg);
     records.push({id:p.id,name:p.name,region:p.region,file:name,
-      parameters:(p.shapeSpecs||p.muscleSpecs).length,landmarks:r.landmarks?.map(m=>m.name)||[],
-      holes:p.sculpt?.field.holes,attachments:p.attachments,mode:p.muscle?.name,design:p.muscle?.params});
+      parameters:(p.shapeSpecs||p.muscleSpecs||p.toothSpecs).length,landmarks:r.landmarks?.map(m=>m.name)||[],
+      holes:p.sculpt?.field.holes,attachments:p.attachments,mode:p.muscle?.name,design:p.muscle?.params||p.tooth?.params});
     if((i+1)%20===0)console.log(i+1,p.name);
   }catch(e){report.push(name);console.error(name,e.message)}
 }
 assert.deepEqual(report,[]);
-assert.equal(records.length,muscles?104:206);
-const type=muscles?'筋':'骨';
+assert.equal(records.length,teeth?32:muscles?104:206);
+const type=teeth?'歯':muscles?'筋':'骨';
 save('Anatomy.json',JSON.stringify(project,null,2));
 save('catalog.json',JSON.stringify(records,null,2));
 const links=records.map(q=>'<button data-file="'+q.file+'"><small>'+q.file.slice(0,3)+'</small> '+esc(q.name)+
@@ -79,7 +82,7 @@ img{display:block;width:100%;background:white;box-shadow:0 2px 10px #21465814}fo
 <section><div class="bar"><strong></strong><a id="svg" target="_blank">SVG を拡大</a><a id="cad" download>CAD JSON</a></div>
 <img alt="選択中の${type}部品図"><p id="info"></p>
 <footer>右端の数は${type}ごとの形状設定数です。A3 横・寸法単位 mm。図面は標準姿勢の作図用模式形状です。医療用の測定値ではありません。<br>
-CAD JSON を AltSpice「製図」で開いて設定値の文字を変更し、保存します。「人体設計 → ${type}形状」で同じ${type}を選び「図面から反映」で読み込めます。<br>
+CAD JSON を AltSpice「製図」で開いて設定値の文字を変更し、保存します。「人体設計 → ${teeth?'歯列':type+'形状'}」で同じ${type}を選び「図面から反映」で読み込めます。<br>
 全身寸法、姿勢、断面の原図は別設定です。初期の全身設計は <a style="background:none;color:#06685d;padding:0" download href="Anatomy.json">Anatomy.json</a> に収録しました。</footer></section></main>
 <script>
 const rows=${JSON.stringify(records)},buttons=Array.from(document.querySelectorAll('button')),q=s=>document.querySelector(s);

@@ -35,7 +35,8 @@
   function scene(){
     const r=current();
     $('title').textContent=r.p.name;
-    $('tag').textContent=r.p.kind==='bone'?'骨':'筋';
+    $('tag').textContent=r.p.tooth?'歯':r.p.kind==='bone'?'骨':'筋';
+    refreshBite();
     $('length').textContent=one(r.length)+' mm';
     $('width').textContent=one(Math.max(...r.profile.map(a=>a[1])))+' mm';
     refreshSkull();
@@ -59,7 +60,7 @@
     const muscle=tab==='muscle'&&!!r.muscle;
     if(muscle)refreshMuscle();
     view.update(model,selected,layer,focused,tab==='bone'||(muscle&&muscleMode!=='bones'),outline,
-      muscle&&muscleMode!=='shell',tab==='skull');
+      muscle&&muscleMode!=='shell',tab==='skull',tab==='teeth'&&dentalView);
     diagram();
     sync();
   }
@@ -69,7 +70,8 @@
     const isFirst=!host.children.length;
     host.replaceChildren();
     const groups=new Map();
-    const sorted=[...model.rows].sort((a,b)=>(a.p.kind===b.p.kind?0:a.p.kind==='bone'?-1:1));
+    const order={bone:0,muscle:1,tooth:2};
+    const sorted=[...model.rows].sort((a,b)=>order[a.p.kind]-order[b.p.kind]);
     for(const {p} of sorted) {
       if(filter!=='all' && filter!==p.kind)continue;
       if(q && !(p.name+p.region+p.id).replace(/\s/g,'').toLowerCase().includes(q))continue;
@@ -101,13 +103,18 @@
     selected=id;station=0;
     const p=current().p;
     if((layer==='split'&&p.side==='R'&&p.kind==='muscle') ||
-      (['bone','muscle'].includes(layer)&&layer!==p.kind))layer='both';
+      (['bone','muscle'].includes(layer)&&layer!==p.kind&&!(layer==='bone'&&p.tooth)))layer='both';
     if(!$('tree').querySelector('[data-id="'+id+'"]')){
       $('search').value='';filter='all';tree();
     }
     $('library').classList.remove('visible');
     locate();
-    const mismatch=tab==='skull'?!A.skullBone(p):['bone','muscle'].includes(tab)&&tab!==p.kind;
+    if(p.tooth){
+      if(dentalView==='upper'&&!p.tooth.upper)setDentalView('lower');
+      else if(dentalView==='lower'&&p.tooth.upper)setDentalView('upper');
+      return switchTab('teeth');
+    }
+    const mismatch=tab==='teeth'?true:tab==='skull'?!A.skullBone(p):['bone','muscle'].includes(tab)&&tab!==p.kind;
     switchTab(mismatch?'size':tab);
     if(!['bone','muscle','skull'].includes(tab))note(p.kind==='muscle'?'「筋形状」で起始・停止、筋腹、腱と線維を編集できます。':'「骨形状」でこの骨の形を編集できます。');
   }
@@ -115,7 +122,7 @@
     focused=false;view.fit();layer=mode;
     const p=current().p;
     if(mode==='bone'&&p.kind==='muscle')selected=p.path[0].on;
-    if(mode==='muscle'&&p.kind==='bone')selected=model.rows.find(r=>r.p.path.some(a=>a.on===p.id))?.p.id||'Lbiceps';
+    if(mode==='muscle'&&p.kind!=='muscle')selected=model.rows.find(r=>r.p.path.some(a=>a.on===p.id))?.p.id||'Lbiceps';
     if(mode==='split' && p.kind==='muscle'&&p.side==='R')selected='L'+selected.slice(1);
     choose(selected);
   }
@@ -132,7 +139,12 @@
       const nextModel=A.build(next), old=doc;
       doc=next;model=nextModel;
       if(!live)remember(old);
-      scene();note('組立と断面図を更新しました。');
+      scene();
+      if(tab==='teeth'){
+        const pair=lastBite.pairs.find(q=>[q.a,q.b].includes(current().p.tooth.number));
+        const result=pair?pair.a+' × '+pair.b+'　'+pair.gap.toFixed(2)+' mm':'対合歯なし';
+        note(result+'　／　全体の干渉 '+lastBite.overlaps.length+' 組',lastBite.overlaps.length>0);
+      }else note('組立と断面図を更新しました。');
       return true;
     }catch(e){
       note(e.message,true);
@@ -147,7 +159,12 @@
   $('undo').onclick=()=>restore(back,forward);
   $('redo').onclick=()=>restore(forward,back);
   function switchTab(target){
+    if(tab==='teeth'&&target!=='teeth'){focused=false;view.front()}
     if(tab==='skull'&&target!=='skull'){focused=false;view.fit()}
+    if(target==='teeth'&&tab!=='teeth'){
+      setDentalView('jaws');tab=target;
+      if(!current().p.tooth)return choose('tooth16');
+    }
     if(target==='skull'&&tab!=='skull'){
       focused=true;view.front();tab='skull';
       if(!A.skullBone(current().p))return choose('frontal');
@@ -161,12 +178,13 @@
       if(current().p.kind!=='bone')return choose('Lfemur');
     }
     tab=target;editor.scrollTop=0;renderPanel();scene();
+    if(tab==='teeth')note('歯番号で選択 · 緑は近接、赤は干渉。歯冠の上下間隔を表示します。');
     if(tab==='skull')note('「側面」で額と後頭部、「上面」で左右の幅を確認できます。');
     if(tab==='muscle')note('代表線維束を赤、腱と腱膜を象牙色で表示します。');
     if(tab==='bone')note('骨形状の変更は、組立と筋の付着点にも反映されます。');
   }
   all('[data-tab]').forEach(b=>b.onclick=()=>{
-    if(b.dataset.tab==='skull'&&!focused){focused=true;view.fit()}
+    if(['skull','teeth'].includes(b.dataset.tab)&&!focused){focused=true;view.fit()}
     switchTab(b.dataset.tab);
   });
   all('[data-layer]').forEach(b=>b.onclick=()=>setLayer(b.dataset.layer));
@@ -183,7 +201,7 @@
   function diagram(){
     const host=$('drawing'),r=current();
     host.replaceChildren();host.classList.toggle('open',tab==='draft');
-    if(tab==='pose'||tab==='links'||tab==='bone'||tab==='muscle'||tab==='skull')return;
+    if(r.p.tooth||tab==='pose'||tab==='links'||tab==='bone'||tab==='muscle'||tab==='skull')return;
     const lead=el('div',host,'展開図　幅・厚さ','subhead');
     button(lead,tab==='draft'?'三面図を開く':'断面を編集',()=>tab==='draft'?showSheet():switchTab('draft'));
     const svg=C.svg('svg',{viewBox:'0 0 300 142','aria-label':'経路に沿った幅と厚さの分布'});
@@ -271,6 +289,12 @@
   }
   const edit=d=>d.edits[selected]??={};
   function draft(){
+    if(current().p.tooth){
+      el('h3',panel,'歯軸を通る縦断面と歯冠等高線');
+      button(panel,'部品図を開く',showSheet);
+      button(panel,'歯列で調整',()=>switchTab('teeth'));
+      return;
+    }
     const p=current().p;
     heading('断面の作図寸法','標準断面に戻す',d=>{delete edit(d).profile;station=0});
     button(panel,'原図を保存',()=>save(json(S.sectionSheet(current())),'Sections-'+selected+'.cad.json'));
@@ -336,7 +360,17 @@
     }
     el('h3',panel,'基準座標の親子関係');
     el('p',panel,chain.join(' → '));
+    if(p.tooth){
+      el('h3',panel,'植立する骨');
+      button(panel,model.parts.get(p.tooth.parent).p.name,()=>choose(p.tooth.parent));
+      return;
+    }
     if(p.kind==='bone'){
+      const teeth=model.rows.filter(r=>r.p.tooth?.parent===p.id);
+      if(teeth.length){
+        el('h3',panel,'歯列');
+        for(const r of teeth)button(panel,r.p.tooth.number,()=>choose(r.p.id));
+      }
       el('h3',panel,'この骨に付く筋');
       const children=model.rows.filter(r=>r.p.path.some(a=>a.on===selected));
       for(const {p:q} of children)button(panel,q.name,()=>choose(q.id));
@@ -486,6 +520,163 @@
     $('bellyChange').textContent='標準比 '+one(m.belly/m.restBelly*100)+' %　筋腹断面 '+one(m.peak.w)+' × '+one(m.peak.h)+' mm';
     all('[data-muscle-view]').forEach(b=>b.setAttribute('aria-pressed',focused&&b.dataset.muscleView===muscleMode));
   }
+  let dentalView='jaws',lastBite,lastModel;
+  function setDentalView(mode){
+    dentalView=mode;focused=true;
+    const opening=doc.values.opening||0;
+    view.orient(mode==='single'?12:0,mode==='upper'?-89.999:mode==='lower'?89.999-opening:mode==='single'?27:0);
+  }
+  function teethPanel(){
+    const {p}=current(),{tooth}=p;
+    const modes=el('div',panel,null,'seg modes');
+    for(const [key,label] of [['jaws','上下顎'],['arches','歯列のみ'],['upper','上顎'],['lower','下顎'],['single','単歯']]){
+      const b=button(modes,label,()=>{
+        setDentalView(key);
+        if((key==='upper'&&!tooth.upper)||(key==='lower'&&tooth.upper))choose('tooth'+(50-10*Math.floor(tooth.number/10)+tooth.number%10));
+        else scene();
+      },'');
+      b.dataset.dental=key;
+    }
+    const header=el('div',panel,null,'archTitle');
+    el('span',header,'右');el('span',header,'永久歯 32 本　上顎 ／ 下顎');el('span',header,'左');
+    const grid=el('div',panel,null,'odontogram');
+    for(const q of [1,2,4,3])for(let j=1;j<=8;j++){
+      const n=q*10+(q===1||q===4?9-j:j),id='tooth'+n;
+      const b=button(grid,n,()=>{focused=true;choose(id)},'');
+      b.dataset.fdi=n;b.title=model.parts.get(id).p.name;
+      b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',id===selected);
+    }
+    const tools=el('div',panel,null,'shapeActions sheetActions');
+    button(tools,'部品図を開く',showSheet,'').id='openToothSheet';
+    const input=el('input',tools);
+    input.type='file';input.hidden=true;input.id='toothCAD';input.accept='.json';
+    button(tools,'図面から反映',()=>input.click(),'');
+    input.onchange=async()=>{
+      const f=input.files[0];input.value='';
+      if(!f)return;
+      try{
+        C.check(f.size<16e6,'16 MB 未満の部品図を選んでください。');
+        const tooth=A.readToothSheet(JSON.parse(await f.text()),p);
+        C.check(selected===p.id,'選択した歯が変わりました。');
+        if(apply(d=>edit(d).tooth=tooth)){renderPanel();note('この歯の設定値を取り込みました。')}
+      }catch(e){note(e.message,true)}
+    };
+    const info=el('div',panel,null,'biteBox');
+    const canvas=el('canvas',info);
+    canvas.id='biteMap';canvas.setAttribute('aria-label','頭蓋座標で上から見た咬合近接図');
+    canvas.title='位置を選んで歯を表示';
+    canvas.onclick=e=>{
+      const r=canvas.getBoundingClientRect(),o=lastBite;
+      const j=Math.floor((e.clientX-r.x)*o.w/r.width)+Math.floor((e.clientY-r.y)*o.h/r.height)*o.w;
+      const n=(tooth.upper?o.top:o.bottom).id[j]||o.top.id[j]||o.bottom.id[j];
+      if(n){focused=true;choose('tooth'+n)}
+    };
+    const readout=el('div',info);
+    el('strong',readout,'最小隙間');
+    el('b',readout).id='gap';
+    el('span',readout,null,'contact').id='nearCount';
+    el('span',readout,null,'overlap').id='interfereCount';
+    button(readout,'咬合図を拡大',showContacts,'').id='inspectBite';
+    el('div',panel,null,'pairList').id='pairs';
+    heading('下顎の位置','閉じる',d=>{for(const [k,,v] of S.teeth.motion)d.values[k]=v});
+    const form=el('div',panel,null,'shapeFields biteForm');
+    for(const [key,label,def,lo,hi,unit,inc] of S.teeth.motion)
+      control(form,label,doc.values[key]??def,lo,hi,inc,unit,(d,v)=>d.values[key]=v,'jaw-'+key);
+    const actions=el('div',panel,null,'shapeActions');
+    button(actions,'15° 開く',()=>{if(apply(d=>{d.values.opening=15;d.values.lift=0}))renderPanel()},'').id='openJaw';
+    button(actions,'初接触に合わせる',()=>{
+      const y=+(lastBite.min+(doc.values.lift||0)).toFixed(2);
+      if(apply(d=>d.values.lift=y))renderPanel();
+    },'').id='firstBite';
+    heading(tooth.number+' の形状','この歯を戻す',d=>{delete edit(d).tooth});
+    let group;
+    for(const [key,label,,lo,hi,unit] of p.toothSpecs){
+      const title={width:'歯冠',c0:'咬頭と溝',edge:'切縁と隆線',r0:'歯根',seat:'植立位置と角度'}[key];
+      if(title){
+        el('div',panel,title,'muscleGroup');group=el('div',panel,null,'shapeFields biteForm');
+      }
+      control(group,label,tooth.params[key],lo,hi,unit==='%'?1:.05,unit||'mm',
+        (d,v)=>(edit(d).tooth??={})[key]=v,'tooth-'+key);
+    }
+    el('p',panel,'咬頭高は歯冠の基準面から測ります。図面と設定値は頭部倍率を掛ける前の寸法です。');
+    el('p',panel,'上顎下面と下顎上面の上下間隔を頭蓋座標で集計。−0.03〜0.12 mm を近接、それ未満を干渉とします。初接触は下顎の上下移動だけで最小隙間を 0 に近づけます。咬合力や横方向の衝突を求める機能はありません。');
+    refreshBite();
+  }
+  function showContacts(){
+    const o=lastBite,canvas=$('contactField'),ctx=canvas.getContext('2d'),rows=$('antagonists');
+    canvas.width=o.w;canvas.height=o.h;
+    const img=ctx.createImageData(o.w,o.h),label=$('probe');
+    const colors=[[255,88,92],[42,235,166],[255,205,91],[94,185,243],[115,144,175],[52,77,102]];
+    for(let i=0;i<o.gaps.length;i++){
+      const g=o.gaps[i];
+      if(!o.top.id[i]&&!o.bottom.id[i])continue;
+      const rgb=colors[g<-.03?0:g<=.12?1:g<=.5?2:g<=1?3:Number.isFinite(g)?4:5];
+      img.data.set(rgb,i*4);img.data[i*4+3]=255;
+    }
+    const buttons=new Map();
+    function probe(x,y,lock=false){
+      const j=x+y*o.w,a=o.top.id[j],b=o.bottom.id[j],g=o.gaps[j],key=a*100+b;
+      const msg=a&&b?'上下間隔 '+g.toFixed(2)+' mm':'対向なし';
+      label.textContent='上 '+(a||'—')+'　下 '+(b||'—')+'　'+msg;
+      for(const [id,row] of buttons)row.setAttribute('aria-pressed',id===key);
+      ctx.putImageData(img,0,0);
+      if(!lock&&!a&&!b)return;
+      ctx.lineWidth=2;ctx.strokeStyle='white';
+      ctx.beginPath();ctx.arc(x,y,11,0,Math.PI*2);ctx.stroke();
+    }
+    rows.replaceChildren();
+    for(const p of o.pairs){
+      const b=button(rows,p.a+' × '+p.b,()=>probe(p.x,p.y,true),o.classify(p.gap));
+      el('span',b,p.gap.toFixed(2)+' mm');buttons.set(p.a*100+p.b,b);
+    }
+    const pick=e=>{
+      const r=canvas.getBoundingClientRect();
+      probe(Math.floor((e.clientX-r.x)*o.w/r.width),Math.floor((e.clientY-r.y)*o.h/r.height));
+    };
+    canvas.onpointermove=canvas.onpointerdown=pick;
+    const n=current().p.tooth.number,p=o.pairs.find(q=>q.a===n||q.b===n)||o.pairs[0];
+    if(p)probe(p.x,p.y,true);else probe(0,0);
+    $('occlusal').showModal();
+  }
+  function refreshBite(){
+    if(!$('biteMap'))return;
+    if(model!==lastModel){lastBite=S.teeth.occlusion(model);lastModel=model}
+    const o=lastBite,n=current().p.tooth.number;
+    for(const b of all('[data-dental]'))b.setAttribute('aria-pressed',focused&&b.dataset.dental===dentalView);
+    const text=v=>Number.isFinite(v)?v.toFixed(2)+' mm':'投影なし';
+    $('gap').textContent=text(o.min);$('gap').className=o.classify(o.min);
+    $('nearCount').textContent='近接　'+o.contacts.length+' 組';
+    $('interfereCount').textContent='干渉　'+o.overlaps.length+' 組';
+    const lift=o.min+(doc.values.lift||0);
+    $('firstBite').disabled=lift< -4||lift>3;
+    $('firstBite').title=$('firstBite').disabled?'下顎の移動範囲外です。開口角を小さくしてください。':'上下移動で隙間を 0 に合わせる';
+    const find=(q,num)=>q.a===num||q.b===num;
+    for(const b of all('[data-fdi]')){
+      const pair=o.pairs.find(q=>find(q,+b.dataset.fdi));
+      b.className=o.classify(pair?.gap);
+    }
+    const pairs=$('pairs');pairs.replaceChildren();
+    el('strong',pairs,n+' の対合歯');
+    for(const q of o.pairs.filter(q=>find(q,n))){
+      const other=q.a===n?q.b:q.a;
+      button(pairs,other+'　'+text(q.gap),()=>choose('tooth'+other),o.classify(q.gap));
+    }
+    if(pairs.children.length===1)el('span',pairs,'投影の重なりなし');
+    const c=$('biteMap'),ctx=c.getContext('2d');
+    c.width=o.w;c.height=o.h;
+    const img=ctx.createImageData(o.w,o.h),colors=[[43,73,94],[105,137,155],[197,218,227],[255,190,77],[48,232,185],[255,83,90]];
+    for(let i=0;i<o.gaps.length;i++){
+      const a=o.top.id[i],b=o.bottom.id[i],g=o.gaps[i];
+      if(!a&&!b)continue;
+      const col=colors[g<-.03?5:g<=.12?4:a===n||b===n?3:a&&b?2:a?1:0];
+      img.data.set(col,i*4);img.data[i*4+3]=255;
+    }
+    ctx.putImageData(img,0,0);
+    for(const pair of [...o.contacts,...o.overlaps]){
+      ctx.fillStyle=pair.gap<-.03?'#ff525b':'#21e9b7';ctx.strokeStyle='#172b35';ctx.lineWidth=3;
+      ctx.beginPath();ctx.arc(pair.x,pair.y,11,0,Math.PI*2);ctx.fill();ctx.stroke();
+    }
+  }
   const skullSizes=new WeakMap();
   function refreshSkull(){
     if(!$('skullSize'))return;
@@ -603,7 +794,8 @@
   }
   function renderPanel(){
     panel.replaceChildren();
-    if(tab==='skull')skullPanel();
+    if(tab==='teeth')teethPanel();
+    else if(tab==='skull')skullPanel();
     else if(tab==='muscle')musclePanel();
     else if(tab==='bone')bonePanel();
     else if(tab==='links')links();
@@ -687,9 +879,12 @@
     if(e.target.tagName!=='INPUT'&&key==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
   });
   const bones=model.rows.filter(r=>r.p.kind==='bone').length;
-  $('count').textContent='骨 '+bones+' 点　筋 '+(model.rows.length-bones)+' 点';
+  const teeth=model.rows.filter(r=>r.p.tooth).length;
+  $('count').textContent='骨 '+bones+'　筋 '+(model.rows.length-bones-teeth)+'　歯 '+teeth;
   function route(){
-    if(location.hash==='#skull'){
+    if(location.hash==='#teeth'){
+      setDentalView('jaws');switchTab('teeth');
+    }else if(location.hash==='#skull'){
       focused=true;view.front();switchTab('skull');
     }else {renderPanel();scene();note()}
   }

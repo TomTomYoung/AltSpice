@@ -28,7 +28,7 @@
     ['inion','外後頭隆起',5,0,9]
   ];
   const defaults=()=>({format:'AltSpice-Anatomy-1',
-    values:Object.fromEntries([...specs,...pose,...skull].map(([k,,v])=>[k,v])), edits:{}});
+    values:Object.fromEntries([...specs,...pose,...skull,...S.teeth.motion].map(([k,,v])=>[k,v])), edits:{}});
   const spindle=[[0,.12],[.08,.3],[.23,.78],[.46,1],[.64,.91],[.83,.43],[.94,.18],[1,.12]];
   const ovoid=[[0,.12],[.09,.58],[.29,.92],[.5,1],[.71,.92],[.91,.58],[1,.12]];
   const shaft=[[0,.42],[.05,1],[.14,.73],[.32,.47],[.66,.43],[.86,.64],[.95,.99],[1,.56]];
@@ -352,6 +352,7 @@
       muscle('toeExt','短母趾伸筋',sole,[a('tars1',.32,outer),
         local(sole,-s*3*foot,-15*foot,78*foot),a('toe0_1',.06,90)],16*foot,12*foot);
     }
+    S.teeth.add(parts,frames,doc);
     const ids=new Map(parts.map(p=>[p.id,p.kind])), names=new Map(parts.map(p=>[p.id,p.name]));
     for(const key of Object.keys(doc.edits)) check(ids.has(key),'未知の編集ノードです。');
     for(const p of parts) if(p.kind==='muscle') {
@@ -364,9 +365,10 @@
   const reusable=new Map();
   function build(doc){
     const source=design(doc);
-    if(pose.some(([k,,v])=>doc.values[k]!==v)){
+    const joints=[...pose,...S.teeth.motion];
+    if(joints.some(([k,,v])=>(doc.values[k]??v)!==v)){
       const values={...doc.values};
-      for(const [k,,v] of pose)values[k]=v;
+      for(const [k,,v] of joints)values[k]=v;
       source.restFrames=design({...doc,values}).frames;
     }
     const result=S.buildSections(source,reusable);
@@ -374,7 +376,7 @@
   }
   function settings(sheet,part,kind){
     C.valid(sheet);
-    const source=sheet[kind+'Sheet'], specs=kind==='bone'?part.shapeSpecs:part.muscleSpecs;
+    const source=sheet[kind+'Sheet'], specs=kind==='tooth'?part.toothSpecs:kind==='bone'?part.shapeSpecs:part.muscleSpecs;
     check(part.kind===kind&&source?.version===1&&source.id===part.id&&sheet.unit==='mm'&&
       Array.isArray(source.fields)&&source.fields.length===specs.length,
       '選択した部品に対応する部品図の CAD JSON を指定してください。');
@@ -398,6 +400,7 @@
     const anchors=[{on:ids[0],t:start/100,angle:az},{on:ids[1],t:end/100,angle:bz}];
     return {anchors,muscle};
   }
-  const skullBone=p=>p.kind==='bone'&&p.frame==='skull'&&!/^(L|R)(malleus|incus|stapes)$/.test(p.id);
-  S.anatomy={specs,pose,skull,skullBone,defaults,design,build,readBoneSheet,readMuscleSheet};
+  const readToothSheet=(sheet,p)=>settings(sheet,p,'tooth');
+  const skullBone=p=>p.kind==='bone'&&(p.frame==='skull'||p.id==='jaw')&&!/^(L|R)(malleus|incus|stapes)$/.test(p.id);
+  S.anatomy={specs,pose,skull,skullBone,defaults,design,build,readToothSheet,readBoneSheet,readMuscleSheet};
 })(AltSolid,AltCAD);

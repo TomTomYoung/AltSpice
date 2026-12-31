@@ -85,7 +85,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         page.select_option('#boneList','Lpelvis')
         assert '閉鎖孔' in page.text_content('#labels')
         click('#fit')
-        assert page.inner_text('#measure') == '表示 258 点'
+        assert page.inner_text('#measure') == '表示 290 点'
         assert not errors, errors
         page.close()
     browser.close()

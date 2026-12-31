@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 if (!global.THREE) global.THREE=vm.runInThisContext(fs.readFileSync(require.resolve('../three.r160.js'),'utf8')+';THREE');
 for(const f of ['cad-geometry','cad-io','solid-core','solid-cut','solid-params','solid-drawing',
-    'solid-export','solid-sections','solid-fields','solid-muscle','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
+    'solid-export','solid-sections','solid-fields','solid-teeth','solid-muscle','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
 const S=AltSolid,C=AltCAD,A=S.anatomy,V=THREE.Vector3;
 const near=(a,b,eps=1e-4)=>assert.ok(Math.abs(a-b)<=eps,a+' != '+b);
 const doc=A.defaults(), base=A.build(doc);
@@ -10,12 +10,12 @@ const bones=base.rows.filter(r=>r.p.kind==='bone'), muscles=base.rows.filter(r=>
 assert.equal(bones.length,206);
 assert.equal(bones.filter(r=>['脊柱','胸郭','頭頸部'].includes(r.p.region)).length,80);
 assert.equal(muscles.length,104);
-assert.equal(base.graph.size,base.frames.size+310);
+assert.equal(base.graph.size,base.frames.size+342);
 const mirror=new V(-1,1,1);
 let asymmetry=0;
 for(const row of base.rows){
   const {p,mesh}=row;
-  if(p.side==='L'){
+  if(p.side==='L'&&!p.tooth){
     const mate=base.parts.get('R'+p.id.slice(1));
     row.points.forEach((q,i)=>{asymmetry=Math.max(asymmetry,q.clone().multiply(mirror).distanceTo(mate.points[i]))});
   }
@@ -114,7 +114,7 @@ const rows=base.rows.map(r=>({p:r.p,g:r.mesh}));
 const glb=S.glb(rows), dv=new DataView(glb.buffer);
 assert.equal(dv.getUint32(8,true),glb.byteLength);
 const payload=JSON.parse(new TextDecoder().decode(glb.slice(20,20+dv.getUint32(12,true))));
-assert.equal(payload.nodes.length,310);
+assert.equal(payload.nodes.length,342);
 let triangles=0;
 for(const [i,mesh] of payload.meshes.entries()){
   const primitive=mesh.primitives[0],indices=payload.accessors[primitive.indices];
@@ -393,3 +393,102 @@ for(const id of ['frontal','Lparietal','Rtemporal','occipital','Lnasal','Rmaxill
   r.g.attributes.position.array.forEach((x,i)=>near(x,actual[i],.00025));
 }
 console.log('Skull assembly, contour bounds, legacy input, attachment motion and 3D transfer OK');
+
+// Each permanent tooth is one watertight part (edge pairing is checked above).
+const dentition=base.rows.filter(r=>r.p.tooth);
+assert.equal(dentition.length,32);
+assert.equal(dentition.reduce((n,r)=>n+r.p.toothSpecs.length,0),494);
+for(const {p,mesh,dental} of dentition){
+  const {parent,number,upper,params}=p.tooth;
+  assert.ok(base.graph.get(p.id).includes(parent));
+  assert.equal(base.parts.get(parent).p.frame,p.frame);
+  assert.equal(mesh.attributes.position.count-mesh.index.count/6,2);
+  assert.equal(p.frame,upper?'skull':'mandible');
+  const roots=Object.keys(params).filter(k=>/^r\d$/.test(k));
+  assert.equal(roots.length,(upper?[1,1,1,2,1,3,3,3]:[1,1,1,1,1,2,2,2])[number%10-1]);
+  assert.ok(dental.pins.length>=roots.length+1);
+  // Sample the interior of every neutral root from neck to tip. Ray parity
+  // detects an unsupported molar even when the tooth and bone boxes overlap.
+  const parentMesh=new THREE.Mesh(base.parts.get(parent).mesh,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+  const tips=dental.pins.filter(pin=>pin.point.y<0);
+  assert.equal(tips.length,roots.length);
+  for(const tip of tips)for(const depth of [.2,.4,.6,.8,.95]){
+    const origin=tip.point.clone().multiplyScalar(depth).applyMatrix4(dental.mat);
+    const ray=new THREE.Raycaster(origin,new V(.81,.0957,-.27).normalize());
+    assert.equal(ray.intersectObject(parentMesh,false).length%2,1,p.id+' '+tip.name+' '+depth);
+  }
+  parentMesh.material.dispose();
+  const opposite=base.parts.get('tooth'+(number+(p.side==='L'?(upper?-10:10):(upper?10:-10))));
+  assert.equal(opposite.dental.local,dental.local);
+  assert.notEqual(opposite.p.tooth.params,params);
+  const other=opposite.mesh.attributes.position.array;
+  mesh.attributes.position.array.forEach((x,i)=>near(x,i%3?other[i]:-other[i]));
+}
+const closed=S.teeth.occlusion(base);
+assert.ok(closed.min>0&&closed.min<.1);
+assert.equal(closed.contacts.length,12);
+assert.equal(closed.overlaps.length,0);
+const jawDoc=A.defaults();
+Object.assign(jawDoc.values,{opening:15,advance:1,slide:2});
+const opened=A.build(jawDoc),openGap=S.teeth.occlusion(opened);
+assert.ok(openGap.min>3&&openGap.contacts.length===0&&openGap.overlaps.length===0);
+assert.ok(opened.parts.get('Lmasseter').points.at(-1).distanceTo(base.parts.get('Lmasseter').points.at(-1))>2);
+for(const {p,mesh} of dentition){
+  const next=opened.parts.get(p.id).mesh;
+  if(p.tooth.upper)assert.deepEqual(next.attributes.position.array,mesh.attributes.position.array);
+  else assert.ok(next.boundingBox.min.y<mesh.boundingBox.min.y);
+}
+const pressed=A.defaults();pressed.values.lift=.5;
+const pressure=S.teeth.occlusion(A.build(pressed));
+assert.equal(pressure.overlaps.length,12);
+near(pressure.min,closed.min-.5);
+pressed.values.lift=closed.min;
+near(S.teeth.occlusion(A.build(pressed)).min,0);
+const turned=A.defaults();Object.assign(turned.values,{turn:51,twist:-20,head:109});
+near(S.teeth.occlusion(A.build(turned)).min,closed.min*1.09);
+const editedTooth=A.defaults(),tooth=base.parts.get('tooth16');
+const ts=S.drawing(base.exportRows([tooth]));
+const tc=ts.toothSheet.fields.find(f=>f.key==='height');
+ts.items.find(e=>e.id===tc.entity).text='8.6';
+editedTooth.edits.tooth16={tooth:A.readToothSheet(ts,tooth.p)};
+assert.throws(()=>A.readToothSheet(ts,base.parts.get('tooth26').p));
+const changedTeeth=A.build(editedTooth);
+const more=S.teeth.occlusion(changedTeeth);
+assert.ok(more.overlaps.some(q=>q.a===16&&q.b===46));
+assert.deepEqual(changedTeeth.parts.get('tooth26').mesh.attributes.position.array,
+  base.parts.get('tooth26').mesh.attributes.position.array);
+const expanding=A.defaults();
+expanding.edits.jaw={shape:{wide:112}};
+expanding.edits.Rmaxilla={shape:{alveolar:15}};
+const widened=A.build(expanding);
+assert.ok(widened.parts.get('tooth48').points[0].x<base.parts.get('tooth48').points[0].x-2);
+assert.ok(widened.parts.get('tooth11').points[0].z>base.parts.get('tooth11').points[0].z+2);
+for(const [model,id] of [[widened,'tooth48'],[opened,'tooth36'],[changedTeeth,'tooth16']]){
+  const [solid]=S.build(C.clone(S.sectionPart(model,id))),[original]=model.exportRows([model.parts.get(id)]);
+  const a=solid.g.attributes.position.array,b=original.g.attributes.position.array;
+  assert.equal(a.length,b.length);
+  a.forEach((v,i)=>near(v,b[i],.00025));
+}
+const oldDentition=A.defaults();
+for(const [k] of S.teeth.motion)delete oldDentition.values[k];
+near(S.teeth.occlusion(A.build(oldDentition)).min,closed.min);
+editedTooth.edits.tooth16.tooth.r2=-1;
+assert.throws(()=>A.build(editedTooth));
+if(process.env.TOOTH_SWEEP){
+  let checks=0;
+  for(const {p,mesh} of dentition){
+    for(const [key,,,lo,hi] of p.toothSpecs)for(const value of [lo,hi]){
+      const doc=A.defaults();
+      doc.edits[p.id]={tooth:{[key]:value}};
+      const source=A.design(doc);
+      source.parts=source.parts.filter(x=>x.id===p.id||x.id===p.tooth.parent);
+      const g=S.buildSections(source).parts.get(p.id).mesh;
+      assert.ok(g.attributes.position.array.every(Number.isFinite));
+      assert.ok(g.attributes.position.array.some((v,i)=>Math.abs(v-mesh.attributes.position.array[i])>.001),p.id+' '+key);
+      checks++;
+    }
+  }
+  assert.equal(checks,988);
+  console.log('Tooth parameter bounds checked',checks);
+}
+console.log('FDI teeth, opposing crowns, hinge, contact, interference and drawing edits passed');

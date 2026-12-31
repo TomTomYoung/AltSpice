@@ -184,3 +184,46 @@ dialog>button{display:block;width:100%;margin:8px 0;padding:11px;text-align:left
 #panel .shapeFields.muscleForm{margin-bottom:0}
 #panel .muscleForm .row{min-height:36px}
 #panel .connectNote{font-size:12px;margin:5px 0}
+
+.node.tooth:before{background:#e0f6fb;border-color:#5595a4;border-radius:50%}
+#tabs button{font-size:clamp(11px, .88vw, 12px);padding:7px 0}
+#tabs button[data-tab=bone],#tabs button[data-tab=muscle],#tabs button[data-tab=draft]{flex:1.4}
+#filters button{padding-inline:5px}
+.modes{margin:5px 0}
+.modes button{flex:1;font-size:12px;padding:7px 2px}
+.archTitle,.pairList{display:flex;align-items:center;gap:5px;justify-content:space-between;font-size:12px;color:#4d6575}
+.archTitle{margin:8px 0 4px}
+.odontogram{display:grid;grid-template-columns:repeat(16,1fr);gap:3px 1px;margin-bottom:8px}
+.odontogram button{font:600 12px/29px var(--mono);letter-spacing:-.4px;padding:0;border-radius:3px;border:0;background:#ebf0f4}
+.odontogram button:nth-child(16n+8){margin-right:2px}
+.contact{color:#067261}
+.overlap{color:#ba2637}
+.odontogram .contact,.pairList .contact{background:#cff2ea}
+.odontogram .overlap,.pairList .overlap{background:#ffdee1}
+.odontogram button:hover,.odontogram button[aria-pressed=true]{background:#ffbf59;color:#332107}
+.biteBox{display:grid;grid-template-columns:48% auto;gap:14px;align-items:center;padding:8px;border:1px solid #dce5ea;border-radius:9px;margin:8px 0;font-size:12px}
+#biteMap{display:block;width:100%;border-radius:6px;background:#142c3f;cursor:pointer}
+.biteBox span,.biteBox small,.biteBox b{display:block}
+.biteBox b{font:600 18px/1.55 var(--mono)}
+.biteBox span{font-weight:600;line-height:1.75}
+.biteBox span:before{content:'●';margin-right:5px}
+.biteBox small{font-size:11px;color:var(--muted);margin-top:4px}
+.pairList{justify-content:flex-start;flex-wrap:wrap}
+.pairList button{font-size:12px;padding:4px 6px}
+.biteForm .row{min-height:33px;font-size:12px}
+@media(max-width:365px){.odontogram button{font-size:11px}.modes button{font-size:11px}}
+#inspectBite{margin-top:4px;padding:4px 7px;font-size:12px}
+#occlusal{width:min(95vw,850px);max-width:none;padding:18px}
+#occlusal #probe{font-size:14px;color:#183f54;font-weight:600;font-variant-numeric:tabular-nums}
+.probeBody{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:16px}
+#contactField{display:block;width:100%;background:#142c3f;border-radius:9px;cursor:crosshair}
+#scaleKey{display:flex;flex-wrap:wrap;justify-content:space-around;gap:3px;margin-top:8px;font-size:12px}
+#scaleKey span:before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff585c;margin-right:4px}
+#scaleKey span:nth-child(2):before{background:#2aeba6}
+#scaleKey span:nth-child(3):before{background:#ffcd5b}
+#scaleKey span:nth-child(4):before{background:#5eb9f3}
+#scaleKey span:nth-child(5):before{background:#7390af}
+.probeBody h3{font-size:13px;margin:0 0 7px}
+#antagonists{overflow:auto;max-height:min(50vh,460px)}
+#antagonists button{display:flex;justify-content:space-between;width:100%;margin-bottom:3px;font:600 13px/1.6 var(--mono)}
+@media(max-width:650px){.probeBody{grid-template-columns:1fr}#occlusal{padding:11px}#antagonists{max-height:185px}}

@@ -263,6 +263,9 @@
       const notch=control('notch','下顎切痕幅',20,12,26);
       frame([0,0,0],2.1);
       for(const s of [-1,1]){
+        // Lingual support under the permanent arch, continuous into the ramus.
+        path([[0,-6,chin+1,10,8,6],[s*15,-6,chin-3,9,8,7],[s*26,-4,74,8,8,8],
+          [s*30,0,58,8,10,10],[s*31,2,40,8,10,10],[s*(half-4),2,31,7,9,10]],3);
         // Taper the chin and rise along the oblique line to the angle.
         path([[0,-13,chin-4,14,12,thick],[s*17,-12,chin-8,12,11,thick],
           [s*30,-10,chin-19,9,10,thick+2],[s*(half-9),-6,44,thick*.87,10,15],

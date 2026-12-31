@@ -22,8 +22,8 @@
 <main>
   <aside id="library">
     <h2>構成ノード</h2>
-    <input id="search" type="search" aria-label="部品名で検索" placeholder="骨・筋を検索">
-    <div class="seg" id="filters"><button data-filter="all" aria-pressed="true">すべて</button><button data-filter="bone">骨</button><button data-filter="muscle">筋</button></div>
+    <input id="search" type="search" aria-label="部品名で検索" placeholder="骨・筋・歯を検索">
+    <div class="seg" id="filters"><button data-filter="all" aria-pressed="true">すべて</button><button data-filter="bone">骨</button><button data-filter="muscle">筋</button><button data-filter="tooth">歯</button></div>
     <div id="tree"></div>
     <div class="legend"><span id="count"></span><button id="info">解説</button></div>
   </aside>
@@ -51,7 +51,7 @@
       <strong id="title"></strong><span id="tag"></span>
       <div class="stat"><span>中心線長</span><b id="length"></b><span>原図幅</span><b id="width"></b></div>
     </div>
-    <nav id="tabs"><button data-tab="size">寸法</button><button data-tab="skull">頭蓋</button><button data-tab="bone">骨形状</button><button data-tab="muscle">筋形状</button><button data-tab="pose">姿勢</button>
+    <nav id="tabs"><button data-tab="size">寸法</button><button data-tab="skull">頭蓋</button><button data-tab="teeth">歯列</button><button data-tab="bone">骨形状</button><button data-tab="muscle">筋形状</button><button data-tab="pose">姿勢</button>
       <button data-tab="draft">断面図</button><button data-tab="links">接続</button></nav>
     <div id="editor">
       <div id="drawing"></div><div id="panel"></div>
@@ -59,6 +59,19 @@
     <div id="status" role="status"></div>
   </section>
 </main>
+<dialog id="occlusal">
+  <form method="dialog"><button class="close">閉じる</button></form>
+  <h2>咬合図　上からの投影</h2>
+  <p id="probe"></p>
+  <div class="probeBody">
+    <div>
+      <canvas id="contactField" aria-label="歯冠間の隙間を測定"></canvas>
+      <div id="scaleKey"><span>干渉</span><span>近接</span><span>〜0.5 mm</span><span>〜1 mm</span><span>1 mm 超</span></div>
+    </div>
+    <div><h3>上顎 × 下顎　最小隙間</h3><div id="antagonists"></div></div>
+  </div>
+  <p>各行を選ぶとその組の最も近い位置を○で示します。図に触れるとその位置での上下間隔が読めます。暗い部分は上下の歯冠が対向していない領域です。</p>
+</dialog>
 <dialog id="sheet">
   <form method="dialog"><button class="close">閉じる</button></form>
   <button id="sheetExport">書き出し</button>
@@ -82,13 +95,15 @@
   <h2>人体設計の使い方</h2>
   <p>左右は人体自身を基準にします。左右比較では右半身に骨格、左半身に骨と筋を表示します。着色された選択部品は「選択部を拡大」で接続先と一緒に確認できます。</p>
   <p>右ドラッグ、中ボタンドラッグ、または Shift＋左ドラッグで平行移動します。「移動」を押すと左ドラッグや指1本でも移動でき、もう一度押すと回転に戻ります。タッチでは指2本で移動と拡大縮小ができます。「全体」で正面の初期表示に戻ります。</p>
-  <p>「頭蓋」で頭蓋骨22点を組み立てたまま拡大します。正面でこめかみのくびれを、側面で額の傾斜や後頭部を確認できます。頭蓋全体に共通の設定は「設計を保存」に含まれます。「骨形状」は選択した骨だけを拡大します。</p>
+  <p>「歯列」の歯番号は FDI 方式で、向かって左列が本人の右側です。「単歯」で歯根と咬頭を確認し、「上顎」「下顎」で咬合面から見ます。下顎の位置を変えると、上下の歯冠の隙間を再計算します。負の値は重なりを表します。歯の寸法表も CAD JSON で編集できます。</p>
+  <p>「頭蓋」で頭蓋骨22点と永久歯32本を組み立てたまま拡大します。正面でこめかみのくびれを、側面で額の傾斜や後頭部を確認できます。頭蓋全体に共通の設定は「設計を保存」に含まれます。「骨形状」は選択した骨だけを拡大します。</p>
   <p>「骨形状」で骨を選び、骨頭や突起、孔などの寸法を変更します。筋を選択中に開くと左大腿骨を表示します。「初期輪郭」は編集前の形を橙線で重ねます。「組立に戻る」で全身に反映した状態を確認できます。「反対側へ複写」は骨形状の設定のみを上書きします。</p>
   <p>骨形状の「部品図を開く」で三面図・等角図・断面と寸法表を確認できます。「書き出し → CAD JSON」で製図に渡し、寸法表の「設定値」欄の数字だけを編集します。保存後、同じ骨を選び「図面から反映」で形状を更新します。投影線の編集は形状に反映されません。</p>
   <p>「筋形状」で筋104点の図面を開き、起始と停止、腱、筋腹、代表線維束を編集します。「骨と線維」で付着先の骨も表示します。筋形状の「図面から反映」は同じ筋の CAD JSON の付着先と設定値19項目を読み込みます。</p>
   <p>「寸法」で骨格の長さを、「姿勢」で左右別の関節角を変更します。「断面図」で各位置の幅と厚さを指定すると、骨の合成形状や筋の太さが変わります。「接続」で筋の起始・停止や途中の通過点を調整できます。</p>
   <p>成人骨格と主要な筋を学ぶ作図用の模式モデルです。骨206点に骨別の形状設定と部品図があります。骨の突起や関節面、孔を模式的に造形し、肋骨・鎖骨・手足の指の骨は作図経路に沿って曲げています。小骨や頭蓋縫合、関節面、筋の広い付着面は簡略化しています。筋は一部を筋頭や筋束に分けて数えます。肋軟骨は肋骨の経路に含めています。</p>
-  <p>寸法、角度の範囲、付着位置は作例の仮定です。筋腹は短縮時に膨らむ近似式を使います。筋力や接触、厳密な体積保存は計算せず、姿勢により部品が重なることがあります。診断や手術計画には使えません。</p>
+  <p>寸法、角度の範囲、付着位置は作例の仮定です。筋腹は短縮時に膨らむ近似式を使います。筋力や咬合力、厳密な体積保存は計算せず、姿勢により部品が重なることがあります。診断や手術計画には使えません。</p>
+  <p>永久歯は萌出した一例です。歯根を顎骨に埋め込み、歯槽の内壁と歯根膜は省略しています。咬合は上下方向の歯冠間隔の近似で、歯同士の横方向の干渉や顎関節の制約は計算しません。<a href="https://www.ncbi.nlm.nih.gov/books/NBK570590/" target="_blank" rel="noopener">歯の参考資料</a></p>
   <p>参照　OpenStax <a href="https://openstax.org/books/anatomy-and-physiology-2e/pages/7-1-divisions-of-the-skeletal-system" target="_blank" rel="noopener">Anatomy and Physiology 2e 第7・8・11章</a>、<a href="https://www.ncbi.nlm.nih.gov/books/NBK554420/" target="_blank" rel="noopener">NCBI Bookshelf 上腕の筋</a></p>
 </dialog>
 <script src="three.r160.js"></script>
@@ -101,6 +116,7 @@
 <script src="solid-drawing.js"></script>
 <script src="solid-sections.js"></script>
 <script src="solid-fields.js"></script>
+<script src="solid-teeth.js"></script>
 <script src="solid-muscle.js"></script>
 <script src="anatomy-detail.js"></script>
 <script src="anatomy-bones.js"></script>
