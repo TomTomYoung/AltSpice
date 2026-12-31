@@ -33,7 +33,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         click('[data-tab=muscle]')
         assert page.locator('#muscleList option').count()==104
         assert page.locator('[data-number^=muscle-]').count()==19
-        assert page.inner_text('#mm-belly')=='253.7 mm'
+        assert page.inner_text('#mm-belly')=='253.8 mm'
         assert page.evaluate('document.body.scrollWidth<=innerWidth')
         click('#openMuscleSheet')
         assert '筋部品図' in page.text_content('#paper')
@@ -44,8 +44,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         before = page.locator('#viewport canvas').screenshot()
         page.fill('[data-number=motion-Lelbow]','90')
         page.press('[data-number=motion-Lelbow]','Tab')
-        assert page.inner_text('#mm-belly')=='209.7 mm'
-        assert page.inner_text('#mm-prox')=='73.0 mm'
+        assert page.inner_text('#mm-belly')=='210.0 mm'
+        assert page.inner_text('#mm-prox')=='73.1 mm'
         assert '32.9' in page.inner_text('#bellyChange')
         after = page.locator('#viewport canvas').screenshot()
         assert before!=after

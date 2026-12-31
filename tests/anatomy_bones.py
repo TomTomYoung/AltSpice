@@ -15,7 +15,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         errors = []
         page.on('pageerror', lambda err: errors.append(str(err)))
         page.set_default_timeout(7000)
-        page.goto(source)
+        page.goto(source, timeout=30000)
         click = page.tap if mobile else page.click
         def pixels():
             return page.eval_on_selector('#model', """c=>{

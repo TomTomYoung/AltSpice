@@ -176,7 +176,17 @@
   function nearest(g,point){
     const p=g.attributes.position,ii=g.index.array,t=new T.Triangle(),out=new V(),q=new V();
     let min=Infinity;
+    const coords=p.array,{x,y,z}=point;
     for(let i=0;i<ii.length;i+=3){
+      // Reject only triangles whose bounding box is already farther than
+      // the best point. Preserve the original order when distances tie.
+      const a=ii[i]*3,b=ii[i+1]*3,c=ii[i+2]*3;
+      const dx=Math.max(0,Math.min(coords[a],coords[b],coords[c])-x,x-Math.max(coords[a],coords[b],coords[c]));
+      if(dx*dx>min)continue;
+      const dy=Math.max(0,Math.min(coords[a+1],coords[b+1],coords[c+1])-y,y-Math.max(coords[a+1],coords[b+1],coords[c+1]));
+      if(dx*dx+dy*dy>min)continue;
+      const dz=Math.max(0,Math.min(coords[a+2],coords[b+2],coords[c+2])-z,z-Math.max(coords[a+2],coords[b+2],coords[c+2]));
+      if(dx*dx+dy*dy+dz*dz>min)continue;
       t.a.fromBufferAttribute(p,ii[i]);t.b.fromBufferAttribute(p,ii[i+1]);t.c.fromBufferAttribute(p,ii[i+2]);
       t.closestPointToPoint(point,q);
       const d=q.distanceToSquared(point);
@@ -256,10 +266,10 @@
     const inverse=place.clone().invert(), initial=row.surface;
     if(field){
       const detail=recipe.detail;
-      const key=JSON.stringify(field);
+      const key=JSON.stringify([field,recipe.ends]);
       if(!cache.has(key)){
         if(cache.size>=160)cache.delete(cache.keys().next().value);
-        cache.set(key,fieldMesh(field));
+        cache.set(key,S.ends.shape(fieldMesh(field),recipe.ends,field.step));
       }
       const raw=cache.get(key),g=raw.clone(),a=g.attributes.position;
       const bounds=raw.boundingBox,extent=bounds.max.y-bounds.min.y;
@@ -311,7 +321,7 @@
         const g=guides[j-1],q=guides[j],u=(t-g.t)/(q.t-g.t);
         const ux=g.x.clone().lerp(q.x,u).normalize(),uz=g.y.clone().lerp(q.y,u).normalize();
         const pos=g.center.clone().lerp(q.center,u);
-        if(Y>0||Y< -follow)pos.addScaledVector(ux.clone().cross(uz),Y+t*follow);
+        if(Y>0||Y< -follow)pos.addScaledVector(ux.clone().cross(uz),-(Y+t*follow));
         return pos.addScaledVector(ux,x*widthSide).addScaledVector(uz,z*widthSide*side);
       }
       function deform(X,y,Z){
@@ -344,6 +354,7 @@
           return basis(q.x,q.y,q.z).applyMatrix4(local);
         };
       }
+      if(recipe.ends)S.ends.orient(row,g,mapPoint);
       for(let i=0;i<a.count;i++){
         const pt=mapPoint(a.getX(i),a.getY(i),a.getZ(i));
         a.setXYZ(i,pt.x,pt.y,pt.z);
