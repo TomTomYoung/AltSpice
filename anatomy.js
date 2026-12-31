@@ -372,7 +372,7 @@
       source.restFrames=design({...doc,values}).frames;
     }
     const result=S.buildSections(source,reusable);
-    return {...result,source};
+    return S.bite.bind({...result,source},doc);
   }
   function settings(sheet,part,kind){
     C.valid(sheet);

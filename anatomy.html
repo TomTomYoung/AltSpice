@@ -22,8 +22,8 @@
 <main>
   <aside id="library">
     <h2>構成ノード</h2>
-    <input id="search" type="search" aria-label="部品名で検索" placeholder="骨・筋・歯を検索">
-    <div class="seg" id="filters"><button data-filter="all" aria-pressed="true">すべて</button><button data-filter="bone">骨</button><button data-filter="muscle">筋</button><button data-filter="tooth">歯</button></div>
+    <input id="search" type="search" aria-label="部品名で検索" placeholder="骨・筋・歯・歯根膜を検索">
+    <div class="seg" id="filters"><button data-filter="all" aria-pressed="true">すべて</button><button data-filter="bone">骨</button><button data-filter="muscle">筋</button><button data-filter="tooth">歯</button><button data-filter="ligament">膜</button></div>
     <div id="tree"></div>
     <div class="legend"><span id="count"></span><button id="info">解説</button></div>
   </aside>
@@ -51,7 +51,7 @@
       <strong id="title"></strong><span id="tag"></span>
       <div class="stat"><span>中心線長</span><b id="length"></b><span>原図幅</span><b id="width"></b></div>
     </div>
-    <nav id="tabs"><button data-tab="size">寸法</button><button data-tab="skull">頭蓋</button><button data-tab="teeth">歯列</button><button data-tab="bone">骨形状</button><button data-tab="muscle">筋形状</button><button data-tab="pose">姿勢</button>
+    <nav id="tabs"><button data-tab="size">寸法</button><button data-tab="skull">頭蓋</button><button data-tab="teeth">歯列</button><button data-tab="force">咬合力</button><button data-tab="bone">骨形状</button><button data-tab="muscle">筋形状</button><button data-tab="pose">姿勢</button>
       <button data-tab="draft">断面図</button><button data-tab="links">接続</button></nav>
     <div id="editor">
       <div id="drawing"></div><div id="panel"></div>
@@ -59,6 +59,22 @@
     <div id="status" role="status"></div>
   </section>
 </main>
+<dialog id="forceReport">
+  <form method="dialog"><button class="close">閉じる</button></form>
+  <h2>歯ごとの荷重と沈み込み</h2>
+  <p id="forceSummary"></p>
+  <div class="forceAnalysis">
+    <section>
+      <div id="forceMapTitle">接触圧の分布　上からの投影</div>
+      <canvas id="forceMap" aria-label="咬合接触圧の分布"></canvas>
+      <div class="scaleRead"><span>0</span><i></i><span id="maxPressure"></span></div>
+      <p id="probeForce"></p>
+      <p>色は噛み合う歯冠の接触圧です。○は接触位置の目印です。図に触れると最寄りの接触点、歯番号を選ぶとその歯の立体を表示します。</p>
+      <button id="forceCSV">32本の計算結果を CSV で保存</button>
+    </section>
+    <div id="forceTable"></div>
+  </div>
+</dialog>
 <dialog id="occlusal">
   <form method="dialog"><button class="close">閉じる</button></form>
   <h2>咬合図　上からの投影</h2>
@@ -87,7 +103,7 @@
   <button data-save="solid">選択部品の立体　3D設計 JSON</button>
   <button data-save="atlas">現在の組立図と名称　PNG</button>
   <button data-save="glb">表示中の立体　GLB</button>
-  <button data-save="all">骨と筋の全ノード　GLB</button>
+  <button data-save="all">骨・筋・歯・歯根膜の全ノード　GLB</button>
   <p>CAD JSON は「製図 → 開く」で加筆できます。3D設計 JSON は「3D設計 → 開く」で現在の部品を独立して編集できます。GLB は現在の形状を固定します。再編集には「設計を保存」を使います。</p>
 </dialog>
 <dialog id="about">
@@ -102,8 +118,10 @@
   <p>「筋形状」で筋104点の図面を開き、起始と停止、腱、筋腹、代表線維束を編集します。「骨と線維」で付着先の骨も表示します。筋形状の「図面から反映」は同じ筋の CAD JSON の付着先と設定値19項目を読み込みます。</p>
   <p>「寸法」で骨格の長さを、「姿勢」で左右別の関節角を変更します。「断面図」で各位置の幅と厚さを指定すると、骨の合成形状や筋の太さが変わります。「接続」で筋の起始・停止や途中の通過点を調整できます。</p>
   <p>成人骨格と主要な筋を学ぶ作図用の模式モデルです。骨206点に骨別の形状設定と部品図があります。骨の突起や関節面、孔を模式的に造形し、肋骨・鎖骨・手足の指の骨は作図経路に沿って曲げています。小骨や頭蓋縫合、関節面、筋の広い付着面は簡略化しています。筋は一部を筋頭や筋束に分けて数えます。肋軟骨は肋骨の経路に含めています。</p>
-  <p>寸法、角度の範囲、付着位置は作例の仮定です。筋腹は短縮時に膨らむ近似式を使います。筋力や咬合力、厳密な体積保存は計算せず、姿勢により部品が重なることがあります。診断や手術計画には使えません。</p>
-  <p>永久歯は萌出した一例です。歯根を顎骨に埋め込み、歯槽の内壁と歯根膜は省略しています。咬合は上下方向の歯冠間隔の近似で、歯同士の横方向の干渉や顎関節の制約は計算しません。<a href="https://www.ncbi.nlm.nih.gov/books/NBK570590/" target="_blank" rel="noopener">歯の参考資料</a></p>
+  <p>寸法、角度の範囲、付着位置は作例の仮定です。筋腹は短縮時に膨らむ近似式を使います。咬筋以外の筋力や厳密な体積保存は計算せず、姿勢により部品が重なることがあります。診断や手術計画には使えません。</p>
+  <p>「咬合力」で左右の咬筋の活動率を設定します。開いた状態で力がかからないときは「顎を閉じる」で閉口位に戻します。「歯根膜」で歯ごとの厚さと材料を編集できます。「時間変化」では2秒間の噛みしめと解放を計算します。単位は N、mm、µm、MPa です。</p>
+  <p>このモデルは閉口付近の微小な回転、歯の上下移動、歯根膜の非線形粘弾性を扱う準静的な作図例です。歯の傾斜移動、慣性、顎関節の滑り、横方向の接触は含みません。設定値は例示用です。医療上の判断には使えません。</p>
+  <p>永久歯は萌出した一例です。歯根を顎骨に埋め込み、歯根膜は歯根に沿う層として造形し、歯槽の内壁は固定境界で近似しています。咬合は上下方向の歯冠間隔の近似で、歯同士の横方向の干渉や顎関節の制約は計算しません。<a href="https://www.ncbi.nlm.nih.gov/books/NBK570590/" target="_blank" rel="noopener">歯の参考資料</a></p>
   <p>参照　OpenStax <a href="https://openstax.org/books/anatomy-and-physiology-2e/pages/7-1-divisions-of-the-skeletal-system" target="_blank" rel="noopener">Anatomy and Physiology 2e 第7・8・11章</a>、<a href="https://www.ncbi.nlm.nih.gov/books/NBK554420/" target="_blank" rel="noopener">NCBI Bookshelf 上腕の筋</a></p>
 </dialog>
 <script src="three.r160.js"></script>
@@ -117,11 +135,13 @@
 <script src="solid-sections.js"></script>
 <script src="solid-fields.js"></script>
 <script src="solid-teeth.js"></script>
+<script src="anatomy-bite.js"></script>
 <script src="solid-muscle.js"></script>
 <script src="anatomy-detail.js"></script>
 <script src="anatomy-bones.js"></script>
 <script src="anatomy.js"></script>
 <script src="anatomy-view.js"></script>
+<script src="anatomy-force-ui.js"></script>
 <script src="anatomy-ui.js"></script>
 </body>
 </html>

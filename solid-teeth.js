@@ -252,7 +252,7 @@
     }
     const pairs=[...byPair.values()].sort((a,b)=>a.gap-b.gap);
     const classify=g=>g<-.03?'overlap':g<=.12?'contact':'free';
-    return {step,w,h,top,bottom,gaps,pairs,classify,min:pairs[0]?.gap??Infinity,
+    return {step,w,h,mid,front,top,bottom,gaps,pairs,classify,min:pairs[0]?.gap??Infinity,
       contacts:pairs.filter(p=>classify(p.gap)==='contact'),overlaps:pairs.filter(p=>classify(p.gap)==='overlap')};
   }
   S.teeth={motion,type,add,shape,occlusion};

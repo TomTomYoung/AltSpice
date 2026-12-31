@@ -9,7 +9,7 @@
     const canvas=$('model'), ctx=canvas.getContext('2d'), svg=$('labels'), area=$('viewport');
     const camera=new T.OrthographicCamera();
     const center=new V(), size=new V();
-    let dental,rows=[],active,reference,layer,skull=false,fibres=false,focus=false,solo=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
+    let force,dental,rows=[],active,reference,layer,skull=false,fibres=false,focus=false,solo=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
     let w,h,ratio,ids,depth,image,scale,transform,headInverse;
     // Screen pixels, independent of model units and of the render buffer resolution.
     let panX=0, panY=0, panMode=false;
@@ -21,8 +21,9 @@
       bounds.getCenter(center);
       bounds.getSize(size);
     }
-    function update(model,selection,mode,detail,isolate=false,outline,showFibres=false,group=false,teeth){
-      dental=detail&&teeth;
+    function update(model,selection,mode,detail,isolate=false,outline,showFibres=false,group=false,teeth,analysis){
+      force=detail&&analysis;
+      dental=detail&&(teeth||force);
       skull=detail&&group;
       if(skull)headInverse=model.frames.get('skull').clone().invert().elements;
       fibres=detail&&showFibres;
@@ -57,7 +58,9 @@
       }
       rows=model.rows.filter(({p})=>detail?related.has(p.id):
         mode==='both'||mode===p.kind||(mode!=='muscle'&&p.tooth)||(mode==='split'&&(p.kind==='bone'||p.side==='L')));
-      if(dental&&solo){
+      if(force){
+        rows=force.rows;
+      }else if(dental&&solo){
         active={...active,mesh:active.dental.local,landmarks:active.dental.pins};
         rows=[active];
       }
@@ -88,8 +91,8 @@
           shade=.36+.56*clamp((u-33)/24,0,1);
         }
         const root=p.tooth?clamp(-row.dental.local.attributes.position.array[i+1]/1.2,0,1):0;
-        const grain=bone?(socket&&!solo?shade:1):p.tooth?1:.97+.03*Math.cos(i*Math.PI/3);
-        for(let k=0;k<3;k++) lit[j+3+k]=((1-fade)*(base[k]-root*(18+k*21))+fade*(231-k*15))*light*grain+shine;
+        const grain=force?1:bone?(socket&&!solo?shade:1):p.tooth?1:.97+.03*Math.cos(i*Math.PI/3);
+        for(let k=0;k<3;k++) lit[j+3+k]=((1-fade)*((row.vertexRGB?.[i+k]??base[k])-root*(force?8:18+k*21))+fade*(231-k*15))*light*grain+shine;
       }
       for(let i=0;i<triangles.length;i+=3){
         const A=triangles[i]*6,B=triangles[i+1]*6,D=triangles[i+2]*6;
@@ -157,6 +160,10 @@
         const dz=Math.abs(size.z*Math.cos(alpha))+Math.abs(size.x*Math.sin(alpha));
         const dy=Math.abs(size.y*Math.cos(beta))+Math.abs(dz*Math.sin(beta));
         scale=Math.min(width*(names&&(!dental||solo)?.67:.92)/Math.max(.05,dx),(height-44)/Math.max(.05,dy))*zoom;
+        if(force){
+          const pad=height<430?108:188;
+          scale=Math.min(width*.92/Math.max(.05,dx),Math.max(72,height-pad)/Math.max(.05,dy))*zoom;
+        }
         if(skull){
           // Keep the same scale in every standard view, even while editing.
           const s=Math.max(size.x,size.y,size.z);
@@ -220,6 +227,45 @@
           dot(x,y,5,fill);
           if(focus) add('text',{x:clamp(x+11,6,W-34),y:clamp(y+4,14,H-4),fill,'font-size':13}).textContent=i?'停止':'起始';
         });
+      }
+      if(force){
+        const {single,maximum,num}=force;
+        const text=(x,y,t,anchor='middle',sz=12)=>{const el=add('text',{x,y,'text-anchor':anchor,'font-size':sz,fill:'#f3fafb'});el.textContent=t;return el};
+        const Y=short?57:79,X=W/2;
+        const unit=single?'膜の支持応力':'歯別荷重';
+        const end=single?maximum.toFixed(3)+' MPa':maximum.toFixed(1)+' N';
+        text(X-(short?39:62),Y,unit+'　0','end',short?10:12);
+        text(X+(short?39:62),Y,end,'start',short?10:12);
+        for(let i=0;i<50;i++)add('rect',{x:X+(i-25)*(short?1.3:2.2),y:Y-8,width:short?1.8:2.7,height:7,
+          fill:'rgb('+S.bite.heat(i/49).join(',')+')'});
+        if(names&&single){
+          const layer=rows.at(-1),pos=layer.mesh.attributes.position;
+          const v=new V();
+          // Pick a visible lateral silhouette along the root, away from the crown.
+          for(const [frac,sign,name] of [[.13,-1,'歯頸側'],[.5,1,'中央'],[.88,-1,'根尖側']]){
+            const box=layer.mesh.boundingBox,level=box.max.y-(box.max.y-box.min.y)*frac;
+            let best=-Infinity,point;
+            for(let i=pos.count/2;i<pos.count;i++){
+              if(Math.abs(pos.getY(i)-level)>.23)continue;
+              const q=project(v.fromBufferAttribute(pos,i));
+              if(sign*q[0]>best){best=sign*q[0];point=q}
+            }
+            if(!point)continue;
+            const [x,y]=point,end=x+sign*(short?23:51),s=short?10:12;
+            if(y<Y+9||y>H-45||end<30||end>W-30)continue;
+            add('line',{x1:x,y1:y,x2:end,y2:y,stroke:'#d5f8ee'});
+            dot(x,y,3,'#8eecd8');text(end+sign*4,y+4,name,sign<0?'end':'start',s);
+          }
+        }else if(names){
+          const r=rows.find(r=>r.p.id==='tooth'+num);
+          const [x,y]=project(r.mesh.boundingBox.getCenter(new V()));
+          const mark=text(x,y+4,String(num));mark.dataset.part=r.p.id;
+          if(force.mode==='joint')for(const m of force.pulls){
+            const r=rows.find(r=>r.p.id===m.id),[a,b]=project(r.muscle.peak.center);
+            text(a,b,m.f.toFixed(1)+' N','middle',short?10:13);
+          }
+        }
+        return;
       }
       if(!names)return;
       if(solo){
