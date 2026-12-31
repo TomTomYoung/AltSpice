@@ -23,7 +23,7 @@
     S.fieldNormals(mesh);mesh.computeBoundingBox();
     const rgb=c.length?white:shade;
     return {p:{id:'look_'+id,kind:'skin',name:title,finish:{color:'#'+rgb.map(x=>Math.round(x).toString(16).padStart(2,'0')).join(''),metal:0,gloss:.2}},
-      rgb,mesh,vertexRGB:c.length?Float32Array.from(c):undefined};
+      rgb,mesh,chart:{n,h},vertexRGB:c.length?Float32Array.from(c):undefined};
   }
   // The face is rigid in skull space. Keep one neutral mesh per head
   // size and adipose setting; re-pose only its positions and normals.
@@ -213,5 +213,16 @@
       }
     }
   }
-  Object.assign(P,{avatar,backing,grid,colors:{skin,navy,ink,white,mint,ice,blue,ocean}});
+  function stool(body,doc){
+    const v=doc.values,q=P.settings(doc);
+    const h=v.shin+.76*v.foot-87-q.fat*.52,center=-v.thigh+24;
+    const radius=clamp((v.hips-145)/90)*36+125;
+    const path=[[2,0],[132,0],[137,8],[126,16],[39,20],[25,44],[25,h-62],[44,h-41],
+      [radius-7,h-39],[radius,h-33],[radius,h-9],[radius-9,h],[1,h]];
+    body.rows.push(grid('stool','腰掛け',40,path.length-1,(u,t)=>{
+      const [x,y]=path[Math.round(t*(path.length-1))];
+      return new V(x*cos(u*tau),y,center+x*sin(u*tau));
+    },(u,t)=>t>=.74?[67,151,171]:t>.56?[57,89,110]:[122,157,176],true));
+  }
+  Object.assign(P,{avatar,backing,grid,stool,colors:{skin,navy,ink,white,mint,ice,blue,ocean}});
 })(AltSolid,THREE);

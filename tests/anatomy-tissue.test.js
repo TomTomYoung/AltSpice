@@ -4,7 +4,7 @@ if(!global.THREE)global.THREE=vm.runInThisContext(fs.readFileSync(require.resolv
 for(const f of ['cad-geometry','cad-io','solid-core','solid-cut','solid-params','solid-export','solid-sections',
   'skull-vault','skull-base','skull-face','solid-skull','solid-fields','solid-ends','solid-teeth','anatomy-bite',
   'solid-muscle','anatomy-detail','anatomy-bones','anatomy','anatomy-skin','anatomy-envelope','anatomy-tissue',
-  'sewing','sewing-drape','anatomy-avatar','anatomy-dress','anatomy-motion'])require('../'+f);
+  'sewing','sewing-drape','anatomy-avatar','sewing-walk','anatomy-fabric','anatomy-dress','anatomy-actions','anatomy-motion'])require('../'+f);
 const A=AltSolid.anatomy,P=A.physique;
 function valid(body){
   for(const row of body.rows){

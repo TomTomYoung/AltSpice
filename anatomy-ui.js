@@ -2,7 +2,8 @@
   'use strict';
   const A=S.anatomy, $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
   const panel=$('panel'), editor=$('editor'), clone=C.clone, one=x=>x.toFixed(1);
-  const character=location.hash==='#alchan';
+  const avatarRoute=()=>/^#alchan(?:-(walk|bend|run|squat|sit|jump|power|straight))?$/.exec(location.hash);
+  const character=!!avatarRoute();
   let doc=A.defaults();
   if(character){doc.tissue={...A.physique.tissue(doc),style:'dress'};Object.assign(doc.values,{turn:-12,shoulders:331,chest:252,depth:172,hips:178,muscle:87,bone:94,Lraise:16,Rraise:16})}
   let model=A.build(doc,character||location.hash==='#physique'?'skin':location.hash==='#skull'?'head':'split'), selected='Lbiceps', tab='size', layer='split';
@@ -367,10 +368,10 @@
     button(h,reset,()=>{if(apply(fn))renderPanel()});
   }
   function parameters(){
-    const pose=tab==='pose', list=pose?A.pose:A.specs;
+    const pose=tab==='pose', list=pose?[...A.pose,...A.motionPose]:A.specs;
     if(pose&&layer==='skin')skinStage.controls(panel,true);
     heading(pose?'関節角度':'全身の寸法',pose?'直立に戻す':'標準寸法に戻す',
-      d=>list.forEach(([k,,v])=>d.values[k]=v));
+      d=>{list.forEach(([k,,v])=>d.values[k]=v);if(pose)d.values.stool=0});
     const p=current().p;
     const side=p.side||'L';
     const joints={'頭頸部':['turn'],'胸郭':['twist'],'体幹':['twist'],'手':[side+'wrist',side+'elbow'],
@@ -380,8 +381,8 @@
         '手':['hand','fore'],'足':['foot','shin'],'脊柱':['torso','neck'],'骨盤・下肢':['thigh','shin','hips']}[p.region]||['arm','fore']);
     const priority=k=>preferred.indexOf(k)<0?10:preferred.indexOf(k);
     const ordered=list.slice().sort(([a],[b])=>priority(a)-priority(b));
-    for(const [key,name,,min,max,unit='mm'] of ordered)
-      control(panel,name,doc.values[key],min,max,1,unit,(d,v)=>d.values[key]=v,key);
+    for(const [key,name,initial,min,max,unit='mm'] of ordered)
+      control(panel,name,(doc.values[key]??initial),min,max,1,unit,(d,v)=>d.values[key]=v,key);
     el('p',panel,pose?'左右は人体から見た向きです。角度は作図用の範囲です。':'長さは関節中心間の距離です。断面倍率は個別の作図寸法に掛けます。');
   }
   const edit=d=>d.edits[selected]??={};
@@ -1016,9 +1017,14 @@
   const teeth=model.rows.filter(r=>r.p.tooth).length;
   $('count').textContent='骨 '+bones+'　筋 '+(model.rows.length-bones-teeth)+'　歯 '+teeth+'　膜 '+model.ligaments.size;
   function route(){
-    if(location.hash==='#alchan'){
+    const avatar=avatarRoute();
+    if(avatar){
       if(doc.tissue?.style!=='dress')apply(d=>d.tissue={...A.physique.tissue(d),style:'dress'});
       switchTab('physique');
+      if(avatar[1]){
+        view.orient(avatar[1]==='power'?-53:65,0);
+        skinStage.toggle(avatar[1]);
+      }
     }else if(location.hash==='#physique'){
       switchTab('physique');
     }else if(location.hash==='#body-fem'){
