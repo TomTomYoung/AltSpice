@@ -153,6 +153,9 @@ document.addEventListener(
             p.name = source.name + ' 複製';
             p.x = typeof p.x === 'string' ? '(' + p.x + ')+12' : p.x + 12;
           }
+          if (type === 'sections' && rows.length) {
+            p.x = 32 + Math.max(...rows.map(r => r.g.boundingBox.max.x));
+          }
           if (profile) p.profile = profile;
           doc.parts.push(p);
           return p.id;
@@ -202,6 +205,7 @@ document.addEventListener(
             'textarea',
           );
           e.dataset.field = k;
+          if (p.type === 'sections' && k === 'profile') return;
           button(
             panel,
             '製図の選択を' + (k === 'path' ? '経路' : k === 'end' ? '終端' : '断面') + 'に使用',
@@ -211,18 +215,24 @@ document.addEventListener(
               }),
           );
         }
-        profile(
-          'profile',
-          S.types[p.type] + '  /  ' + (p.type === 'revolve' ? '半径,高さ' : '断面 x,y') + '  mm',
-        );
-        if (p.type === 'loft') profile('end', '終端断面 x,y');
-        if (p.type === 'sweep') profile('path', '経路 x,y,z');
-        element(
-          'p',
-          panel,
-          '各点は空白で区切ります。断面は自動で閉じます。' +
-            (p.type === 'revolve' ? '製図から読む場合、左端が回転軸です。' : ''),
-        );
+        if (p.type === 'sections') {
+          profile('profile', '多断面掃引 / 位置,幅,厚さ');
+          profile('path', '経路 x,y,z　mm');
+          element('p', panel, '位置は中心線長に対する割合で、0 から 1 まで昇順です。各断面の幅と厚さは直径 mm。各組を空白で区切ります。経路の始点から終点に沿って楕円をつなぎます。');
+        } else {
+          profile(
+            'profile',
+            S.types[p.type] + '  /  ' + (p.type === 'revolve' ? '半径,高さ' : '断面 x,y') + '  mm',
+          );
+          if (p.type === 'loft') profile('end', '終端断面 x,y');
+          if (p.type === 'sweep') profile('path', '経路 x,y,z');
+          element(
+            'p',
+            panel,
+            '各点は空白で区切ります。断面は自動で閉じます。' +
+              (p.type === 'revolve' ? '製図から読む場合、左端が回転軸です。' : ''),
+          );
+        }
         element('strong', panel, '配置　mm / °');
         const pos = element('div', panel);
         pos.className = 's-fields';
