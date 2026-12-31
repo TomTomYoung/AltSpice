@@ -2,7 +2,7 @@
   'use strict';
   const A=S.anatomy, $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
   const panel=$('panel'), editor=$('editor'), clone=C.clone, one=x=>x.toFixed(1);
-  let doc=A.defaults(), model=A.build(doc), selected='Lbiceps', tab='size', layer='split';
+  let doc=A.defaults(), model=A.build(doc,location.hash==='#physique'?'skin':location.hash==='#skull'?'head':'split'), selected='Lbiceps', tab='size', layer='split';
   let muscleMode='fibres';
   let compare=false, referenceKey, referenceBone;
   let focused=false, filter='all', station=0, checkpoint, saved=JSON.stringify(doc);
@@ -24,19 +24,32 @@
   }
   const ui={panel,el,button,control,heading,choose,apply,renderPanel,scene,view,
     focus:()=>focused=true,state:()=>({model,doc,row:current(),num:current().p.tooth?.number,focused}),save,note,showSheet,switchTab};
-  const bodyUI=A.bodyUI(ui),endUI=A.endsUI(ui),forceUI=A.forceUI(ui),femUI=A.femUI(ui),analysisTab=()=>tab==='force'||tab==='fem';
+  const physiqueUI=A.physiqueUI(ui),bodyUI=A.bodyUI(ui),endUI=A.endsUI(ui),forceUI=A.forceUI(ui),femUI=A.femUI(ui),analysisTab=()=>tab==='force'||tab==='fem';
   function sync(){
     $('undo').disabled=!back.length;
     $('redo').disabled=!forward.length;
     if($('attachFocus'))$('attachFocus').textContent=focused?'全身に戻す':'付着点を拡大';
-    $('focus').textContent=focused?'組立に戻る':tab==='skull'?'頭蓋を拡大':tab==='bone'?'骨を単独表示':'選択部を拡大';
+    $('focus').textContent=layer==='skin'?'内部':tab==='physique'?'外皮へ':focused?'組立に戻る':tab==='skull'?'頭蓋を拡大':tab==='bone'?'骨を単独表示':'選択部を拡大';
     if($('outline'))$('outline').setAttribute('aria-pressed',compare&&focused);
     $('focus').setAttribute('aria-pressed',focused);
     for(const [kind,value] of [['layer',layer],['tab',tab==='body'?'ends':tab],['filter',filter]])
       all('[data-'+kind+']').forEach(b=>b.setAttribute('aria-pressed',b.dataset[kind]===value));
   }
   function scene(){
-    const r=current();
+    const r=current(),whole=layer==='skin'||tab==='physique';
+    $('length').previousElementSibling.textContent=whole?'身長目安':'中心線長';
+    $('width').previousElementSibling.textContent=whole?'腹囲':'原図幅';
+    if(whole){
+      const surface=A.physique.surface(model,doc);
+      if(tab==='physique')physiqueUI.update(surface);
+      $('title').textContent='全身モデル';
+      $('tag').textContent=document.querySelector('[data-layer="'+layer+'"]').textContent;
+      $('length').textContent=one(surface.height/10)+' cm';
+      $('width').textContent=one(surface.sections[1].mm/10)+' cm';
+      $('drawing').replaceChildren();$('drawing').classList.remove('open');
+      view.update(model,selected,layer,false,false,null,false,false,null,null,surface);
+      sync();return;
+    }
     $('title').textContent=r.p.name;
     $('tag').textContent=r.p.tooth?'歯':r.p.kind==='bone'?'骨':'筋';
     refreshBite();
@@ -130,13 +143,16 @@
       else if(dentalView==='lower'&&p.tooth.upper)setDentalView('upper');
       return switchTab('teeth');
     }
+    if(tab==='physique'||layer==='skin')return switchTab(p.kind==='muscle'?'muscle':'bone');
     if(tab==='ends'||tab==='body'){focused=true;return switchTab(tab)}
     const mismatch=analysisTab()||tab==='teeth'?true:tab==='skull'?!A.skullBone(p):['bone','muscle'].includes(tab)&&tab!==p.kind;
     switchTab(mismatch?'size':tab);
     if(!['bone','muscle','skull'].includes(tab))note(p.kind==='muscle'?'「筋形状」で起始・停止、筋腹、腱と線維を編集できます。':'「骨形状」でこの骨の形を編集できます。');
   }
   function setLayer(mode){
+    if(mode==='skin'&&tab!=='pose'&&tab!=='physique')return switchTab('physique');
     focused=false;view.fit();layer=mode;
+    if(tab==='physique'||tab==='pose'){scene();return}
     const p=current().p;
     if(mode==='bone'&&p.kind==='muscle')selected=p.path[0].on;
     if(mode==='muscle'&&p.kind!=='muscle')selected=model.rows.find(r=>r.p.path.some(a=>a.on===p.id))?.p.id||'Lbiceps';
@@ -149,11 +165,14 @@
     if(back.length>60)back.shift();
     forward.length=0;sync();
   }
+  const editScope=()=>layer==='skin'?'skin':tab==='physique'&&layer==='split'?'split':tab==='skull'&&focused?'headEdit':undefined;
   function apply(mutate,live=false){
     const next=clone(doc);
     try{
       mutate(next);
-      const nextModel=A.build(next), old=doc;
+      const scope=editScope();
+      const part=scope&&JSON.stringify(next.values)===JSON.stringify(doc.values)?selected:null;
+      const nextModel=A.build(next,scope,part), old=doc;
       doc=next;model=nextModel;
       if(!live)remember(old);
       scene();
@@ -170,12 +189,13 @@
   }
   function restore(from,to){
     if(!from.length)return;
-    to.push(doc);doc=from.pop();model=A.build(doc);
+    to.push(doc);doc=from.pop();model=A.build(doc,editScope());
     checkpoint=null;renderPanel();scene();note('設計を復元しました。');
   }
   $('undo').onclick=()=>restore(back,forward);
   $('redo').onclick=()=>restore(forward,back);
   function switchTab(target){
+    if(layer==='skin'&&target!=='physique'&&target!=='pose')layer='both';
     if(analysisTab()){
       forceUI.stop();
       if(target!==tab){focused=false;view.front()}
@@ -183,6 +203,8 @@
     if(tab==='teeth'&&target!=='teeth'){focused=false;view.front()}
     if(tab==='skull'&&target!=='skull'){focused=false;view.fit()}
     if(tab==='body'&&target!=='body'){focused=false;view.front()}
+    if(target==='physique'){focused=false;layer='skin';view.fit()}
+    else if(tab==='physique'&&target!=='pose'&&target!=='size')layer='both';
     if(target==='body'&&tab!=='body'){
       tab=target;focused=true;bodyUI.activate();
       if(current().p.tooth)return choose('Lfemur');
@@ -218,6 +240,7 @@
     }
     tab=target;editor.scrollTop=0;renderPanel();scene();
     if(current().p.tooth)locate();
+    if(tab==='physique')note('「外皮」「筋のみ」「骨と筋」で同じ体型を見比べられます。');
     if(tab==='ends')note('端部の局所座標で表示中。ドラッグで回転、右ドラッグで移動。');
     if(tab==='teeth')note('歯番号で選択 · 緑は近接、赤は干渉。歯冠の上下間隔を表示します。');
     if(tab==='skull')note('「側面」で額と後頭部、「上面」で左右の幅を確認できます。');
@@ -235,14 +258,14 @@
   document.addEventListener('pointerdown',e=>{
     if(!$('library').contains(e.target) && e.target!==$('browse'))$('library').classList.remove('visible');
   });
-  $('focus').onclick=()=>{focused=!focused;view.fit();scene()};
+  $('focus').onclick=()=>{if(layer==='skin')return setLayer('both');if(tab==='physique')return setLayer('skin');focused=!focused;view.fit();scene()};
   $('fit').onclick=()=>{focused=false;view.front();scene()};
   $('info').onclick=()=>$('about').showModal();
 
   function diagram(){
     const host=$('drawing'),r=current();
     host.replaceChildren();host.classList.toggle('open',tab==='draft');
-    if(r.p.tooth||tab==='body'||tab==='ends'||tab==='pose'||tab==='links'||tab==='bone'||tab==='muscle'||tab==='skull')return;
+    if(r.p.tooth||tab==='physique'||tab==='body'||tab==='ends'||tab==='pose'||tab==='links'||tab==='bone'||tab==='muscle'||tab==='skull')return;
     const lead=el('div',host,'展開図　幅・厚さ','subhead');
     button(lead,tab==='draft'?'三面図を開く':'断面を編集',()=>tab==='draft'?showSheet():switchTab('draft'));
     const svg=C.svg('svg',{viewBox:'0 0 300 142','aria-label':'経路に沿った幅と厚さの分布'});
@@ -298,13 +321,29 @@
       if(!Number.isFinite(v)||v<min||v>max){note(name.textContent+' は '+min+'〜'+max+' です。',true);num.value=last;return}
       if(apply(d=>change(d,v))){range.value=v;last=v}else num.value=last;
     };
+    // Collapse pointer bursts to the latest value. Always commit the final
+    // sample before history is recorded, including a click without a move.
+    let queued=0;
+    function sample(){
+      queued=0;
+      if(!checkpoint||!range.isConnected)return;
+      const v=+range.value;
+      if(v===last)return;
+      if(apply(d=>change(d,v),true)){num.value=v;last=v}
+      else range.value=num.value=last;
+    }
     range.oninput=()=>{
       if(!checkpoint)checkpoint=doc;
-      const v=+range.value;
-      if(apply(d=>change(d,v),true)){num.value=v;last=v}else range.value=last;
+      num.value=range.value;
+      if(!queued)queued=requestAnimationFrame(()=>{
+        if(checkpoint&&range.isConnected)view.live(true);
+        sample();
+      });
     };
     range.onchange=range.onblur=range.onpointercancel=()=>{
+      if(queued){cancelAnimationFrame(queued);sample()}
       if(checkpoint){remember(checkpoint);checkpoint=null}
+      view.live(false);
     };
   }
   function heading(text,reset,fn){
@@ -723,8 +762,8 @@
     if(!$('skullSize'))return;
     if(!skullSizes.has(model)){
       const box=new THREE.Box3(),inv=model.frames.get('skull').clone().invert(),q=new THREE.Vector3();
-      for(const {p,mesh} of model.rows)if(A.skullBone(p)){
-        const a=mesh.attributes.position;
+      for(const r of model.rows)if(A.skullBone(r.p)){
+        const a=r.mesh.attributes.position;
         for(let i=0;i<a.count;i++)box.expandByPoint(q.fromBufferAttribute(a,i).applyMatrix4(inv));
       }
       const {x,y,z}=box.getSize(q);
@@ -854,6 +893,7 @@
       }
       if(tab==='body')bodyUI.build();else endUI.build();
     }
+    else if(tab==='physique')physiqueUI.build();
     else if(tab==='force')forceUI.build();
     else if(tab==='fem')femUI.build();
     else if(tab==='teeth')teethPanel();
@@ -893,7 +933,9 @@
   $('export').onclick=()=>{
     exportSections=false;
     forceUI.stop();
-    $('exportName').textContent=current().p.name+'　／　表示中 '+view.rows.length+' 点'+
+    for(const b of all('[data-save]'))b.disabled=layer==='skin'&&!['glb','all','atlas'].includes(b.dataset.save);
+    document.querySelector('[data-save=all]').textContent=layer==='skin'?'外皮と骨・筋・歯・歯根膜　GLB':'骨・筋・歯・歯根膜の全ノード　GLB';
+    $('exportName').textContent=(layer==='skin'?'外皮（全ノードには内部も含む）':current().p.name)+'　／　表示中 '+view.rows.length+' 点'+
       (tab==='fem'?'。表示中の立体は歯列の表示倍率、または変形前の応力分布を反映します。':tab==='force'?'。負荷時の形状は「表示中の立体」を選択。部品図と3D設計は歯の原図、全ノードは無負荷の組立です。':'');
     $('files').showModal();
   };
@@ -926,7 +968,7 @@
       if(kind==='glb'||kind==='all'){
         const separate=kind==='glb'&&focused&&tab==='muscle';
         const visible=muscleMode==='shell'?S.muscleShell:S.muscleLayers;
-        const rows=(kind==='all'?[...model.rows,...model.ligaments.values()]:view.rows)
+        const rows=(kind==='all'?[...model.rows,...model.ligaments.values(),...(layer==='skin'?view.rows:[])]:view.rows)
           .flatMap(r=>separate&&r===current()?visible(r):[r]).map(S.bite.exportRow);
         save(new Blob([S.glb(rows)],{type:'model/gltf-binary'}),'Anatomy-'+kind+'.glb');
 
@@ -955,7 +997,9 @@
   const teeth=model.rows.filter(r=>r.p.tooth).length;
   $('count').textContent='骨 '+bones+'　筋 '+(model.rows.length-bones-teeth)+'　歯 '+teeth+'　膜 '+model.ligaments.size;
   function route(){
-    if(location.hash==='#body-fem'){
+    if(location.hash==='#physique'){
+      switchTab('physique');
+    }else if(location.hash==='#body-fem'){
       focused=true;switchTab('body');
     }else if(location.hash==='#ends'){
       focused=true;switchTab('ends');

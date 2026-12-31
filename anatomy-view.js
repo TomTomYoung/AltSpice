@@ -9,7 +9,7 @@
     const canvas=$('model'), ctx=canvas.getContext('2d'), svg=$('labels'), area=$('viewport');
     const camera=new T.OrthographicCamera();
     const center=new V(), size=new V();
-    let force,dental,rows=[],active,reference,layer,skull=false,fibres=false,focus=false,solo=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
+    let surface,standing,force,dental,rows=[],active,reference,layer,skull=false,fibres=false,focus=false,solo=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
     let elements,w,h,ratio,ids,depth,image,scale,transform,headInverse;
     // Screen pixels, independent of model units and of the render buffer resolution.
     let panX=0, panY=0, panMode=false;
@@ -20,9 +20,15 @@
       if(reference)bounds.union(reference.mesh.boundingBox);
       bounds.getCenter(center);
       bounds.getSize(size);
+      // Use a common standing scale and floor when switching manikins.
+      if(standing){
+        const floor=Math.min(0,bounds.min.y),top=Math.max(2000,bounds.max.y);
+        center.y=(floor+top)/2;size.y=top-floor;
+      }
       if(force?.terminal&&!force.body){center.copy(force.center);size.copy(force.size)}
     }
-    function update(model,selection,mode,detail,isolate=false,outline,showFibres=false,group=false,teeth,analysis){
+    function update(model,selection,mode,detail,isolate=false,outline,showFibres=false,group=false,teeth,analysis,body){
+      standing=body;surface=mode==='skin'?body:null;
       force=detail&&analysis;
       dental=detail&&(teeth||force);
       skull=detail&&group;
@@ -57,7 +63,7 @@
           for(const r of model.rows) if(r.p.path.some(a=>a.on===selection)) related.add(r.p.id);
         }
       }
-      rows=model.rows.filter(({p})=>detail?related.has(p.id):
+      rows=surface?.rows||model.rows.filter(({p})=>detail?related.has(p.id):
         mode==='both'||mode===p.kind||(mode!=='muscle'&&p.tooth)||(mode==='split'&&(p.kind==='bone'||p.side==='L')));
       if(force){
         rows=force.rows;
@@ -66,7 +72,7 @@
         rows=[active];
       }
       fit();
-      draw();
+      draw();warm();
     }
     // Smooth only highlight normals within shallow neighbourhoods. Keep the
     // measured sections, sutures, bore edges and contact normals unchanged.
@@ -87,31 +93,137 @@
       }
       skullNormals.set(mesh,out);return out;
     }
+    // Only the navigation pass uses these small vertex clusters. Never put a
+    // preview mesh in model.rows: sectioning, contacts, FEM and exports use
+    // the original indexed mesh, as does picking once movement stops.
+    const far=new WeakMap(),near=new WeakMap();
+    let bins=new Int32Array(0),slot=new Int32Array(0),accum=new Float32Array(0),faces=new Uint32Array(0);
+    function preview(row,close){
+      const {mesh,p}=row,src=mesh.attributes.position.array,ix=mesh.index.array;
+      if(row.cellIds||row.vertexRGB||row.bias||ix.length<3600||!p.sculpt&&!p.tooth)return;
+      const cache=close?near:far;
+      if(cache.has(mesh))return cache.get(mesh);
+      const normals=p.sculpt?.field?.atlas?smoothPlate(mesh):mesh.attributes.normal.array;
+      const {min,max}=mesh.boundingBox,dx=max.x-min.x,dy=max.y-min.y,dz=max.z-min.z;
+      const pitch=close?(p.tooth ? .96 : 2.1):(p.tooth ? 1.8 : 5.2);
+      const step=Math.min(pitch,Math.max(dx,dy,dz)/(close?20:9));
+      if(!step)return;
+      const nx=Math.floor(dx/step)+1,plane=nx*(Math.floor(dy/step)+1),cells=plane*(Math.floor(dz/step)+1);
+      if(cells>2000000)return;
+      if(bins.length<cells)bins=new Int32Array(cells);else bins.fill(0,0,cells);
+      if(slot.length<src.length/3)slot=new Int32Array(src.length/3);
+      if(accum.length<src.length*3)accum=new Float32Array(src.length*3);
+      if(faces.length<ix.length)faces=new Uint32Array(ix.length);
+      const toothY=p.tooth?row.dental.local.attributes.position.array:null;
+      let count=0;
+      // Keep opposite sides of a thin plate separate using two normal groups.
+      for(let i=0,j=0;i<src.length;i+=3,j++){
+        const x=src[i],y=src[i+1],z=src[i+2],u=normals[i],v=normals[i+1],w=normals[i+2];
+        const bin=Math.floor((x-min.x)/step)+nx*Math.floor((y-min.y)/step)+plane*Math.floor((z-min.z)/step);
+        let k=bins[bin]-1;
+        const split=k>=0&&accum[k+3]*u+accum[k+4]*v+accum[k+5]*w<0;
+        if(split)k=accum[k+8]-1;
+        if(k<0){
+          k=9*count++;
+          if(split)accum[bins[bin]-1+8]=k+1;else bins[bin]=k+1;
+          accum[k]=x;accum[k+1]=y;accum[k+2]=z;
+          accum[k+3]=u;accum[k+4]=v;accum[k+5]=w;
+          accum[k+6]=1;accum[k+7]=toothY?toothY[i+1]:0;accum[k+8]=0;
+        }else{
+          accum[k]+=x;accum[k+1]+=y;accum[k+2]+=z;
+          accum[k+3]+=u;accum[k+4]+=v;accum[k+5]+=w;
+          accum[k+6]++;if(toothY)accum[k+7]+=toothY[i+1];
+        }
+        slot[j]=k/9;
+      }
+      let n=0;
+      for(let j=0;j<ix.length;j+=3){
+        const a=slot[ix[j]],b=slot[ix[j+1]],c=slot[ix[j+2]];
+        if(a===b||b===c||c===a)continue;
+        faces[n++]=a;faces[n++]=b;faces[n++]=c;
+      }
+      if(!n||n>ix.length*.82){cache.set(mesh,null);return}
+      const pos=new Float32Array(3*count),normal=new Float32Array(3*count),level=toothY?new Float32Array(count):null;
+      for(let k=0,j=0;j<count;j++,k+=9){
+        const l=1/(Math.sqrt(accum[k+3]**2+accum[k+4]**2+accum[k+5]**2)||1);
+        for(let t=0;t<3;t++){
+          pos[j*3+t]=accum[k+t]/accum[k+6];
+          normal[j*3+t]=accum[k+3+t]*l;
+        }
+        if(level)level[j]=accum[k+7]/accum[k+6];
+      }
+      const result={pos,normal,level,triangles:count<65536?new Uint16Array(faces.subarray(0,n)):faces.slice(0,n)};
+      cache.set(mesh,result);
+      return result;
+    }
+    function motionLOD(){
+      return !surface&&!force&&!reference&&(skull||!focus||dental&&!solo)&&zoom<3;
+    }
+    let warmGeneration=0;
+    function warm(){
+      const job=++warmGeneration;
+      if(live||!motionLOD()||!window.requestIdleCallback)return;
+      const close=!!(skull||dental);
+      let i=0;
+      function chunk(deadline){
+        if(warmGeneration!==job||!motionLOD())return;
+        const start=performance.now();
+        while(i<rows.length&&deadline.timeRemaining()>1&&performance.now()-start<6)preview(rows[i++],close);
+        if(i<rows.length)requestIdleCallback(chunk);
+      }
+      requestIdleCallback(chunk);
+    }
+    let work=new Float32Array(0);
     function paint(row,id){
       const {mesh,p,rings,sides}=row, {position,normal}=mesh.attributes;
-      const a=position.array, n=p.sculpt?.field?.atlas&&!row.cellIds?smoothPlate(mesh):normal.array, triangles=mesh.index.array;
-      const lit=new Float32Array(position.count*6), m=transform.elements, r=camera.matrixWorldInverse.elements;
+      // Cull only when the entire projected bounding box misses the viewport.
+      if((zoom>1||panX||panY)&&mesh.boundingBox){
+        const {min,max}=mesh.boundingBox,m=transform.elements;
+        const x=(max.x+min.x)*.5,y=(max.y+min.y)*.5,z=(max.z+min.z)*.5;
+        const a=max.x-x,b=max.y-y,c=max.z-z;
+        for(let d=0;d<2;d++){
+          const mid=m[d]*x+m[d+4]*y+m[d+8]*z+m[d+12];
+          const radius=Math.abs(m[d])*a+Math.abs(m[d+4])*b+Math.abs(m[d+8])*c;
+          if(Math.abs(mid)-radius>1.00001)return;
+        }
+      }
+      const fast=interactive&&motionLOD()?preview(row,!!(skull||dental)):null;
+      const a=fast?.pos||position.array, triangles=fast?.triangles||mesh.index.array;
+      const n=fast?.normal||(p.sculpt?.field?.atlas&&!row.cellIds?smoothPlate(mesh):normal.array);
+      if(work.length<a.length*2)work=new Float32Array(a.length*2);
+      const lit=work,m=transform.elements,r=camera.matrixWorldInverse.elements;
+      const socket=p.id==='sphenoid'||p.id==='ethmoid'||p.id==='vomer'||p.id.endsWith('concha');
+      const toothY=p.tooth?row.dental.local.attributes.position.array:null;
+      const pixel=image.data;
       const bone=p.kind==='bone', mark=p.id===selected;
       const base=row.rgb||(mark&&!solo&&!skull?[255,175,62]:p.tooth?[255,251,240]:bone?[237,224,196]:p.finish.color==='#c34a41'?[188,66,52]:[211,82,65]);
+      // In a full-body frame most faces are subpixel. For those meshes
+      // light a vertex only if one of its triangles wins a depth test.
+      const deferred=!focus&&!force&&!interactive;
       for(let i=0,j=0;i<a.length;i+=3,j+=6){
         const x=a[i],y=a[i+1],z=a[i+2];
         lit[j]=(m[0]*x+m[4]*y+m[8]*z+m[12]+1)*w*.5;
         lit[j+1]=(1-(m[1]*x+m[5]*y+m[9]*z+m[13]))*h*.5;
         lit[j+2]=r[2]*x+r[6]*y+r[10]*z;
+        if(deferred)lit[j+3]=NaN;
+        else illuminate(j);
+      }
+      function illuminate(j){
+        const i=j/2;
         const nx=n[i],ny=n[i+1],nz=n[i+2];
         const X=r[0]*nx+r[4]*ny+r[8]*nz,Y=r[1]*nx+r[5]*ny+r[9]*nz,Z=r[2]*nx+r[6]*ny+r[10]*nz;
         const light=row.cellIds?(force.mode==='slice'?1:.83+.17*Math.max(0,Z)):.39+.64*Math.max(0,-.39*X+.54*Y+.75*Z)+.23*Math.max(0,X*.9+Y*.2-Z*.3);
-        const shine=row.cellIds?0:26*Math.pow(Math.max(0,-.23*X+.31*Y+.92*Z),12);
+        const gloss=Math.max(0,-.23*X+.31*Y+.92*Z),g3=gloss*gloss*gloss,g6=g3*g3;
+        const shine=row.cellIds?0:26*g6*g6;
         const fade=row.muscle?(rings[Math.floor(i/3/sides)]?.fade??1):0;
-        const socket=p.id==='sphenoid'||p.id==='ethmoid'||p.id==='vomer'||p.id.endsWith('concha');
         let shade=.39;
         if(skull&&p.id==='sphenoid'){
           const f=headInverse;
-          const u=Math.abs(f[0]*x+f[4]*y+f[8]*z+f[12])/p.sculpt.detail.scale;
+          const u=Math.abs(f[0]*a[i]+f[4]*a[i+1]+f[8]*a[i+2]+f[12])/p.sculpt.detail.scale;
           shade=.36+.56*clamp((u-33)/24,0,1);
         }
-        const root=p.tooth?clamp(-row.dental.local.attributes.position.array[i+1]/1.2,0,1):0;
-        const grain=force?1:bone?(socket&&!solo?shade:1):p.tooth?1:.97+.03*Math.cos(i*Math.PI/3);
+        const root=p.tooth?clamp(-(fast?fast.level[i/3]:toothY[i+1])/1.2,0,1):0;
+        const grain=surface||force?1:bone?(socket&&!solo?shade:1):p.tooth?1:.97+.03*Math.cos(i*Math.PI/3);
         for(let k=0;k<3;k++) lit[j+3+k]=((1-fade)*((row.vertexRGB?.[i+k]??base[k])-root*(force?8:18+k*21))+fade*(231-k*15))*light*grain+shine;
       }
       for(let i=0;i<triangles.length;i+=3){
@@ -120,6 +232,7 @@
         const dx=x1-x,dy=y1-y,ex=x2-x,ey=y2-y,det=dx*ey-dy*ex;
         if(det>=-1e-7) continue;
         const left=Math.max(0,Math.ceil(Math.min(x,x1,x2))),right=Math.min(w-1,Math.floor(Math.max(x,x1,x2)));
+        if(left>right)continue;
         const top=Math.max(0,Math.ceil(Math.min(y,y1,y2))),bottom=Math.min(h-1,Math.floor(Math.max(y,y1,y2)));
         for(let py=top;py<=bottom;py++) for(let px=left;px<=right;px++){
           const b=((px-x)*ey-(py-y)*ex)/det,c=(dx*(py-y)-dy*(px-x))/det,f=1-b-c;
@@ -129,8 +242,16 @@
           depth[q]=z;
           ids[q]=id;
           if(row.cellIds)elements[q]=row.cellIds[i/3];
-          for(let k=3;k<6;k++)image.data[q*4+k-3]=lit[A+k]*f+lit[B+k]*b+lit[D+k]*c;
-          image.data[q*4+3]=255;
+          if(deferred){
+            if(Number.isNaN(lit[A+3]))illuminate(A);
+            if(Number.isNaN(lit[B+3]))illuminate(B);
+            if(Number.isNaN(lit[D+3]))illuminate(D);
+          }
+          const o=q*4;
+          pixel[o]=lit[A+3]*f+lit[B+3]*b+lit[D+3]*c;
+          pixel[o+1]=lit[A+4]*f+lit[B+4]*b+lit[D+4]*c;
+          pixel[o+2]=lit[A+5]*f+lit[B+5]*b+lit[D+5]*c;
+          pixel[o+3]=255;
         }
       }
     }
@@ -161,11 +282,18 @@
         for(let k=j*4;k<j*4+3;k++)pixels[k]*=light;
       }
     }
+    let scheduled=0,wheelTimer=0,interactive=false,live=false,drawnWidth,drawnHeight;
+    function schedule(){
+      if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;draw()});
+    }
     function draw(){
       if(!rows.length)return;
+      if(scheduled){cancelAnimationFrame(scheduled);scheduled=0}
       const width=area.clientWidth,height=area.clientHeight;
       if(!width||!height)return;
-      ratio=drag?1:Math.min(2,Math.sqrt(2300000/(width*height)));
+      drawnWidth=width;drawnHeight=height;
+      interactive=!!(drag?.moved||wheelTimer||live);
+      ratio=interactive?Math.min(1,Math.sqrt(520000/(width*height))):Math.min(2,Math.sqrt(2300000/(width*height)));
       const W=Math.round(width*ratio),H=Math.round(height*ratio);
       if(w!==W||h!==H){
         canvas.width=w=W;canvas.height=h=H;
@@ -173,7 +301,7 @@
       }
       ids.fill(0);depth.fill(-Infinity);image.data.fill(0);
       const alpha=yaw*Math.PI/180,beta=pitch*Math.PI/180;
-      const horiz=Math.hypot(size.x,size.z),vert=Math.hypot(size.y,size.z);
+      const horiz=Math.hypot(size.x,size.z),vert=standing&&Math.abs(beta)<.01?size.y:Math.hypot(size.y,size.z);
       scale=Math.min((height-18)/Math.max(1,focus?size.length():vert),
         width*(focus?.78:.83)/Math.max(1,focus?size.length():horiz))*zoom;
       if(solo||skull||dental){
@@ -211,7 +339,7 @@
         if(fibres&&r===active)S.muscleLayers(r).forEach(layer=>paint(layer,i+1));
         else paint(r,i+1);
       });
-      if((skull||dental)&&!drag)shadeRecesses();
+      if((surface||skull||dental)&&!interactive)shadeRecesses();
       // Thin depth discontinuities separate adjacent bones and muscle bellies.
       for(let i=w+1;i<ids.length;i++) if(ids[i] &&
         ((ids[i]!==ids[i-1]&&ids[i-1])||(ids[i]!==ids[i-w]&&ids[i-w]))){
@@ -227,7 +355,7 @@
       }
       ctx.putImageData(image,0,0);
       annotate(width,height);
-      $('measure').textContent=force?.terminal?force.measure:reference?'橙線　初期輪郭':'表示 '+rows.length+' 点';
+      $('measure').textContent=surface?'直立時 約 '+(surface.height/10).toFixed(1)+' cm':force?.terminal?force.measure:reference?'橙線　初期輪郭':'表示 '+rows.length+' 点';
     }
     function annotate(W,H){
       svg.replaceChildren();svg.setAttribute('viewBox','0 0 '+W+' '+H);
@@ -238,6 +366,19 @@
       }
       const add=(name,attrs)=>{const el=C.svg(name,attrs);svg.append(el);return el};
       const dot=(x,y,r,fill)=>add('circle',{cx:x,cy:y,r,fill,stroke:'#112638','stroke-width':1});
+      if(standing){
+        if(names&&Math.abs(pitch)<1){
+          const x=short?38:56,ink='#93b7c9';
+          for(let i=0;i<=200;i+=10){
+            const y=project(new V(0,i*10,0))[1],major=i%50===0;
+            if(y<4||y>H-4)continue;
+            add('line',{x1:x,x2:x+(major?13:6),y1:y,y2:y,stroke:ink,opacity:major?.9:.48});
+            if(major)add('text',{x:x-6,y:y+4,fill:ink,'text-anchor':'end','font-size':short?10:12}).textContent=i;
+          }
+          add('text',{x:x+17,y:14,fill:ink,'font-size':11}).textContent='cm';
+        }
+        return;
+      }
       const visible=rows.includes(active);
       if(visible && !solo && active.p.kind==='muscle' && (focus || layer==='muscle')){
         add('polyline',{points:active.rings.map(r=>project(r.center).join(',')).join(' '),fill:'none',
@@ -418,6 +559,8 @@
     area.onauxclick=e=>e.preventDefault();
     area.onpointerdown=e=>{
       if(e.button>2||pointers.size>=2)return;
+      // Resolve a pending wheel preview before picking a small feature.
+      if(wheelTimer){clearTimeout(wheelTimer);wheelTimer=0;draw()}
       e.preventDefault();
       area.setPointerCapture(e.pointerId);
       const pos=point(e);
@@ -447,7 +590,7 @@
           yaw=drag.yaw-dx*.5;pitch=clamp(drag.pitch+dy*.45,-85,85);
         }
       }
-      draw();
+      schedule();
     };
     function finish(e){
       if(!pointers.delete(e.pointerId))return;
@@ -459,7 +602,7 @@
       const pos=point(e);
       const click=e.type==='pointerup'&&!drag.moved&&!drag.pan&&Math.hypot(pos.x-drag.x,pos.y-drag.y)<4;
       const x=Math.floor((pos.x/area.clientWidth+.5)*w),y=Math.floor((pos.y/area.clientHeight+.5)*h);
-      const hit=drag.part||rows[ids[y*w+x]-1]?.p.id;
+      const hit=!surface&&(drag.part||rows[ids[y*w+x]-1]?.p.id);
       drag=null;
       if(click&&force?.fem&&rows[ids[y*w+x]-1]?.cellIds)force.probe(elements[y*w+x]);
       else if(click&&hit&&hit!==selected)choose(hit);
@@ -469,14 +612,21 @@
     area.addEventListener('wheel',e=>{
       e.preventDefault();
       if(drag)return;
-      magnify(Math.exp(-e.deltaY*.0015),point(e));draw();
+      magnify(Math.exp(-e.deltaY*.0015),point(e));
+      clearTimeout(wheelTimer);
+      wheelTimer=setTimeout(()=>{wheelTimer=0;draw()},120);
+      schedule();
     },{passive:false});
     $('in').onclick=()=>{magnify(1.3);draw()};
     $('out').onclick=()=>{magnify(1/1.3);draw()};
     $('names').onclick=()=>{names=!names;$('names').setAttribute('aria-pressed',names);draw()};
     document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{yaw=+b.dataset.view%360;pitch=b.dataset.pitch?89.999:0;draw()});
-    new ResizeObserver(draw).observe(area);
+    new ResizeObserver(()=>{
+      if(area.clientWidth!==drawnWidth||area.clientHeight!==drawnHeight)draw();
+    }).observe(area);
     async function snapshot(){
+      if(wheelTimer){clearTimeout(wheelTimer);wheelTimer=0}
+      if(interactive||scheduled)draw();
       const out=document.createElement('canvas');out.width=w;out.height=h;
       const c=out.getContext('2d');c.fillStyle='#142b3e';c.fillRect(0,0,w,h);c.drawImage(canvas,0,0);
       const copy=svg.cloneNode(true);copy.setAttribute('width',w);copy.setAttribute('height',h);
@@ -485,7 +635,7 @@
       return new Promise(resolve=>out.toBlob(resolve));
     }
     function resetFrame(){zoom=1;panX=panY=0}
-    return {update,snapshot,get rows(){return rows},fit:resetFrame,
+    return {update,snapshot,live(value){live=value;if(!value&&interactive)draw()},get rows(){return rows},fit:resetFrame,
       orient(a,b){resetFrame();yaw=a;pitch=b;panTool(false)},
       front(){resetFrame();yaw=pitch=0;panTool(false)}};
   }

@@ -34,7 +34,7 @@
       <div class="seg" id="layers">
         <button data-layer="split" title="人体の右側は骨格、左側は骨と筋を表示">左右比較</button>
         <button data-layer="bone">骨格</button><button data-layer="both">骨と筋</button>
-        <button data-layer="muscle">筋のみ</button>
+        <button data-layer="muscle">筋のみ</button><button data-layer="skin">外皮</button>
       </div>
       <button id="focus">選択部を拡大</button>
     </div>
@@ -51,7 +51,7 @@
       <strong id="title"></strong><span id="tag"></span>
       <div class="stat"><span>中心線長</span><b id="length"></b><span>原図幅</span><b id="width"></b></div>
     </div>
-    <nav id="tabs"><button data-tab="size">寸法</button><button data-tab="skull">頭蓋</button><button data-tab="teeth">歯列</button><button data-tab="force">咬合力</button><button data-tab="fem" title="歯の傾斜と歯根膜の三次元応力">FEM</button><button data-tab="bone">骨形状</button><button data-tab="muscle">筋形状</button><button data-tab="ends" title="骨の関節面・縁と筋の付着面">端部</button><button data-tab="pose">姿勢</button>
+    <nav id="tabs"><button data-tab="physique">体型</button><button data-tab="size">寸法</button><button data-tab="skull">頭蓋</button><button data-tab="teeth">歯列</button><button data-tab="force">咬合力</button><button data-tab="fem" title="歯の傾斜と歯根膜の三次元応力">FEM</button><button data-tab="bone">骨形状</button><button data-tab="muscle">筋形状</button><button data-tab="ends" title="骨の関節面・縁と筋の付着面">端部</button><button data-tab="pose">姿勢</button>
       <button data-tab="draft">断面図</button><button data-tab="links">接続</button></nav>
     <div id="editor">
       <div id="drawing"></div><div id="panel"></div>
@@ -125,6 +125,8 @@
 <dialog id="about">
   <form method="dialog"><button class="close">閉じる</button></form>
   <h2>人体設計の使い方</h2>
+  <p>「体型」で身長、骨格、筋肉と皮下脂肪をまとめて調整します。左右連動を外すと左右別に筋腹の倍率を設定できます。「外皮」のまま「姿勢」で関節を曲げられます。</p>
+  <p>「脂肪・皮膚」で胸囲・腹囲・腰囲を選ぶと、皮膚と皮下脂肪の模式断面を表示します。体型は作図例で、体重や体脂肪率の推定には使えません。外皮は関節で重なる分割モデルです。</p>
   <p>左右は人体自身を基準にします。左右比較では右半身に骨格、左半身に骨と筋を表示します。着色された選択部品は「選択部を拡大」で接続先と一緒に確認できます。</p>
   <p>右ドラッグ、中ボタンドラッグ、または Shift＋左ドラッグで平行移動します。「移動」を押すと左ドラッグや指1本でも移動でき、もう一度押すと回転に戻ります。タッチでは指2本で移動と拡大縮小ができます。「全体」で正面の初期表示に戻ります。</p>
   <p>「歯列」の歯番号は FDI 方式で、向かって左列が本人の右側です。「単歯」で歯根と咬頭を確認し、「上顎」「下顎」で咬合面から見ます。下顎の位置を変えると、上下の歯冠の隙間を再計算します。負の値は重なりを表します。歯の寸法表も CAD JSON で編集できます。</p>
@@ -164,6 +166,8 @@
 <script src="anatomy-detail.js"></script>
 <script src="anatomy-bones.js"></script>
 <script src="anatomy.js"></script>
+<script src="anatomy-skin.js"></script>
+<script src="anatomy-physique-ui.js"></script>
 <script src="anatomy-view.js"></script>
 <script src="anatomy-force-ui.js"></script>
 <script src="anatomy-fem-ui.js"></script>
