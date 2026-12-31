@@ -447,3 +447,4 @@ button.bagMetric{color:#057066;padding:4px 0}
 .solidValues{display:grid;grid-template-columns:1fr 1fr;margin:5px 0;font-size:11px;gap:2px;color:#174452}
 .solidPanel .bagLine{flex-wrap:wrap}
 .solidPanel .bagLine button{font-size:11px;padding:5px 3px;white-space:nowrap}
+.bagMode .motionChoice button[data-elastic]{padding:7px 2px;font-size:12px;white-space:normal}.bagMode .motionChoice button[data-elastic=true]{flex:1.45}#jointAudit summary{cursor:pointer;padding:6px 0;font-weight:600;color:var(--teal)}

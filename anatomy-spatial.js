@@ -129,11 +129,11 @@
     const entry=hint?.[m.straight?1:0];
     const warm=entry&&{goal:entry.goal,plan:muscles.map(p=>entry.bursts[p.id])};
     return Object.assign(m,{at,links,nodes,muscles,pads,dims,q0:q,foot,warm,
-      nonlinear:!!cfg.nonlinear,bagY:q[1]+h,bagZ:(m.upper+m.fore+m.hand)*.827+m.fist+m.radius});
+      nonlinear:!!cfg.nonlinear||!!cfg.nodal,nodal:!!cfg.nodal,bagY:q[1]+h,bagZ:(m.upper+m.fore+m.hand)*.827+m.fist+m.radius});
   }
 
 
-  function spatial(base,solid){
+  function spatial(base,solid,nodal){
     const {min,max,abs,sqrt,exp,cos,sin,hypot,PI}=Math;
     const vec=n=>new Float64Array(n),clamp=(a,l,h)=>min(h,max(l,a));
     const zero=[0,0,0];
@@ -469,7 +469,7 @@
       }
       coefficients();recruit(1500);standing.set(input);reset();
       if(elastic){
-        tissue=solid.assemble(m,rest,points,apply);
+        tissue=m.nodal?nodal.assemble(m,rest,points,apply,solid,R):solid.assemble(m,rest,points,apply);
         // Balance the actual elastic reactions at the guard. Change the
         // recruitment target, never add a balancing torque to dynamics.
         const load=vec(N),resolved=vec(N);
@@ -528,6 +528,28 @@
       return {compliance,loads};
     }
 
+    function jointAudit(m,b){
+      const loss=vec(45),total=vec(45),a=vec(6),p=vec(6);
+      let gap=0,slip=0,work=0;
+      function sample(t,h,before){
+        for(let j=3;j<45;j++){
+          const n=m.nodes[j];
+          b.point(j,zero,a);b.point(n.parent,n.offset,p);
+          for(let k=0;k<3;k++){
+            gap=max(gap,abs(a[k]-p[k]));
+            slip=max(slip,abs(a[k+3]-p[k+3]));
+          }
+          if(j>=6){
+            const d=n.c*b.v[j]**2*h;
+            total[j]+=d;
+            if(before&&t>=0)loss[j]+=d;
+          }
+        }
+        if(before&&t>=0)for(let j=0;j<104;j++)for(const i of b.index[j])
+          work+=h*b.v[i]*b.arms[j*45+i]*b.tension[j];
+      }
+      return {sample,result:()=>({loss,total,gap,slip,work,pre:loss.reduce((s,x)=>s+x,0),all:total.reduce((s,x)=>s+x,0)})};
+    }
     function simulation(m,elastic=m.nonlinear){
       const b=system(m,elastic),bag=base.prepareBag(m),{basis}=bag;
       const [startX,startY,startZ]=b.fist();
@@ -535,16 +557,20 @@
       const trail=vec(42000),D=m.fist+m.radius,L=1.22;
       const w=vec(basis.length),speed=vec(basis.length);
       const columns=b.index.flatMap((row,j)=>row.map(i=>45*j+i));
-      function run(plan,{dt=.002,sub=.00025,modes=48,record=false,debug,follow=0,guard=0}={}){
-        const samples=[];b.reset();w.fill(0);speed.fill(0);
+      function run(plan,{dt=.002,sub=.00025,modes=48,record=false,debug,follow=0,guard=0,progress=null}={}){
+        let lastProgress=-1;
+        const samples=[],audit=record?jointAudit(m,b):null;b.reset();w.fill(0);speed.fill(0);
         let solidFrame=null,solidTime;
         function save(hand,force,watts,dent,flex){
+          if(progress&&t>lastProgress+.05){
+            lastProgress=t;progress(min(.99,(t+guard)/((exit||.6)+guard+follow)));
+          }
           const arms=new Float32Array(columns.length);
           for(let j=0;j<columns.length;j++)arms[j]=b.arms[columns[j]];
           if(b.tissue&&solidTime!==b.tissue.time){
             solidFrame=b.tissue.packed.slice();solidTime=b.tissue.time;
           }
-          samples.push({t,solidFrame,input:b.input.slice(),arms,q:b.q.slice(),v:b.v.slice(),force,watts,dent,x,
+          samples.push({t,solidFrame,nodes:b.tissue?.snapshot?.(),input:b.input.slice(),arms,q:b.q.slice(),v:b.v.slice(),force,watts,dent,x,
             y:flex?w.slice(0,modes):null,active:b.active.slice(),length:b.length.slice(),tension:b.tension.slice(),
             ground:b.ground.slice(),pads:b.foot.map(p=>p.forces.slice()),hand:hand.slice(),com:b.com.slice()});
         }
@@ -603,7 +629,7 @@
             work+=h*force*surface;impulse+=h*force;
           }
           b.inertia();b.floor();b.drive(plan,t,h,release);
-          if(record)save(hand,force,force*surface,dent,hit>=0);
+          if(record){audit.sample(t,h,hit<0);save(hand,force,force*surface,dent,hit>=0)}
           const ok=b.step(h,force);
           if(ok<0)return reject(m.nodes[-1-ok].key);
           if(hit>=0){
@@ -632,7 +658,8 @@
             }
             const gap=hypot(hand[0]-bagX-x*nx,hand[2]-m.bagZ-x*nz)-D-offset;
             recontact=max(recontact,-gap);
-            if(record&&t>=capture){
+            if(record)audit.sample(t,h,false);
+            if(record&&(t>=capture||(m.nodal&&b.tissue&&solidTime!==b.tissue.time))){
               capture=t+(flex ? .00199 : .00599);
               save(hand,0,0,dent,flex);
             }
@@ -659,7 +686,7 @@
             if(x>maxSwing){maxSwing=x;swingT=t}
           }
         }
-        return {solid:b.tissue?.stats(),hit,exit,release,peak,peakT,power,powerT,impulse,work,nx,nz,maxDent,dentT,maxSwing,swingT,
+        return {joints:audit?.result(),solid:b.tissue?.stats(),hit,exit,release,peak,peakT,power,powerT,impulse,work,nx,nz,maxDent,dentT,maxSwing,swingT,
           approach,contributions,frame:arm,plan,samples,bagX,bagY,bag,back,deviation,guard,
           returnHand,returnAngle,returnSpeed,returnBase,returnVelocity,settled,recontact,
           lateral:hypot(trail[N-3],trail[N-2]),maxStress:max(...Object.values(arm.loads).map(x=>x.stress))};
@@ -826,13 +853,14 @@
           if(plan.goal[4])plan.goal[4]*=scale;
           return plan;
         }
-        shortlist.splice(3,0,...[.92,.80,.68,.52].map(attenuate));
+        shortlist.splice(m.nodal?1:3,0,...[.92,.80,.68,.52].map(attenuate));
         let solved=null,runs=0,passed=0,reason='';
         for(const plan of shortlist){
-          if(runs>=12||(passed&&runs>=3))break;
+          if(runs>=(m.nodal?7:12)||(passed&&(m.nodal||runs>=3)))break;
           progress(count,tries,++runs);
           try{
-            const r=full.run(plan,{...precise,record:true});
+            const r=full.run(plan,{...precise,record:true,
+              progress:m.nodal?fraction=>progress(count,tries,runs,fraction):null});
             if(r&&returned(r)&&admissible(m,r)){
               passed++;
               if(!solved||r.power>solved.power)solved=r;
@@ -847,5 +875,5 @@
 
     return {system,simulation,optimize,admissible,returned,precise};
   }
-  P.spatial={prepare,spatial,...spatial(I,P.activeSolids)};
+  P.spatial={prepare,spatial,...spatial(I,P.activeSolids,P.nodal)};
 })(AltSolid.anatomy);
