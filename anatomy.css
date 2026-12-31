@@ -40,7 +40,7 @@ summary span{float:right;font:12px/1.6 var(--mono);color:var(--muted)}
 .legend,#status{border-top:1px solid var(--edge);padding:9px 4px;color:#486572;font-size:12px;justify-content:space-between}
 .legend button{padding:3px 7px}
 #stage{position:relative;isolation:isolate;overflow:hidden;background-color:#122537;background-image:linear-gradient(#7597b215 1px,transparent 1px),linear-gradient(90deg,#7597b215 1px,transparent 1px),radial-gradient(ellipse at center,#25445a,#142a3d 64%,#122638);background-size:32px 32px,32px 32px,auto;background-position:center}
-#viewport{position:absolute;inset:51px 0 72px;touch-action:none;cursor:grab}
+#viewport{position:absolute;inset:51px 0 72px;touch-action:none;user-select:none;-webkit-touch-callout:none;cursor:grab}
 #viewport:active{cursor:grabbing}
 #model,#labels{position:absolute;display:block;inset:0;width:100%;height:100%}
 #labels{pointer-events:none}
@@ -128,3 +128,10 @@ dialog>button{display:block;width:100%;margin:8px 0;padding:11px;text-align:left
 #layers button{flex:auto;min-width:max-content}
 #panel select{height:36px;font:14px/24px "Noto Sans CJK JP",sans-serif;padding:0 6px}
 #sheetExport{display:inline-block;width:auto;margin:0;padding:6px 10px}
+#viewport.pan,#viewport.pan #labels text{cursor:move}
+#viewport.pan #labels text{pointer-events:none}
+@media(max-width:370px){
+  #stage .cameras button,#stage .tools button{padding-inline:3px}
+  .tools,.cameras{gap:2px}
+}
+.cameras button{touch-action:manipulation}

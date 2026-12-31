@@ -28,7 +28,7 @@
     <div class="legend"><span id="count"></span><button id="info">解説</button></div>
   </aside>
   <section id="stage" aria-label="立体組立図">
-    <div id="viewport"><canvas id="model" aria-label="ドラッグで回転、クリックで部品を選択"></canvas><svg id="labels"></svg></div>
+    <div id="viewport"><canvas id="model" aria-label="左ドラッグで回転、右ドラッグで平行移動、クリックで部品を選択"></canvas><svg id="labels"></svg></div>
     <div class="tools">
       <button id="browse">部品一覧</button>
       <div class="seg" id="layers">
@@ -40,10 +40,11 @@
     </div>
     <div class="cameras">
       <button data-view="0">正面</button><button data-view="90">側面</button><button data-view="180">背面</button>
-      <button id="fit">全体</button><button id="names" aria-pressed="true">名称</button>
+      <button id="pan" aria-pressed="false" title="ドラッグで平行移動。もう一度押すと回転に戻ります">移動</button>
+      <button id="fit" title="正面に戻し、移動と拡大をリセット">全体</button><button id="names" aria-pressed="true">名称</button>
       <button aria-label="縮小" id="out">−</button><button aria-label="拡大" id="in">＋</button>
     </div>
-    <div id="hint"><span>ドラッグで回転 · ホイールで拡大 · 部品を選択</span><span id="measure"></span></div>
+    <div id="hint"><span id="gestureHint">左ドラッグで回転 · 右ドラッグで平行移動 · ホイールで拡大縮小</span><span id="measure"></span></div>
   </section>
   <section id="details" aria-label="選択部品と組立の編集">
     <div id="identity">
@@ -80,6 +81,7 @@
   <form method="dialog"><button class="close">閉じる</button></form>
   <h2>人体設計の使い方</h2>
   <p>左右は人体自身を基準にします。左右比較では右半身に骨格、左半身に骨と筋を表示します。着色された選択部品は「選択部を拡大」で接続先と一緒に確認できます。</p>
+  <p>右ドラッグ、中ボタンドラッグ、または Shift＋左ドラッグで平行移動します。「移動」を押すと左ドラッグや指1本でも移動でき、もう一度押すと回転に戻ります。タッチでは指2本で移動と拡大縮小ができます。「全体」で正面の初期表示に戻ります。</p>
   <p>「寸法」で骨格の長さを、「姿勢」で左右別の関節角を変更します。「断面図」で各位置の幅と厚さを指定すると、経路に沿って楕円断面をつないで立体を再生成します。「接続」で筋の起始・停止や途中の通過点を調整できます。</p>
   <p>成人骨格と主要な筋を学ぶ作図用の模式モデルです。小骨や突起、頭蓋縫合、関節面、筋の広い付着面は簡略化しています。筋は一部を筋頭や筋束に分けて数えます。肋軟骨は肋骨の経路に含めています。</p>
   <p>寸法、角度の範囲、付着位置は作例の仮定です。筋力、接触、組織の体積保存は計算せず、姿勢により部品が重なることがあります。診断や手術計画には使えません。</p>

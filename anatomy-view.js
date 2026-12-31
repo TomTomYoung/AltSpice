@@ -11,6 +11,9 @@
     const center=new V(), size=new V();
     let rows=[],active,layer,focus=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
     let w,h,ratio,ids,depth,image,scale,transform;
+    // Screen pixels, independent of model units and of the render buffer resolution.
+    let panX=0, panY=0, panMode=false;
+    const pointers=new Map();
     function fit(){
       const bounds=new T.Box3();
       for(const r of rows) bounds.union(r.mesh.boundingBox);
@@ -88,7 +91,11 @@
       const horiz=Math.hypot(size.x,size.z),vert=Math.hypot(size.y,size.z);
       scale=Math.min((height-18)/Math.max(1,focus?size.length():vert),
         width*(focus?.78:.83)/Math.max(1,focus?size.length():horiz))*zoom;
-      Object.assign(camera,{left:-width/scale/2,right:width/scale/2,top:height/scale/2,bottom:-height/scale/2,near:1,far:20000});
+      Object.assign(camera,{
+        left:(-width/2-panX)/scale, right:(width/2-panX)/scale,
+        top:(height/2+panY)/scale, bottom:(-height/2+panY)/scale,
+        near:1,far:20000
+      });
       camera.position.set(Math.sin(alpha)*Math.cos(beta),Math.sin(beta),Math.cos(alpha)*Math.cos(beta))
         .multiplyScalar(9000).add(center);
       camera.lookAt(center);camera.updateProjectionMatrix();camera.updateMatrixWorld();
@@ -119,6 +126,7 @@
         const ends=[active.points[0],active.points.at(-1)];
         ends.forEach((p,i)=>{
           const [x,y]=project(p),fill=i?'#ffd685':'#79f1da';
+          if(x<0||x>W||y<0||y>H)return;
           dot(x,y,5,fill);
           if(focus) add('text',{x:clamp(x+11,6,W-34),y:clamp(y+4,14,H-4),fill,'font-size':13}).textContent=i?'停止':'起始';
         });
@@ -170,27 +178,93 @@
           dot(x,y,chosen?3.8:2.6,chosen?'#ffbf59':'#9ee4df');
           const el=add('text',{x:edge,y:ty+4,fill:color,'font-size':short?10.5:12.5,'text-anchor':side?'end':'start'});
           el.textContent=text;
-          el.onclick=()=>choose(r.p.id);
+          el.dataset.part=r.p.id;
         }
       });
     }
-    canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};
-    canvas.onpointermove=e=>{
-      if(!drag)return;
-      yaw=drag[2]-(e.clientX-drag[0])*.5;pitch=clamp(drag[3]+(e.clientY-drag[1])*.45,-85,85);draw();
+    function panTool(enabled){
+      panMode=enabled;
+      area.classList.toggle('pan',enabled);
+      $('pan').setAttribute('aria-pressed',enabled);
+      $('gestureHint').textContent=enabled
+        ? 'ドラッグで平行移動 · 「移動」をもう一度押すと回転に戻ります'
+        : '左ドラッグで回転 · 右ドラッグで平行移動 · ホイールで拡大縮小';
+    }
+    $('pan').onclick=()=>panTool(!panMode);
+    const point=e=>{
+      const box=area.getBoundingClientRect();
+      return {x:e.clientX-box.left-box.width/2,y:e.clientY-box.top-box.height/2};
     };
-    canvas.onpointerup=e=>{
-      if(!drag)return;
-      const click=Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4;
-      const hit=ids[Math.floor(e.offsetY*ratio)*w+Math.floor(e.offsetX*ratio)];
+    function pair(){
+      const [a,b]=pointers.values();
+      return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+    }
+    function magnify(factor,anchor={x:0,y:0},to=anchor){
+      const next=clamp(zoom*factor,.4,12);
+      panX=to.x+(panX-anchor.x)*next/zoom;
+      panY=to.y+(panY-anchor.y)*next/zoom;
+      zoom=next;
+    }
+    // Keep a fast pan from suppressing the next mobile toolbar tap as a fling.
+    area.addEventListener('touchmove', e=>{if(e.cancelable)e.preventDefault()}, {passive:false});
+    area.oncontextmenu=e=>e.preventDefault();
+    area.onauxclick=e=>e.preventDefault();
+    area.onpointerdown=e=>{
+      if(e.button>2||pointers.size>=2)return;
+      e.preventDefault();
+      area.setPointerCapture(e.pointerId);
+      const pos=point(e);
+      pointers.set(e.pointerId,pos);
+      if(pointers.size===2){
+        drag={pair:pair(),moved:true};
+        return;
+      }
+      const pan=panMode||e.button!==0||e.shiftKey;
+      drag={...pos,pan,panX,panY,yaw,pitch,part:e.target.dataset.part,moved:false};
+    };
+    area.onpointermove=e=>{
+      if(!pointers.has(e.pointerId))return;
+      const pos=point(e);
+      pointers.set(e.pointerId,pos);
+      if(drag.pair){
+        const next=pair();
+        magnify(next.distance/drag.pair.distance,drag.pair,next);
+        drag.pair=next;
+      }else{
+        const dx=pos.x-drag.x,dy=pos.y-drag.y;
+        if(!drag.moved&&Math.hypot(dx,dy)<4)return;
+        drag.moved=true;
+        if(drag.pan){
+          panX=drag.panX+dx;panY=drag.panY+dy;
+        }else{
+          yaw=drag.yaw-dx*.5;pitch=clamp(drag.pitch+dy*.45,-85,85);
+        }
+      }
+      draw();
+    };
+    function finish(e){
+      if(!pointers.delete(e.pointerId))return;
+      if(pointers.size){
+        // Lifting one finger must not select a part or jump into orbit.
+        drag={...pointers.values().next().value,pan:true,panX,panY,moved:true};
+        return;
+      }
+      const pos=point(e);
+      const click=e.type==='pointerup'&&!drag.moved&&!drag.pan&&Math.hypot(pos.x-drag.x,pos.y-drag.y)<4;
+      const x=Math.floor((pos.x/area.clientWidth+.5)*w),y=Math.floor((pos.y/area.clientHeight+.5)*h);
+      const hit=drag.part||rows[ids[y*w+x]-1]?.p.id;
       drag=null;
-      if(click && hit)choose(rows[hit-1].p.id);
+      if(click&&hit)choose(hit);
       else draw();
-    };
-    canvas.onpointercancel=()=>{drag=null;draw()};
-    const enlarge=n=>{zoom=clamp(zoom*n,.4,12);draw()};
-    canvas.onwheel=e=>{e.preventDefault();enlarge(Math.exp(-e.deltaY*.0015))};
-    $('in').onclick=()=>enlarge(1.3);$('out').onclick=()=>enlarge(1/1.3);
+    }
+    area.onpointerup=area.onpointercancel=area.onlostpointercapture=finish;
+    area.addEventListener('wheel',e=>{
+      e.preventDefault();
+      if(drag)return;
+      magnify(Math.exp(-e.deltaY*.0015),point(e));draw();
+    },{passive:false});
+    $('in').onclick=()=>{magnify(1.3);draw()};
+    $('out').onclick=()=>{magnify(1/1.3);draw()};
     $('names').onclick=()=>{names=!names;$('names').setAttribute('aria-pressed',names);draw()};
     document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{yaw=+b.dataset.view;pitch=0;draw()});
     new ResizeObserver(draw).observe(area);
@@ -202,7 +276,9 @@
       await img.decode();c.drawImage(img,0,0);
       return new Promise(resolve=>out.toBlob(resolve));
     }
-    return {update,snapshot,get rows(){return rows},fit(){zoom=1},front(){zoom=1;yaw=0;pitch=0}};
+    function resetFrame(){zoom=1;panX=panY=0}
+    return {update,snapshot,get rows(){return rows},fit:resetFrame,
+      front(){resetFrame();yaw=pitch=0;panTool(false)}};
   }
   S.anatomy.view=view;
 })(AltSolid,THREE,AltCAD);

@@ -73,7 +73,8 @@
   }
   function choose(id){
     if(!model.parts.has(id))return;
-    selected=id;station=0;view.fit();
+    if(focused && selected!==id)view.fit();
+    selected=id;station=0;
     const p=current().p;
     if((layer==='split'&&p.side==='R'&&p.kind==='muscle') ||
       (['bone','muscle'].includes(layer)&&layer!==p.kind))layer='both';
