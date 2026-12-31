@@ -54,6 +54,16 @@ for(const s of r.samples.filter((s,j)=>j%50===0)){
     near(foot.distanceTo(new V(k*v.hips/2,v.foot*.76,k*m.leg*143)),0);
   }
 }
+// Sampling inside a single 60 Hz cloth interval must not inject motion.
+const cloth={},strike=r.samples.find(s=>s.t===r.peakT);
+const initial=I.surface(model,d,m,r,strike,false,false,cloth,0);
+const x0=cloth.sim.x.slice();
+for(let i=0;i<4;i++){
+  const skin=I.surface(model,d,m,r,strike,true,true,cloth,.001);
+  assert.equal(skin.drape.steps,initial.drape.steps);
+  assert.deepEqual(cloth.sim.x,x0);
+  assert.equal(skin.fabric.inside,0);
+}
 const change=structuredClone(d);change.values.muscle=110;
 const muscles=I.prepare(change).muscles;
 assert.ok(muscles.every((u,i)=>u.force>m.muscles[i].force));
