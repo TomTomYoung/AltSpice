@@ -467,9 +467,9 @@
     function admissible(m,r){
       return !m.straight||r.deviation<=.010&&r.back<=.006&&r.lateral<=.055;
     }
-    function optimize(m,progress=()=>{}){
+    function optimize(m,progress=()=>{},retry=true){
       const sim=simulation(m),muscles=m.muscles;
-      let count=0,valid=0,seed=m.seed||56329,top=[];
+      let count=0,valid=0,seed=m.seed||56329,top=[],feasible=[];
       const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
       const noise=()=>random()+random()+random()-1.5;
       // Use multiple initial guesses. All 312 variables remain mutable,
@@ -500,7 +500,13 @@
         if(!r)return;
         const score=!m.straight?r.power:r.power/(1+220*max(0,r.deviation-.0075)+
           370*max(0,r.back-.003)+100*max(0,r.lateral-.05));
-        if(admissible(m,r))valid++;
+        if(admissible(m,r)){
+          valid++;
+          if(m.straight){
+            feasible.push({plan,score:r.power});
+            feasible.sort((a,b)=>b.score-a.score);if(feasible.length>12)feasible.pop();
+          }
+        }
         top.push({plan,score});
         top.sort((a,b)=>b.score-a.score);if(top.length>12)top.pop();
       }
@@ -523,9 +529,9 @@
         p[j]=alter(p[j],.57);
         assess(p);
       }
-      function rerank(){
+      function rerank(candidates=top){
         let best;
-        for(const row of top){
+        for(const row of candidates){
           const r=sim.run(row.plan,precise);
           if(r&&admissible(m,r)&&(!best||r.power>best.power))best=r;
         }
@@ -539,7 +545,15 @@
         }
         best=rerank();
       }
-      if(!best)throw Error('可動域・接触・軌道の条件を満たす解がありません。');
+      // Penalties can rank fast, slightly off-axis shots above all admissible
+      // ones. Rescue the feasible shortlist, then restart once with new seeds.
+      if(!best&&feasible.length)best=rerank(feasible.filter(x=>!top.some(y=>x.plan===y.plan)));
+      if(!best&&retry){
+        const next=optimize({...m,seed:(m.seed||56329)+count},n=>progress(count+n),false);
+        next.count+=count;next.valid+=valid;
+        return next;
+      }
+      if(!best)throw Error('探索範囲内で可動域・接触・軌道の条件を満たす解が見つかりません。');
       const result=sim.run(best.plan,{...precise,record:true});
       return {...result,count,valid,straight:!!m.straight};
     }

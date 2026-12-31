@@ -78,6 +78,15 @@ for(const straight of [false,true]){
   assert.equal(body.fabric.inside,0);
   console.log(straight?'straight':'free',out.count,Math.round(out.power),'W',Math.round(out.peak),'N',dist*1000,'mm');
 }
+// A high-inertia case used to lose the straight solution in coarse ranking.
+{
+  const doc=structuredClone(d);doc.values.muscle=150;
+  const params=B.prepare(doc,{straight:true,friction:1,bagMass:65,stiffness:180});
+  let progress=0;
+  const r=B.optimize(params,n=>{assert.ok(n>progress);progress=n});
+  assert.ok(B.admissible(params,r)&&r.power>0&&r.count>=progress&&r.count<=986);
+  console.log('straight at upper slider bounds',r.count,Math.round(r.power),'W',1000*r.deviation,'mm');
+}
 if(process.argv.includes('--sweep'))for(const [id] of P.presets)for(const straight of [false,true]){
   const doc=structuredClone(d);P.preset(doc,id);
   const params=B.prepare(doc,{straight}),out=B.optimize(params);
