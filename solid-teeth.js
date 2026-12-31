@@ -255,5 +255,5 @@
     return {step,w,h,mid,front,top,bottom,gaps,pairs,classify,min:pairs[0]?.gap??Infinity,
       contacts:pairs.filter(p=>classify(p.gap)==='contact'),overlaps:pairs.filter(p=>classify(p.gap)==='overlap')};
   }
-  S.teeth={motion,type,add,shape,occlusion};
+  S.teeth={sampleTooth,motion,type,add,shape,occlusion};
 })(AltSolid,THREE,AltCAD);

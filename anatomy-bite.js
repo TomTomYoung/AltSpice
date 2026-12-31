@@ -70,7 +70,7 @@
     }
     for(const [a,b] of wall)index.push(a,b,b+count,a,b+count,a+count);
     check(count&&wall.length,'歯根膜の境界を作成できません。');
-    const data={count,pos,norm,index,area,depth:-local.boundingBox.min.y};
+    const data={count,pos,norm,index,area,faces,depth:-local.boundingBox.min.y};
     if(cache.size>=3)cache.delete(cache.keys().next().value);
     cache.set(margin,data);
     return data;
@@ -183,6 +183,7 @@
   }
   // In-place Cholesky solve for the positive definite incremental stiffness.
   function direction(H,g,lock){
+    const N=g.length;
     for(let i=0;i<N;i++)if(lock[i]){
       for(let j=0;j<N;j++)H[i*N+j]=H[j*N+i]=0;
       H[i*N+i]=1;
@@ -405,5 +406,5 @@
     }
     return {p,g:mesh};
   }
-  S.bite={support,drive,bind,membrane,solve,prepare,display,heat,traction,exportRow};
+  S.bite={clipRoot,direction,support,drive,bind,membrane,solve,prepare,display,heat,traction,exportRow};
 })(AltSolid,THREE,AltCAD);

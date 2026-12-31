@@ -493,3 +493,4 @@ if(process.env.TOOTH_SWEEP){
 }
 console.log('FDI teeth, opposing crowns, hinge, contact, interference and drawing edits passed');
 require('./bite-mechanics.js')(base);
+require('./anatomy-fem.test.js')(base);
