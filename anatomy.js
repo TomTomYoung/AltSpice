@@ -93,6 +93,7 @@
         check(!edit.shape,'骨の寸法には骨ノードを指定してください。');
         S.muscleDesign(parts.at(-1),id,edit);
       }
+      S.ends.design(parts.at(-1),id,edit.ends);
     }
     const bone=(id,name,frame,path,w,h,pr=shaft,axis=X,detail=1)=>
       add('bone',id,name,frame,path,scale(pr,w,h),axis,detail);
@@ -352,6 +353,7 @@
       muscle('toeExt','短母趾伸筋',sole,[a('tars1',.32,outer),
         local(sole,-s*3*foot,-15*foot,78*foot),a('toe0_1',.06,90)],16*foot,12*foot);
     }
+    S.bodyFEM?.validate(doc.bodyFEM,parts);
     S.teeth.add(parts,frames,doc);
     const ids=new Map(parts.map(p=>[p.id,p.kind])), names=new Map(parts.map(p=>[p.id,p.name]));
     for(const key of Object.keys(doc.edits)) check(ids.has(key),'未知の編集ノードです。');

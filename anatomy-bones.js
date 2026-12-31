@@ -65,6 +65,7 @@
       carve(end,-L+15,35,8,19,10,2);
       mark('骨頭',0,0,0);mark('大転子',x+9,y+g-8,z);
       mark('小転子',x-lt,y-27,z-10);mark('骨幹',...shaft[3].slice(0,3));
+      mark('膝蓋面',end,-L+14,27);
       mark('内側顆',end-ca,-L+12,-4);mark('外側顆',end+ca,-L+12,-4);
     }else if(id==='humerus'){
       const L=v.arm,r=control('headDia','骨頭径',44,32,56)/2;
@@ -90,6 +91,7 @@
       carve(-5,-L+21,-20+fossa,10,9,10,2);
       span([11,-5,16,groove,6,6],[12,-36,12,groove*.73,4,5],1,1);
       mark('骨頭',-10,3,-2);mark('大結節',tub,-6,-5);mark('三角筋粗面',w+delta,-L*.5,1);
+      mark('肘頭窩',-5,-L+21,-10+fossa);
       mark('上腕骨小頭',14,-L+5,4);mark('滑車',-10,-L+5,0);
     }else if(id==='radius'||id==='ulna'){
       const radius=id==='radius',L=v.fore;
@@ -107,6 +109,7 @@
         bulb(14-tub,-L*.16,5,5,9,6,3);
         span([13+end-6,-L+12,1,6,7,7],[13+end-4,-L-tip+3,0,4,4,5],2);
         carve(14,2,3,r*.82,6,r*.82);
+        mark('手根関節面',13,-L,1);
         mark('橈骨頭',14,-7,3);mark('橈骨粗面',14-tub,-L*.16,5);mark('茎状突起',13+end-4,-L-tip+3,0);
       }else{
         const ole=control('olecranon','肘頭高',15,8,21);
@@ -118,6 +121,7 @@
         span([-13,-L+10,0,5,6,6],[-19,-L-tip+5,0,3,5,4]);
         span([-11,-20,-3,11,12,12],[-11,-14,cor-4,10,7,6]);
         carve(-11,0,4,18,notch,notch+2,1);
+        mark('滑車切痕',-11,-notch,2);mark('茎状突起',-19,-L-tip+5,0);
         mark('肘頭',-11,ole-6,-14);mark('鉤状突起',-11,-14,cor-4);mark('尺骨頭',-14,-L+9,-2);
       }
     }else if(id==='tibia'||id==='fibula'){
@@ -140,6 +144,7 @@
         span([-9,-L*.16,dia+crest+3,6,14,8],[-6,-L*.73,dia+crest-5,4,14,7],3);
         span([-18,-L+15,0,8,9,11],[-20,-L-end+4,1,6,6,9],3);
         mark('内側顆',-9-plat*.235,-16,0);mark('外側顆',-9+plat*.235,-16,0);
+        mark('下関節面',-3,-L,-2);
         mark('脛骨粗面',-9,-L*.125,16+tub);mark('内果',-20,-L-end,0);
       }else{
         const top=control('headDia','腓骨頭径',20,14,25)/2;
@@ -147,6 +152,7 @@
         bulb(26,-31,-5,top,top*1.3,top);
         path([[26,-33,-5,7,9,8],[23+gap,-L*.4,-7,dia,10,dia],
           [21,-L*.8,-7,dia-1,9,dia],[21,-L-end+11,0,9,12,11]]);
+        mark('外果関節面',14,-L-end+14,0);
         mark('腓骨頭',26,-31,-5);mark('外果',21,-L-end,0);
       }
     }else if(id==='pelvis'){
@@ -232,6 +238,7 @@
         const x=s*(25-j*4)*width/108,y=75-j*19;
         span([x,y,-95,holes,holes,6],[x,y,-15,holes,holes,6],1,1);
       }
+      mark('仙骨底',0,99,-42);
       mark('仙骨翼',40,85,-42);mark('仙骨尖',0,-2,-42);
     }else if(id==='scapula'){
       const width=control('bladeW','肩甲骨体の幅',103,82,129);
@@ -277,6 +284,7 @@
         bulb(s*half,ht-12,16,10,6,7);
         span([s*half,ht-34,34,6,10,10],[s*(half-4),ht-12,16+notch,3,5,5],2);
       }
+      mark('筋突起',half-4,ht-12,16+notch);
       mark('下顎頭',half,ht-12,16);mark('下顎角',half,1,28);mark('オトガイ',0,-13,chin);
     }else if(id==='frontal'){
       const width=control('forehead','前頭部幅',148,128,168);
@@ -311,6 +319,7 @@
         carve(0,12+ry,-26,x-r,ry-r,83-r,1);
         carve(0,134,180,358,200,209,2);
         span([0,-28,-24,hole,8,20],[0,54,-24,hole,8,20],1,1);
+        mark('左後頭顆',hole+10,6,-21);mark('右後頭顆',-hole-10,6,-21);
         mark('大後頭孔',0,14,-24);mark('外後頭隆起',0,78,-108);mark('上項線',36,66,-94);
       }else{
         bulb(0,118,-10,x,height-118,96);
@@ -329,6 +338,8 @@
       path([[0,7,R*.72,head*.5,9,9],[0,-32,R*.82,head*.36,13,9],
         [0,-H*.29,R,body/2,15,8],[0,-H*.29-tip,R*.95,4,6,4]],3);
       carve(0,25-notch,R*.72,11,11,26);
+      mark('頸切痕',0,14-notch,R*.72);mark('剣状突起',0,-H*.29-tip,R*.95);
+      mark('左鎖骨切痕',head*.36,12,R*.72);mark('右鎖骨切痕',-head*.36,12,R*.72);
     }else if(id==='patella'){
       const w=control('baseWidth','膝蓋骨底幅',41,31,54);
       const length=control('length','膝蓋骨高',47,34,60);
@@ -336,6 +347,7 @@
       frame([-8,0,36],1.7);
       span([0,length*.22,1,w/2,length*.27,10],[0,-length*.39,1,6,length*.12,5],3);
       span([0,12,-ridge,6,7,7],[0,-10,-ridge,4,6,6],2);
+      mark('後面の関節稜',0,3,-ridge-6);
       mark('膝蓋骨底',0,length*.42,0);mark('膝蓋骨尖',0,-length*.47,1);
     }
     let detail;

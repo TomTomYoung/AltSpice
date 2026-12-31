@@ -299,3 +299,27 @@ dialog>button{display:block;width:100%;margin:8px 0;padding:11px;text-align:left
 #femReport p{margin:9px 0;font-size:12px}
 #femReport>button{font-size:12px;margin:3px 0}
 @media(max-width:365px){#tabs button{font-size:10px}.femDirection{font-size:11px}}
+#panel .endSites{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 9px}
+.endSites button{font-size:12px;flex:auto;padding:5px 7px}
+#panel #endPart{color:#075e59;font-weight:600}
+.endMetrics{background:#edf5f7;color:#214b5d;padding:8px 10px;line-height:1.65;font-size:12px;border-radius:6px;margin:8px 0}
+.endMetrics b{display:block;font-size:13px;color:#0c4852}
+.endMetrics span{font-variant-numeric:tabular-nums}
+#tabs button[data-tab]{flex:auto}
+@media(max-width:365px){#tabs button[data-tab]{font-size:9.8px}}
+.endNav{margin:5px 0}
+.endNav button{padding:4px 7px;font-size:12px}
+.bfMetric,.bfMetric label,.bfLinked{display:flex;gap:5px;align-items:center;font-size:12px;white-space:nowrap}
+.bfMetric select{min-width:0;flex:1}
+#bfDiff,#bfConvergence{color:#06625d;font-weight:600}
+#bfProbe{border-top:1px solid #c8dce2;font-size:11px;padding-top:4px;margin-top:4px}
+#bfPart{font-weight:600;color:var(--teal)}
+#bfMuscles button{display:block}
+#bodyReport{max-width:none;width:min(97vw,1190px);padding:15px}
+#bodyProgress{margin:10px 0}
+#bodyTable{overflow:auto;max-height:66vh;margin-top:8px}
+#bodyTable table{width:100%;border-collapse:collapse;font:12px/1.5 var(--mono);text-align:right;white-space:nowrap}
+#bodyTable th{position:sticky;top:0;color:white;background:#15374a}
+#bodyTable td,#bodyTable th{border-bottom:1px solid var(--edge);padding:4px 6px}
+#bodyTable td:first-child{text-align:left;position:sticky;left:0;background:white}
+#bodyTable button{padding:3px 4px}

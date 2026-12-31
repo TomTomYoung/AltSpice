@@ -20,6 +20,7 @@
       if(reference)bounds.union(reference.mesh.boundingBox);
       bounds.getCenter(center);
       bounds.getSize(size);
+      if(force?.terminal&&!force.body){center.copy(force.center);size.copy(force.size)}
     }
     function update(model,selection,mode,detail,isolate=false,outline,showFibres=false,group=false,teeth,analysis){
       force=detail&&analysis;
@@ -105,7 +106,7 @@
           const b=((px-x)*ey-(py-y)*ex)/det,c=(dx*(py-y)-dy*(px-x))/det,f=1-b-c;
           if(b<-.00001||c<-.00001||f<-.00001)continue;
           const z=lit[A+2]*f+lit[B+2]*b+lit[D+2]*c, q=py*w+px;
-          if(z<depth[q])continue;
+          if(z+(row.bias||0)<depth[q])continue;
           depth[q]=z;
           ids[q]=id;
           if(row.cellIds)elements[q]=row.cellIds[i/3];
@@ -207,7 +208,7 @@
       }
       ctx.putImageData(image,0,0);
       annotate(width,height);
-      $('measure').textContent=reference?'橙線　初期輪郭':'表示 '+rows.length+' 点';
+      $('measure').textContent=force?.terminal?force.measure:reference?'橙線　初期輪郭':'表示 '+rows.length+' 点';
     }
     function annotate(W,H){
       svg.replaceChildren();svg.setAttribute('viewBox','0 0 '+W+' '+H);
@@ -230,6 +231,7 @@
           if(focus) add('text',{x:clamp(x+11,6,W-34),y:clamp(y+4,14,H-4),fill,'font-size':13}).textContent=i?'停止':'起始';
         });
       }
+      if(force?.terminal)return force.annotate({W,H,short,project,add,dot,names,scale});
       if(force){
         const {single,maximum,num}=force;
         const text=(x,y,t,anchor='middle',sz=12)=>{const el=add('text',{x,y,'text-anchor':anchor,'font-size':sz,fill:'#f3fafb'});el.textContent=t;return el};

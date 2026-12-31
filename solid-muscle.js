@@ -93,7 +93,8 @@
   function stations(recipe,L){
     const p=recipe.params, scale=Math.min(recipe.rest/L/100,.76/(p.prox+p.dist));
     const a=p.prox*scale,b=1-p.dist*scale,c=a+(b-a)*p.peak/100;
-    return [a,b,c,a/2,(1+b)/2,...(recipe.mode==='segments'?[.25,.5,.75].map(f=>a+f*(b-a)):[])];
+    const extra=recipe.endsPlan?[.07,.16,.29,.42,.64,.78,.9,.96].flatMap(u=>[a*u,1-(1-b)*u]):[];
+    return [a,b,c,a/2,(1+b)/2,...extra,...(recipe.mode==='segments'?[.25,.5,.75].map(f=>a+f*(b-a)):[])];
   }
   const clamp=(v,lo=0,hi=1)=>Math.min(hi,Math.max(lo,v));
   const mix=(u,v,t)=>u+(v-u)*t;
@@ -128,7 +129,7 @@
       // The two margins and centre of the insertion touch the triangulated bone.
       // Blend their offsets over the end cap instead of moving the whole tendon.
       let margins;
-      if(t===0||t===1){
+      if(!source.endsPlan&&(t===0||t===1)){
         margins=[-1,1].map((sign,j)=>{
           const target=center.clone().addScaledVector(x,w*.5*sign);
           if(bones)return S.nearest(bones[t],target);
@@ -156,6 +157,7 @@
       .map(([name,t])=>({name,point:ringAt(t).center}));
     m.i=rings.indexOf(ringAt(a));m.j=rings.indexOf(ringAt(b));
     m.peak=ringAt(c);
+    if(source.endsPlan)S.ends.tendons(row,source,bones);
     const hand=source.hand;
     // Interpolate between transported cross-sections. Coordinates are fractions
     // of the local radii, so the fibre paths deform with the same sections.
@@ -209,6 +211,7 @@
   // Copy a closed sub-sweep and cap its cut surface. The exposed tendons and
   // the external envelope consequently have identical surface vertices.
   function sleeve(row,start,end){
+    if(row.muscle.sweep)return S.ends.envelope(row,start,end);
     const {rings,mesh,sides:n}=row,g=new T.BufferGeometry();
     const pos=Array.from(mesh.attributes.position.array.slice(start*n*3,(end+1)*n*3));
     const ix=Array.from(mesh.index.array.slice(start*n*6,end*n*6),v=>v-start*n);
