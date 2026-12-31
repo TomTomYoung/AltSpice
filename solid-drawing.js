@@ -44,10 +44,23 @@
     return edges;
   }
   // Depth-buffer hidden line removal. Retain planar creases and silhouette edges.
-  function project(parts, view, center, span, crease = 0.97) {
+  function project(parts, view, center, span, crease = 0.97, detailed = false) {
     const N = 480,
       s = (N - 4) / span,
       depth = new Float32Array(N * N).fill(-Infinity);
+    // At grazing angles a nearest-pixel Z test loses short pieces of the outline.
+    // Bin projected triangles, then compare depths at the actual edge sample.
+    const cells=detailed?Array.from({length:60*60},()=>[]):null;
+    const cell=x=>Math.max(0,Math.min(59,Math.floor(x/8)));
+    function exposed(px,py,z){
+      for(const t of cells[cell(py)*60+cell(px)]){
+        const f=((px-t.x)*t.dy-(py-t.y)*t.dx)*t.inv;
+        if(f<0||f>1)continue;
+        const b=((py-t.y)*t.u-(px-t.x)*t.v)*t.inv;
+        if(b>=0&&b+f<=1&&t.z+f*t.dz+b*t.dh>z+span*.0001)return false;
+      }
+      return true;
+    }
     const edges = new Map();
     const key = (v) => v.map((q) => Math.round(q * 1e5)).join('/');
     function map(p, delta) {
@@ -79,6 +92,12 @@
         ]);
         const det = (u - x) * (k - y) - (j - x) * (v - y);
         if (Math.abs(det) < 1e-7) return;
+        if(detailed){
+          const t={x,y,z,dx:j-x,dy:k-y,u:u-x,v:v-y,inv:1/det,dz:w-z,dh:l-z};
+          for(let Y=cell(Math.min(y,v,k));Y<=cell(Math.max(y,v,k));Y++)
+            for(let X=cell(Math.min(x,u,j));X<=cell(Math.max(x,u,j));X++)cells[Y*60+X].push(t);
+          return;
+        }
         for (let Y = Math.ceil(Math.min(y, v, k)); Y <= Math.max(y, v, k); Y++)
           for (let X = Math.ceil(Math.min(x, u, j)); X <= Math.max(x, u, j); X++) {
             const f = ((X - x) * (k - y) - (Y - y) * (j - x)) / det,
@@ -98,7 +117,8 @@
       for (let j = 0; j <= steps; j++) {
         const [x, y, z] = point((j + 0.5) / steps);
         const visible =
-          j < steps && depth[Math.round(x * s + N / 2) + N * Math.round(y * s + N / 2)] <= z + 1.7 / s;
+          j < steps && (detailed?exposed(x*s+N/2,y*s+N/2,z):
+                depth[Math.round(x * s + N / 2) + N * Math.round(y * s + N / 2)] <= z + 1.7 / s);
         if (visible && start < 0) start = j;
         if (!visible && start >= 0) {
           out.push([point(start / steps).slice(0, 2), point(j / steps).slice(0, 2)]);
@@ -169,7 +189,8 @@
     const [center, size] = bounds(parts),
       span = size.length(),
       scale = Math.max(0.01, Math.ceil((span / 97) * 100) / 100);
-    const crease = rows.motion ? Math.cos((24 * Math.PI) / 180) : 0.97;
+    const bone=visible.length===1&&visible[0].p.shapeSpecs?visible[0]:null;
+    const crease = bone ? .78 : rows.motion ? Math.cos((24 * Math.PI) / 180) : 0.97;
     const doc = C.empty();
     doc.paper = 'A3';
     doc.scale = scale;
@@ -205,7 +226,7 @@
       [210, 86, '等角図'],
     ].entries()) {
       const at = frame(x, y, label);
-      for (const [a, b] of project(parts, i, center, span, crease)) line(at(a), at(b));
+      for (const [a, b] of project(parts, i, center, span, crease, !!bone)) line(at(a), at(b));
       if (i < 3) {
         const w = i === 2 ? size.z : size.x,
           h = i === 0 ? size.z : size.y;
@@ -230,6 +251,44 @@
         ? '法線 (' + n.toArray().join(', ') + ')　中心から ' + opt.offset + ' mm'
         : '指定した平面に断面はありません',
     );
+    if(bone){
+      const pins=(bone.landmarks||[]).map(({name,point})=>{
+        const {x,y,z}=point.clone().sub(center);
+        return {name,px:210+(x-z)/Math.SQRT2/scale,py:86+(x+z-2*y)/Math.sqrt(6)/scale};
+      });
+      for(const sign of [-1,1]){
+        const group=pins.filter(q=>(q.px<210?-1:1)===sign).sort((a,b)=>a.py-b.py);
+        let prev=35;
+        group.forEach(({name,px,py},i)=>{
+          const y=Math.min(136-(group.length-1-i)*8,Math.max(prev+8,py));
+          prev=y;
+          const x=210+54*sign;
+          line([px*scale,py*scale],[x*scale,y*scale],1);
+          insert('circle',[[px*scale,py*scale],[(px+.72)*scale,py*scale]],{layer:1});
+          insert('text',[[(x+sign)*scale,(y+1)*scale]],{text:name,layer:1,size:2.8*scale,
+            anchor:sign===1?'start':'end',halo:scale,weight:600});
+        });
+      }
+      text(13,286,'外形寸法　'+size.toArray().map(fmt).join(' × ')+' mm');
+      text(151,17,'骨部品図   /   '+bone.p.id+'    '+bone.p.region,3.6);
+      text(287,161,'形状設定   /   '+bone.p.shapeSpecs.length+' 項目',3.8);
+      text(287,169,'設計寸法',3);text(346,169,'設定値',3);text(380,169,'調整範囲',3);
+      if(doc.items.length>4000)joinSegments(doc);
+      const source=doc.boneSheet={version:1,id:bone.p.id,fields:[]};
+      const entries=bone.p.shapeSpecs.slice().sort((a,b)=>
+        +['full','thick','wide','ridge','turn','bend','depthBend'].includes(a[0])-
+        +['full','thick','wide','ridge','turn','bend','depthBend'].includes(b[0]));
+      entries.forEach(([key,label,,lo,hi,unit],i)=>{
+        const y=175+i*5.58;
+        text(287,y,label,3.1);
+        const e=text(346,y,fmt(bone.p.sculpt.params[key]),3.25);
+        source.fields.push({key,entity:e.id});
+        text(361,y,unit||'—',2.8);text(380,y,fmt(lo)+' … '+fmt(hi),2.8);
+        if(i%4===0)line([286*scale,(y-4)*scale],[406*scale,(y-4)*scale],1);
+      });
+      text(285,286,'作図用の近似値　／　設定値は全体倍率の適用前',2.9);
+      return C.valid(doc);
+    }
     const exploded = parts.map(({ g }, i) => {
       const delta = new V();
       delta[opt.axis] = i * S.number(opt.gap);

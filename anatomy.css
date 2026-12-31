@@ -162,3 +162,11 @@ dialog>button{display:block;width:100%;margin:8px 0;padding:11px;text-align:left
 @media(min-width:711px) and (max-width:760px){
   #stage .cameras button{padding-inline:4px}
 }
+.sheetActions{margin-top:5px}
+.sheetActions button{color:#076460;background:#f1faf8;border-color:#acd4cf}
+.sheetActions button:hover{background:#d7f3ed}
+@media(max-width:710px){
+  .shapeActions button{padding-block:3px}
+  .dimensions{margin:5px 0 1px;padding:5px}
+  #panel #boneList{margin:5px 0;padding:4px}
+}

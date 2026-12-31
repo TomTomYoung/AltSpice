@@ -9,7 +9,7 @@
   const clamp=x=>Math.max(0,Math.min(1,x));
   const xyz=[0,1,2];
   function fieldMesh({ops,step,holes}){
-    check(Array.isArray(ops)&&ops.length&&ops.length<=70&&step>=.2&&step<=12,'合成形状の定義を確認してください。');
+    check(Array.isArray(ops)&&ops.length&&ops.length<=70&&step>=.055&&step<=12,'合成形状の定義を確認してください。');
     const low=[Infinity,Infinity,Infinity],high=low.map(x=>-x);
     const terms=ops.map(o=>{
       check(Array.isArray(o)&&o.length===14&&o.every(Number.isFinite));
@@ -187,9 +187,10 @@
       .multiply(new T.Matrix4().makeScale(side,1,1));
     const inverse=place.clone().invert(), initial=row.surface;
     if(field){
+      const detail=recipe.detail;
       const key=JSON.stringify(field);
       if(!cache.has(key)){
-        if(cache.size>=96)cache.delete(cache.keys().next().value);
+        if(cache.size>=160)cache.delete(cache.keys().next().value);
         cache.set(key,fieldMesh(field));
       }
       const raw=cache.get(key),g=raw.clone(),a=g.attributes.position;
@@ -198,7 +199,7 @@
       const coords=row.points.map(p=>p.clone().applyMatrix4(inverse));
       // In the generic solid editor an edited rail displaces the original solid.
       let railShift;
-      if(recipe.rail){
+      if(recipe.rail&&!detail?.follow){
         check(Array.isArray(recipe.rail)&&recipe.rail.length>=2&&recipe.rail.length<=48);
         const base=recipe.rail.map(a=>{
           check(Array.isArray(a)&&a.length===3&&a.every(Number.isFinite));
@@ -220,6 +221,31 @@
         const delta=railShift?railShift(t):new V();
         map.push([sx,sz,x,z,b*bend+delta.x,b*depthBend+delta.z,Math.sin(angle),Math.cos(angle),delta.y]);
       }
+      const guides=row.rings;
+      // Develop a detailed straight pattern along the transported drawing frame.
+      // Its local -Y runs from the root to the tip, +X across the first axis.
+      function detailPoint(X,Y,Z){
+        const {follow,scale=1,round=2}=detail;
+        const t=clamp(follow?-Y/follow:(bounds.max.y-Y)/extent);
+        const h=4*t*(1-t),section=row.interpolate(t),base=original(t);
+        const angle=Math.atan2(Z,X);
+        const corr=1+(round-full)*.038*Math.cos(4*angle)+ridge*.01*h*Math.sin(3*angle);
+        const a=X*corr*scale*wide*.01*section[0]/base[0];
+        const b=Z*corr*scale*thick*.01*section[1]/base[1];
+        const rad=t*turn*Math.PI/180;
+        const x=h*bend+a*Math.cos(rad)-b*Math.sin(rad);
+        const z=h*depthBend+b*Math.cos(rad)+a*Math.sin(rad);
+        if(!follow){
+          const shift=railShift?railShift(t):new V();
+          return new V(x+shift.x,Y*scale+shift.y,z+shift.z).applyMatrix4(place);
+        }
+        const j=Math.max(1,guides.findIndex(r=>r.t>=t));
+        const g=guides[j-1],q=guides[j],u=(t-g.t)/(q.t-g.t);
+        const ux=g.x.clone().lerp(q.x,u).normalize(),uz=g.y.clone().lerp(q.y,u).normalize();
+        const pos=g.center.clone().lerp(q.center,u);
+        if(Y>0||Y< -follow)pos.addScaledVector(ux.clone().cross(uz),Y+t*follow);
+        return pos.addScaledVector(ux,x*widthSide).addScaledVector(uz,z*widthSide*side);
+      }
       function deform(X,y,Z){
         const t=clamp((bounds.max.y-y)/extent)*128;
         const k=Math.min(127,Math.floor(t)),u=t-k;
@@ -227,15 +253,19 @@
         const cx=v(2),cz=v(3),x=(X-cx)*v(0),z=(Z-cz)*v(1);
         return [cx+v(4)+v(7)*x+v(6)*z,y+v(8),cz+v(5)+v(7)*z-v(6)*x];
       }
-      for(let i=0;i<a.count;i++)a.setXYZ(i,...deform(a.getX(i),a.getY(i),a.getZ(i)));
-      row.landmarks=(recipe.marks||[]).map(({name,point})=>({
-        name,point:new V(...deform(...point)).applyMatrix4(place)
-      }));
+      if(detail)check(Number.isFinite(detail.scale)&&detail.scale>0&&detail.scale<10&&
+        Number.isFinite(detail.round)&&Number.isFinite(detail.follow)&&detail.follow>=0);
+      const mapPoint=detail?detailPoint:(...q)=>new V(...deform(...q)).applyMatrix4(place);
+      for(let i=0;i<a.count;i++){
+        const pt=mapPoint(a.getX(i),a.getY(i),a.getZ(i));
+        a.setXYZ(i,pt.x,pt.y,pt.z);
+      }
+      row.landmarks=(recipe.marks||[]).map(({name,point})=>({name,point:mapPoint(...point)}));
       if(side<0){
         const ix=g.index.array;
         for(let i=0;i<ix.length;i+=3)[ix[i],ix[i+1]]=[ix[i+1],ix[i]];
       }
-      g.applyMatrix4(place);g.computeVertexNormals();g.computeBoundingBox();
+      g.computeVertexNormals();g.computeBoundingBox();
       row.mesh.dispose();row.mesh=g;
       const anchors=new Map();
       row.surface=(t,angle)=>{

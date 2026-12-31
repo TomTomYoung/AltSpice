@@ -87,9 +87,12 @@
     }
     for (const { p, g, hidden } of rows) {
       if (hidden) continue;
-      const pos = [],
-        normals = [];
-      clean(g, (tri, n, k) =>
+      // Large anatomical assemblies already share vertices and have smooth normals.
+      // Preserve their triangle indices instead of expanding each face to three vertices.
+      const indexed=g.index && g.attributes.normal;
+      const pos=indexed?g.attributes.position.array.map(x=>x*.001):[];
+      const normals=indexed?g.attributes.normal.array:[];
+      if(!indexed)clean(g, (tri, n, k) =>
         tri.forEach((v, i) => {
           pos.push(v.x * 0.001, v.y * 0.001, v.z * 0.001);
           const u = new T.Vector3().fromBufferAttribute(g.attributes.normal, k + i);
@@ -110,7 +113,15 @@
           doubleSided: true,
         }) - 1;
       m.dispose();
-      const mesh = doc.meshes.push({ name: p.name, primitives: [{ attributes, material: index }] }) - 1;
+      const primitive={attributes,material:index};
+      if(indexed){
+        const indices=Uint32Array.from(g.index.array);
+        const view=doc.bufferViews.push({buffer:0,byteOffset:size,byteLength:indices.byteLength,target:34963})-1;
+        primitive.indices=doc.accessors.push({bufferView:view,componentType:5125,count:indices.length,type:'SCALAR'})-1;
+        size+=indices.byteLength;
+        buffers.push(new Uint8Array(indices.buffer));
+      }
+      const mesh = doc.meshes.push({ name: p.name, primitives: [primitive] }) - 1;
       doc.scenes[0].nodes.push(doc.nodes.push({ mesh, name: p.name }) - 1);
     }
     doc.buffers.push({ byteLength: size });

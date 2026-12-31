@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 if (!global.THREE) global.THREE=vm.runInThisContext(fs.readFileSync(require.resolve('../three.r160.js'),'utf8')+';THREE');
 for(const f of ['cad-geometry','cad-io','solid-core','solid-cut','solid-params','solid-drawing',
-    'solid-export','solid-sections','solid-fields','anatomy-bones','anatomy'])require('../'+f);
+    'solid-export','solid-sections','solid-fields','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
 const S=AltSolid,C=AltCAD,A=S.anatomy,V=THREE.Vector3;
 const near=(a,b,eps=1e-4)=>assert.ok(Math.abs(a-b)<=eps,a+' != '+b);
 const doc=A.defaults(), base=A.build(doc);
@@ -110,11 +110,20 @@ const small={format:'AltSpice-Sections-1',params:'L=10\nD=L/2',
 near(S.buildSections(small).parts.get('post').length,10);
 small.frames[1].parent='hand';assert.throws(()=>S.buildSections(small));delete small.frames[1].parent;
 small.parts[1].path[0]={on:'cap',t:0,angle:0};assert.throws(()=>S.buildSections(small));
-const rows=base.exportRows();
+const rows=base.rows.map(r=>({p:r.p,g:r.mesh}));
 const glb=S.glb(rows), dv=new DataView(glb.buffer);
 assert.equal(dv.getUint32(8,true),glb.byteLength);
 const payload=JSON.parse(new TextDecoder().decode(glb.slice(20,20+dv.getUint32(12,true))));
 assert.equal(payload.nodes.length,310);
+let triangles=0;
+for(const [i,mesh] of payload.meshes.entries()){
+  const primitive=mesh.primitives[0],indices=payload.accessors[primitive.indices];
+  assert.equal(indices.count,rows[i].g.index.count);
+  assert.equal(indices.componentType,5125);
+  assert.equal(payload.accessors[primitive.attributes.POSITION].count,rows[i].g.attributes.position.count);
+  triangles+=indices.count/3;
+}
+console.log('GLB triangles / bytes', triangles,glb.byteLength);
 for(const id of ['Lhumerus','Lbiceps','Rfemur','T4','Lrib7','Lstapes']){
   const [r]=base.exportRows([base.parts.get(id)]);r.g.computeBoundingBox();
   const transfer=S.sectionPart(base,id);
@@ -133,15 +142,38 @@ near(run(12)/run(6),4);
 
 // References to the underlying mesh are intentional. A selected node must never
 // mutate a previously displayed model when the user edits the design.
-assert.equal(bones.filter(r=>r.p.sculpt.field).length,49);
-assert.equal(bones.reduce((n,r)=>n+r.p.shapeSpecs.length,0),1868);
+assert.equal(bones.filter(r=>r.p.sculpt.field).length,206);
+assert.equal(bones.reduce((n,r)=>n+r.p.shapeSpecs.length,0),2728);
+const detailed=bones.filter(r=>r.p.sculpt.detail);
+assert.equal(detailed.length,157);
+assert.equal(detailed.reduce((n,r)=>n+r.p.shapeSpecs.length,0),2263);
+for(const r of detailed){
+  assert.ok(r.landmarks.length>=2,r.p.id);
+  for(const point of r.landmarks)assert.ok(point.point.toArray().every(Number.isFinite));
+}
+for(const id of ['Lstapes','Lrib1','Rclavicle','Rtoe4_2','Lcarp7','Ltars1','sphenoid']){
+  const part=base.parts.get(id),[item]=base.exportRows([part]);
+  item.g.computeBoundingBox();
+  const draft=S.drawing([item]);
+  assert.deepEqual(A.readBoneSheet(C.clone(draft),part.p),{});
+  const [key,,initial,lo,hi]=part.p.shapeSpecs.at(-1);
+  const entry=draft.boneSheet.fields.find(f=>f.key===key);
+  const cell=draft.items.find(e=>e.id===entry.entity);
+  const value=initial===hi?lo:hi;
+  cell.text=String(value);
+  assert.equal(A.readBoneSheet(draft,part.p)[key],value);
+  cell.text=String(hi+1);
+  assert.throws(()=>A.readBoneSheet(draft,part.p));
+  assert.throws(()=>A.readBoneSheet(draft,base.parts.get('Rstapes').p));
+  item.g.dispose();
+}
 for(const r of bones){
   const p=r.p;
   assert.ok(p.shapeSpecs.length>=5,p.id);
   assert.equal(new Set(p.shapeSpecs.map(s=>s[0])).size,p.shapeSpecs.length);
   for(const [k,,v] of p.shapeSpecs)assert.equal(p.sculpt.params[k],v);
 }
-for(const [key,holes] of [['Lpelvis',1],['Lumb3',1],['C2',3],['sacrum',8],['occipital',1],['Lfemur',0]]){
+for(const [key,holes] of [['Lpelvis',1],['Lumb3',1],['C2',3],['sacrum',8],['occipital',1],['Lfemur',0],['Lstapes',1],['ethmoid',8],['sphenoid',6],['Lmaxilla',1],['Rcarp7',0]]){
   const g=base.parts.get(key).mesh;
   near(1-(g.attributes.position.count-g.index.count/6)/2,holes);
 }

@@ -197,8 +197,7 @@
         for(const isHand of [true,false]){
           region=isHand?'手':'足';
           const size=isHand?hand:foot;
-          const lengths=isHand?[[42,31,24],[65,41,24,18],[69,45,28,19],[63,42,25,18],[57,33,19,16]][i]:
-            [[63,32,24],[71,26,15,12],[68,24,14,11],[67,21,12,10],[69,19,10,9]][i];
+          const lengths=S.digitLengths[isHand?0:1][i];
           const origin=isHand?[[29,28],[19,30],[0,31],[-14,30],[-24,28]][i]:
             [[-25,94],[-7,90],[8,87],[20,76],[31,62]][i];
           const dx=(isHand?[.45,.106,0,-.13,-.22]:[-.098,-.036,.011,.072,.126])[i];
@@ -342,5 +341,23 @@
     const source=design(doc), result=S.buildSections(source,reusable);
     return {...result,source};
   }
-  S.anatomy={specs,pose,defaults,design,build};
+  function readBoneSheet(sheet,part){
+    C.valid(sheet);
+    const source=sheet.boneSheet;
+    check(part.kind==='bone'&&source?.version===1&&source.id===part.id&&sheet.unit==='mm'&&
+      Array.isArray(source.fields)&&source.fields.length===part.shapeSpecs.length,
+      '選択した骨に対応する部品図の CAD JSON を指定してください。');
+    const byId=new Map(sheet.items.map(e=>[e.id,e])),used=new Set(),result={};
+    for(const [key,name,initial,lo,hi] of part.shapeSpecs){
+      const record=source.fields.find(f=>f.key===key),e=byId.get(record?.entity);
+      check(e?.k==='text'&&!used.has(e.id)&&/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(e.text.trim()),
+        '図面の「'+name+'」の設定値を確認してください。');
+      const value=Number(e.text);
+      check(value>=lo&&value<=hi,name+' は '+lo+'〜'+hi+' です。');
+      used.add(e.id);
+      if(value!==initial)result[key]=value;
+    }
+    return result;
+  }
+  S.anatomy={specs,pose,defaults,design,build,readBoneSheet};
 })(AltSolid,AltCAD);

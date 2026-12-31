@@ -367,7 +367,7 @@
     list.id='boneList';list.setAttribute('aria-label','編集する骨');
     const common=el('optgroup',list);common.label='よく使う骨';
     const groups=new Map();
-    const sample=new Set(['Lfemur','Lpelvis','Lumb3','Lhumerus','Lscapula','frontal','jaw','Ltibia','Lrib6']);
+    const sample=new Set(['Lfemur','Lpelvis','Lumb3','Lhumerus','Lscapula','frontal','jaw','Ltibia','Lrib1','Lstapes','Lcarp7','Ltars1','Lfinger2_1','sphenoid']);
     for(const {p:q} of model.rows){
       if(q.kind!=='bone')continue;
       if(!groups.has(q.region)){
@@ -398,17 +398,37 @@
     button(bar,'初期形状',()=>{
       if(apply(d=>{delete edit(d).shape}))renderPanel();
     },'').id='resetBone';
+    const actions=el('div',panel,null,'shapeActions sheetActions');
+    button(actions,'部品図を開く',showSheet,'').id='openBoneSheet';
+    const source=el('input',actions);
+    source.type='file';source.hidden=true;source.accept='.json';source.id='boneCAD';
+    button(actions,'図面から反映',()=>source.click(),'').title='同じ骨の CAD JSON から設定値を取り込みます';
+    source.onchange=async()=>{
+      const file=source.files[0];source.value='';
+      if(!file)return;
+      try{
+        C.check(file.size<16e6,'16 MB 未満の部品図を選んでください。');
+        const shape=A.readBoneSheet(JSON.parse(await file.text()),p);
+        C.check(selected===p.id,'選択した骨が変わりました。');
+        if(apply(d=>edit(d).shape=shape)){
+          renderPanel();
+          note(p.name+' の部品図から設定値を取り込みました。');
+        }
+      }catch(e){note(e.message,true)}
+    };
     const size=el('div',panel,'外寸 XYZ','dimensions');
     el('b',size).id='extent';
     const form=el('div',panel,null,'shapeFields');
     const params=p.sculpt.params;
-    for(const [key,label,initial,min,max,unit,inc] of p.shapeSpecs){
+    const general=['wide','thick','bend','depthBend','turn','full','ridge'];
+    const fields=p.shapeSpecs.slice().sort((a,b)=>+general.includes(a[0])- +general.includes(b[0]));
+    for(const [key,label,initial,min,max,unit,inc] of fields){
       control(form,label,params[key],min,max,inc,unit,(d,v)=>{
         (edit(d).shape??={})[key]=v;
       },'shape-'+key);
       form.lastChild.title=label+'　'+min+'〜'+max+' '+unit+'　初期値 '+initial;
     }
-    button(panel,'この骨の三面図を開く',showSheet);
+    el('p',panel,'部品図の CAD JSON を製図で開き、寸法表の「設定値」を編集して保存すると、「図面から反映」でこの骨に読み込めます。');
     el('p',panel,'外寸は現在の姿勢での幅・高さ・奥行です。「初期輪郭」は骨形状だけを初期値にした輪郭を橙線で重ねます。部位の寸法は原図補正と倍率を掛ける前の設計値です。');
     if('lengthOffset' in params)el('p',panel,'長さの補正は「寸法」の関節間距離に足します。前腕と下腿はそれぞれ2本の骨が一緒に伸縮します。');
     if(selected.endsWith('ulna')||selected.endsWith('fibula')){
@@ -473,9 +493,9 @@
     $('files').close();
     try{
       if(kind==='glb'||kind==='all'){
-        const rows=model.exportRows(kind==='all'?model.rows:view.rows);
+        const rows=(kind==='all'?model.rows:view.rows).map(r=>({p:r.p,g:r.mesh}));
         save(new Blob([S.glb(rows)],{type:'model/gltf-binary'}),'Anatomy-'+kind+'.glb');
-        rows.forEach(r=>r.g.dispose());
+
       }else if(kind==='solid'){
         save(json(S.sectionPart(model,selected)),'Anatomy-'+selected+'.3d.json');
       }else if(kind==='atlas'){

@@ -322,6 +322,7 @@
       span([0,12,-ridge,6,7,7],[0,-10,-ridge,4,6,6],2);
       mark('膝蓋骨底',0,length*.42,0);mark('膝蓋骨尖',0,-length*.47,1);
     }
+    let detail;
     if(ops.length){
       const multiplier=p.frame==='skull'?v.head/100:1;
       if(multiplier!==1){
@@ -370,14 +371,19 @@
       control('turn','終端のねじれ',0,-65,65,'°');
       control('full','断面の角張り',compact?3.6:phalanx?2.45:rib?2.6:2,1.4,5,'',.1);
       control('ridge','三角断面の強さ',phalanx?7:0,-20,20,'%');
+      detail=S.detailBone(p,id,v,{control,mark,span,path,bulb,carve,side});
+      origin=detail.origin;
+      step=detail.step;
+      detail.round=compact?3.6:phalanx?2.45:rib?2.6:2;
+      C.check(ops.length>0&&marks.length>0,'骨の作図定義がありません。'+id);
     }
     C.check(Object.keys(settings).every(k=>Object.hasOwn(params,k)),'この骨にない形状パラメータです。');
     p.shapeSpecs=specs;
     origin[0]*=side;
     const holes=id==='sacrum'?8:/^C\d+$/.test(id)?3:
       /^(Lumb|T)\d+$/.test(id)||id==='pelvis'||id==='occipital'?1:0;
-    p.sculpt={params,origin,side,marks,widthSide:p.axis[0]?side:1,reference:p.base,
-      field:ops.length?{ops,step,holes}:null};
+    p.sculpt={params,origin,side,marks,detail,widthSide:p.axis[0]?side:1,reference:p.base,
+      field:{ops,step,holes:detail?.holes??holes}};
   }
   S.boneDesign=boneDesign;
 })(AltSolid,AltCAD);

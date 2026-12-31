@@ -161,7 +161,7 @@
     const frames=new Map(doc.frames.map(f=>[f.id,solve(f.id,'frame')]));
     const rows=doc.parts.map(n=>solve(n.id,'part'));
     // Keep shared vertex normals for interactive rendering. Expand only at export.
-    const exportRows=(list=rows)=>list.map(r=>({p:r.p,g:r.mesh.toNonIndexed()}));
+    const exportRows=(list=rows)=>list.map(r=>({p:r.p,g:r.mesh.toNonIndexed(),landmarks:r.landmarks}));
     return {frames,rows,graph,parts:new Map(rows.map(r=>[r.p.id,r])),exportRows};
   }
   // A re-editable source drawing. X encodes arc length. The two ordinate

@@ -57,7 +57,7 @@
         const t=rings[Math.floor(i/3/sides)]?.t??0;
         const fade=bone||mark?0:Math.max(0,1-Math.min(t,1-t)*6)*.86;
         const socket=p.id==='sphenoid'||p.id==='ethmoid'||p.id==='vomer'||p.id.endsWith('concha');
-        const grain=bone?(socket?.39:1):.97+.03*Math.cos(i*Math.PI/3);
+        const grain=bone?(socket&&!solo?.39:1):.97+.03*Math.cos(i*Math.PI/3);
         for(let k=0;k<3;k++) lit[j+3+k]=((1-fade)*base[k]+fade*(231-k*15))*light*grain+shine;
       }
       for(let i=0;i<triangles.length;i+=3){
