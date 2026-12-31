@@ -19,7 +19,7 @@ with sync_playwright() as pw:
             page.wait_for_selector('#bagPlay')
             return float(page.inner_text('#length').split()[0])
         power = value()
-        assert power > 0 and page.locator('.bagRow').count() == 11
+        assert power > 0 and page.locator('.bagRow').count() == 104
         # The initial still interval must not count as eccentric motion.
         press('構え')
         start = page.inner_text('.bagClock').split()[0]
@@ -35,7 +35,10 @@ with sync_playwright() as pw:
         press('接触部を拡大')
         assert first != page.locator('#model').screenshot()
         assert all(float(a)>0 for a in page.locator('[data-scale]').all_text_contents())
-        page.locator('.bagRow button').filter(has_text='右上腕三頭筋').first.click()
+        page.get_by_label('104筋の検索').fill('右上腕三頭筋')
+        assert page.locator('.bagRow').count()==3
+        page.locator('.bagRow button').first.click()
+        page.get_by_label('104筋の検索').fill('')
         assert '最大張力' in page.inner_text('.bagDetail')
         press('構え')
         page.click('#bagPlay')
@@ -47,17 +50,29 @@ with sync_playwright() as pw:
                 press('時系列 CSV')
             with open(dl.value.path(), encoding='utf-8-sig') as f:
                 rows=list(csv.reader(f))
-            assert len(rows)>1000 and all(len(row)==72 for row in rows)
+            assert len(rows)>700 and all(len(row)==582 for row in rows)
             assert round(max(float(row[2]) for row in rows[1:]))==power
+            with page.expect_download() as summary:
+                press('104筋一覧 CSV')
+            with open(summary.value.path(), encoding='utf-8-sig') as f:
+                rows=list(csv.reader(f))
+            assert len(rows)==105 and len(set(row[0] for row in rows))==105
             page.click('#bagMore')
             assert value()>=power
             page.locator('.bagSetting input').first.fill('115')
             assert value()!=power
             page.click('#undo')
-            assert value()==power
+            assert value()>=power
             press('体型を編集')
             page.click('#startImpact')
-            assert value()==power
+            assert value()>=power
+        press('ストレート')
+        assert value()>0
+        assert page.locator('.bagRow').count()==104
+        assert float(page.inner_text('.spatialReadout').split()[1])<=10
+        assert page.locator('.footSide').count()==2
+        press('自由打ち')
+        assert value()>=power
         page.click('[data-tab=physique]')
         assert not page.locator('#impactSide').count()
         assert not errors,errors

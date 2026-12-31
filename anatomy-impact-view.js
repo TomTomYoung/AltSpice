@@ -59,7 +59,7 @@
   }
   function equipment(body,h,m,result,s,hot){
     const {nx,nz,bag}=result,{N,H}=bag;
-    const x=1000*(m.bagX+s.x*nx),z=1000*(m.bagZ+s.x*nz);
+    const x=1000*((result.bagX??m.bagX)+s.x*nx),z=1000*(m.bagZ+s.x*nz);
     const cy=h+1000*(1.22-sqrt(1.22**2-s.x**2));
     const dis=field(bag,s.y);
     const index=(u,v)=>Math.round(v*H)*N+Math.round(u*N)%N;
@@ -77,20 +77,20 @@
     for(const sign of [-1,1]){
       add('cap'+sign,'端板',N,2,(u,v)=>at(u*PI*2,cy+sign*(520+9*v),160*(1-v)),trim,sign>0);
     }
-    const anchor=new V(1000*m.bagX,h+1220,1000*m.bagZ);
+    const anchor=new V(1000*(result.bagX??m.bagX),h+1220,1000*m.bagZ);
     for(let j=0;j<4;j++){
       const corner=at(PI*(.25+.5*j),cy+522,133);
       add('strap'+j,'吊りベルト',8,1,(u,v)=>corner.clone().lerp(anchor,v).add(new V(8*cos(2*PI*u),0,8*sin(2*PI*u))),[160,182,196],true);
     }
     // Show the finite-sized contact pad and compress its front with the
     // force law. Effective beam flexure is already included in contact.
-    const g=I.geometry(m,s.q),a0=atan2(g.hx,g.hz);
+    const g=s.hand?{x:s.hand[0],z:s.hand[2]}:I.geometry(m,s.q),a0=s.hand?0:atan2(g.hx,g.hz);
     const pad=m.fist*1000,flex=s.force*result.frame.compliance*1000;
     add('pad','拳の接触パッド',24,16,(u,v)=>{
       const angle=2*PI*u+a0,lat=PI*(v-.5);
       const dx=pad*sin(angle)*cos(lat),dz=pad*cos(angle)*cos(lat);
       const compress=flex+s.force/165*max(0,(dx*nx+dz*nz)/pad);
-      return new V(1000*g.x+dx-nx*compress,h+pad*sin(lat),1000*g.z+dz-nz*compress);
+      return new V(1000*g.x+dx-nx*compress,(s.hand?1000*s.hand[1]:h)+pad*sin(lat),1000*g.z+dz-nz*compress);
     },hot?heat(s.force/result.peak*result.frame.loads['拳'].stress/result.maxStress):[35,129,145]);
     if(hot){
       for(const id of ['Rupper','Rpalm','Rdigit0','Rdigit1','Rdigit2','Rdigit3','Rdigit4']){
@@ -113,5 +113,5 @@
       {center:[-45,(h+660)*.5,380],size:[910,h+800,1510]};
     return body;
   }
-  Object.assign(I,{rig,field,surface});
+  Object.assign(I,{rig,field,surface,equipment});
 })(AltSolid.anatomy,THREE);

@@ -415,3 +415,24 @@ button.bagMetric{color:#057066;padding:4px 0}
 .bagAux .bagLine button{font-size:11px;padding:5px 2px}
 @media(max-width:1100px){.bagAux{margin-top:15px;border-top:1px solid #ccdfe2;padding:14px 0}}
 @media(max-width:360px){.bagNow{font-size:10px}.bagHub .bagLine button{font-size:10px}.bagRow{grid-template-columns:95px 1fr 34px}}
+
+.bagMode .motionChoice button{font-size:13px;padding:8px}
+#footLoad{display:block;width:100%;border-radius:6px}
+.loadFeet{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:6px 0;font-size:11px}
+.footSide{font-size:11px;padding:4px;background:#edf7f5;border-top:3px solid #168278}
+.footSide+.footSide{background:#fff4e5;border-color:#cb8034}
+.spatialReadout{font-size:11px;padding:3px;text-align:center;color:#0a5a5a;background:#e8f6f3}
+.spatialTracks{overflow-y:auto;max-height:clamp(156px,24vh,284px);scrollbar-width:thin;border-block:1px solid #dbe5ea}
+.spatialTracks .bagRow{grid-template-columns:38% 1fr 34px}
+.spatialTracks .bagRow button:first-child{font-size:11px;padding:4px 2px;line-height:1.28}
+.driveFilters{display:grid;grid-template-columns:1.08fr .9fr 1.2fr;align-items:center;gap:4px}
+#panel .driveFilters select,.driveFilters input{font:12px/24px "Noto Sans CJK JP",sans-serif;width:100%;height:34px;border:1px solid var(--edge);border-radius:4px;padding:2px}
+.driveParam{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.driveParam input[type=number]{width:82px}
+.bagDetail summary{font-size:12px}
+#panel .bagDetail button{white-space:normal}
+@media(max-width:450px){
+ .bagMode .bagNow,.bagMode .spatialReadout{font-size:10px}
+ .bagMode .bagEvents button{font-size:10px}
+ .bagMode .bagActions button{font-size:10px;padding-inline:3px}
+}

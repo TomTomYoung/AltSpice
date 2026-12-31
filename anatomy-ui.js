@@ -2,7 +2,7 @@
   'use strict';
   const A=S.anatomy, $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
   const panel=$('panel'), editor=$('editor'), clone=C.clone, one=x=>x.toFixed(1);
-  const avatarRoute=()=>/^#alchan(?:-(walk|bend|run|squat|sit|jump|power|straight|bag))?$/.exec(location.hash);
+  const avatarRoute=()=>/^#alchan(?:-(walk|bend|run|squat|sit|jump|power|straight|bag|bag-straight))?$/.exec(location.hash);
   const character=!!avatarRoute();
   let doc=A.defaults();
   if(character){doc.tissue={...A.physique.tissue(doc),style:'dress'};Object.assign(doc.values,{turn:-12,shoulders:331,chest:252,depth:172,hips:178,muscle:87,bone:94,Lraise:16,Rraise:16})}
@@ -1026,7 +1026,10 @@
     const avatar=avatarRoute();
     if(avatar){
       if(doc.tissue?.style!=='dress')apply(d=>d.tissue={...A.physique.tissue(d),style:'dress'});
-      if(avatar[1]==='bag')return switchTab('impact');
+      if(avatar[1]?.startsWith('bag')){
+        impactUI.mode(avatar[1]==='bag-straight');
+        return switchTab('impact');
+      }
       switchTab('physique');
       if(avatar[1]){
         view.orient(avatar[1]==='power'?-53:65,0);

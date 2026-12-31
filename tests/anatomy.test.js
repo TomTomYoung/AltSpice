@@ -560,3 +560,4 @@ require('./anatomy-physique.test.js');
 require('./anatomy-tissue.test.js');
 require('./anatomy-actions.test.js');
 require('./anatomy-impact.test.js');
+require('./anatomy-spatial.test.js');
