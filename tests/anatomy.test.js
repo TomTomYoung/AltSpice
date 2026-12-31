@@ -407,6 +407,17 @@ for(const {p,mesh,dental} of dentition){
   const roots=Object.keys(params).filter(k=>/^r\d$/.test(k));
   assert.equal(roots.length,(upper?[1,1,1,2,1,3,3,3]:[1,1,1,1,1,2,2,2])[number%10-1]);
   assert.ok(dental.pins.length>=roots.length+1);
+  // Sample the interior of every neutral root from neck to tip. Ray parity
+  // detects an unsupported molar even when the tooth and bone boxes overlap.
+  const parentMesh=new THREE.Mesh(base.parts.get(parent).mesh,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+  const tips=dental.pins.filter(pin=>pin.point.y<0);
+  assert.equal(tips.length,roots.length);
+  for(const tip of tips)for(const depth of [.2,.4,.6,.8,.95]){
+    const origin=tip.point.clone().multiplyScalar(depth).applyMatrix4(dental.mat);
+    const ray=new THREE.Raycaster(origin,new V(.81,.0957,-.27).normalize());
+    assert.equal(ray.intersectObject(parentMesh,false).length%2,1,p.id+' '+tip.name+' '+depth);
+  }
+  parentMesh.material.dispose();
   const opposite=base.parts.get('tooth'+(number+(p.side==='L'?(upper?-10:10):(upper?10:-10))));
   assert.equal(opposite.dental.local,dental.local);
   assert.notEqual(opposite.p.tooth.params,params);
