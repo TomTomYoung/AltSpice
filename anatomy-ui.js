@@ -2,7 +2,7 @@
   'use strict';
   const A=S.anatomy, $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
   const panel=$('panel'), editor=$('editor'), clone=C.clone, one=x=>x.toFixed(1);
-  const avatarRoute=()=>/^#alchan(?:-(walk|bend|run|squat|sit|jump|power|straight))?$/.exec(location.hash);
+  const avatarRoute=()=>/^#alchan(?:-(walk|bend|run|squat|sit|jump|power|straight|bag))?$/.exec(location.hash);
   const character=!!avatarRoute();
   let doc=A.defaults();
   if(character){doc.tissue={...A.physique.tissue(doc),style:'dress'};Object.assign(doc.values,{turn:-12,shoulders:331,chest:252,depth:172,hips:178,muscle:87,bone:94,Lraise:16,Rraise:16})}
@@ -28,7 +28,8 @@
   }
   const ui={panel,el,button,control,heading,choose,apply,renderPanel,scene,view,
     focus:()=>focused=true,state:()=>({model,doc,layer,row:current(),num:current().p.tooth?.number,focused}),save,note,showSheet,switchTab};
-  const skinStage=ui.skinStage=A.physique.stage({...ui,cover:()=>layer==='skin'});
+  const skinStage=ui.skinStage=A.physique.stage({...ui,cover:()=>layer==='skin'&&tab!=='impact'});
+  const impactUI=A.impactUI(ui);
   const physiqueUI=A.physiqueUI(ui),bodyUI=A.bodyUI(ui),endUI=A.endsUI(ui),forceUI=A.forceUI(ui),femUI=A.femUI(ui),analysisTab=()=>tab==='force'||tab==='fem';
   function sync(){
     $('undo').disabled=!back.length;
@@ -41,6 +42,7 @@
       all('[data-'+kind+']').forEach(b=>b.setAttribute('aria-pressed',b.dataset[kind]===value));
   }
   function scene(){
+    if(tab==='impact'){impactUI.show();sync();return}
     if(layer==='skin'&&skinStage.active){
       const skin=skinStage.present(model,doc);
       view.update(model,selected,layer,false,false,null,false,false,null,null,skin);
@@ -160,6 +162,7 @@
     if(!['bone','muscle','skull'].includes(tab))note(p.kind==='muscle'?'「筋形状」で起始・停止、筋腹、腱と線維を編集できます。':'「骨形状」でこの骨の形を編集できます。');
   }
   function setLayer(mode){
+    if(tab==='impact')switchTab('physique');
     skinStage.stop();
     if(mode==='skin'&&tab!=='pose'&&tab!=='physique')return switchTab('physique');
     focused=false;view.fit();layer=mode;
@@ -208,6 +211,7 @@
   $('undo').onclick=()=>restore(back,forward);
   $('redo').onclick=()=>restore(forward,back);
   function switchTab(target){
+    if(tab==='impact'){impactUI.stop();view.front()}
     skinStage.stop();
     if(layer==='skin'&&target!=='physique'&&target!=='pose')layer='both';
     if(analysisTab()){
@@ -217,7 +221,8 @@
     if(tab==='teeth'&&target!=='teeth'){focused=false;view.front()}
     if(tab==='skull'&&target!=='skull'){focused=false;view.fit()}
     if(tab==='body'&&target!=='body'){focused=false;view.front()}
-    if(target==='physique'){focused=false;layer='skin';view.fit()}
+    if(target==='impact'){focused=false;layer='skin';view.orient(-76,14)}
+    else if(target==='physique'){focused=false;layer='skin';view.fit()}
     else if(tab==='physique'&&target!=='pose'&&target!=='size')layer='both';
     if(target==='body'&&tab!=='body'){
       tab=target;focused=true;bodyUI.activate();
@@ -911,6 +916,7 @@
       }
       if(tab==='body')bodyUI.build();else endUI.build();
     }
+    else if(tab==='impact')impactUI.build();
     else if(tab==='physique')physiqueUI.build();
     else if(tab==='force')forceUI.build();
     else if(tab==='fem')femUI.build();
@@ -951,11 +957,11 @@
   let exportSections=false;
   $('export').onclick=()=>{
     exportSections=false;
-    skinStage.stop(true);forceUI.stop();
+    skinStage.stop(true);impactUI.pause();forceUI.stop();
     for(const b of all('[data-save]'))b.disabled=layer==='skin'&&!['glb','all','atlas'].includes(b.dataset.save);
     document.querySelector('[data-save=all]').textContent=layer==='skin'?'外皮と骨・筋・歯・歯根膜　GLB':'骨・筋・歯・歯根膜の全ノード　GLB';
     $('exportName').textContent=(layer==='skin'?'外皮（全ノードには内部も含む）':current().p.name)+'　／　表示中 '+view.rows.length+' 点'+
-      (tab==='fem'?'。表示中の立体は歯列の表示倍率、または変形前の応力分布を反映します。':tab==='force'?'。負荷時の形状は「表示中の立体」を選択。部品図と3D設計は歯の原図、全ノードは無負荷の組立です。':'');
+      (tab==='impact'?'。表示中の立体はバッグと現在の外皮、全ノードは設計時の組立です。':tab==='fem'?'。表示中の立体は歯列の表示倍率、または変形前の応力分布を反映します。':tab==='force'?'。負荷時の形状は「表示中の立体」を選択。部品図と3D設計は歯の原図、全ノードは無負荷の組立です。':'');
     $('files').showModal();
   };
   function sheet(local=false){
@@ -987,7 +993,7 @@
       if(kind==='glb'||kind==='all'){
         const separate=kind==='glb'&&focused&&tab==='muscle';
         const visible=muscleMode==='shell'?S.muscleShell:S.muscleLayers;
-        const visibleRows=layer==='skin'?skinStage.exact().rows:view.rows;
+        const visibleRows=layer==='skin'&&(tab!=='impact'||kind==='all')?skinStage.exact().rows:view.rows;
         const rows=(kind==='all'?[...model.rows,...model.ligaments.values(),...(layer==='skin'?visibleRows:[])]:visibleRows)
           .flatMap(r=>separate&&r===current()?visible(r):[r]).map(S.bite.exportRow);
         save(new Blob([S.glb(rows)],{type:'model/gltf-binary'}),'Anatomy-'+kind+'.glb');
@@ -1020,6 +1026,7 @@
     const avatar=avatarRoute();
     if(avatar){
       if(doc.tissue?.style!=='dress')apply(d=>d.tissue={...A.physique.tissue(d),style:'dress'});
+      if(avatar[1]==='bag')return switchTab('impact');
       switchTab('physique');
       if(avatar[1]){
         view.orient(avatar[1]==='power'?-53:65,0);

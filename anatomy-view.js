@@ -26,6 +26,9 @@
         center.y=(floor+top)/2;size.y=top-floor;
         if(surface){center.x=center.z=0;size.x=2*Math.max(-bounds.min.x,bounds.max.x);size.z=2*Math.max(-bounds.min.z,bounds.max.z)}
       }
+      if(surface?.impact){
+        center.fromArray(surface.impact.center);size.fromArray(surface.impact.size);
+      }
       if(force?.terminal&&!force.body){center.copy(force.center);size.copy(force.size)}
     }
     function update(model,selection,mode,detail,isolate=false,outline,showFibres=false,group=false,teeth,analysis,body){

@@ -2,7 +2,7 @@
 (function(S,C){
   'use strict';
   const A=S.anatomy,P=A.physique;
-  A.physiqueUI=function({panel,state,el,button,control,apply,renderPanel,skinStage}){
+  A.physiqueUI=function({panel,state,el,button,control,apply,renderPanel,skinStage,switchTab}){
     let group='muscles',side='L',level=1;
     const edit=d=>d.physique??=P.defaults();
     const rebuild=fn=>{if(apply(fn))renderPanel()};
@@ -11,6 +11,7 @@
     function build(){
       const {model,doc}=state(),q=P.settings(doc),v=doc.values;
       const form=el('div',panel,null,'physique');
+      button(form,'最大パンチを探索　／　サンドバッグ FEM',()=>switchTab('impact'),'bagEnter').id='startImpact';
       if(state().layer==='skin')skinStage.controls(form);
       const bar=el('div',form,null,'physTemplates');
       for(const [id,title] of P.presets){
