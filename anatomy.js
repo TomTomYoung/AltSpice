@@ -104,7 +104,7 @@
 
     frame('root',null,[0,D+B+76*foot,0],[0,0,0],'骨盤基準');
     frame('body','root',[0,0,0],[0,v.twist,0],'体幹');
-    frame('skull','body',[0,H+N,0],[0,v.turn,0],'頭蓋底');
+    frame('skull','body',[0,H+N-19*head,0],[0,v.turn,0],'頭蓋底');
     bone('sacrum','仙骨','root',[[0,98,-45],[0,41,-61],[0,-7,-51]],106,42,
       [[0,.85],[.15,1],[.57,.65],[1,.22]]);
     bone('coccyx','尾骨','root',[[0,-5,-51],[0,-22,-43],[0,-32,-28]],22,15,[[0,1],[1,.3]]);
@@ -254,7 +254,7 @@
       muscle('masseter','咬筋','skull',[a('zygomatic',.7,outer),
         local('skull',s*56*head,29*head,49*head),on('jaw',s===1?.82:.18,0)],19,33,spindle,Z);
       muscle('scm','胸鎖乳突筋','body',[on('sternum',.03,bilateral(59)),trunk(26,H+33,42),
-        trunk(43,H+N*.78,12),a('temporal',.94,outer)],20,14);
+        trunk(43,H+N*.78,12),a('temporal',.94,outer-8*s)],20,14);
       muscle('splenius','頭板状筋','body',[on('T3',.5,-90),trunk(28,H+29,-64),
         on('occipital',.78,s===1?-38:-142)],31,17);
       region='体幹';
@@ -379,11 +379,13 @@
   function settings(sheet,part,kind){
     C.valid(sheet);
     const source=sheet[kind+'Sheet'], specs=kind==='tooth'?part.toothSpecs:kind==='bone'?part.shapeSpecs:part.muscleSpecs;
+    // The earlier CAD form did not have the three local plate settings.
+    const legacy=part.sculpt?.field?.atlas&&source?.fields?.length===specs.length-3;
     check(part.kind===kind&&source?.version===1&&source.id===part.id&&sheet.unit==='mm'&&
-      Array.isArray(source.fields)&&source.fields.length===specs.length,
+      Array.isArray(source.fields)&&(legacy||source.fields.length===specs.length),
       '選択した部品に対応する部品図の CAD JSON を指定してください。');
     const byId=new Map(sheet.items.map(e=>[e.id,e])),used=new Set(),result={};
-    for(const [key,name,initial,lo,hi] of specs){
+    for(const [key,name,initial,lo,hi] of (legacy?specs.slice(0,-3):specs)){
       const record=source.fields.find(f=>f.key===key),e=byId.get(record?.entity);
       check(e?.k==='text'&&!used.has(e.id)&&/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(e.text.trim()),
         '図面の「'+name+'」の設定値を確認してください。');

@@ -2,7 +2,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 if (!global.THREE) global.THREE=vm.runInThisContext(fs.readFileSync(require.resolve('../three.r160.js'),'utf8')+';THREE');
 for(const f of ['cad-geometry','cad-io','solid-core','solid-cut','solid-params','solid-drawing',
-    'solid-export','solid-sections','solid-fields','solid-ends','solid-teeth','anatomy-bite','solid-muscle','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
+    'solid-export','solid-sections','skull-vault','skull-base','skull-face','solid-skull',
+  'solid-fields','solid-ends','solid-teeth','anatomy-bite','solid-muscle','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
 require('../anatomy-ends');
 const S=AltSolid,A=S.anatomy,E=S.ends,V=THREE.Vector3,doc=A.defaults(),model=A.build(doc);
 const ms=model.rows.filter(r=>r.muscle),bones=model.rows.filter(r=>r.p.sculpt);

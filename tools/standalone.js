@@ -20,7 +20,8 @@ const html = read(anatomy ? 'anatomy.html' : locks ? 'locks.html' : 'index.html'
   .replace('<body>', couture ? '<body data-start="couture">' : mechanism ? '<body data-start="mechanism">' : umbrella ? '<body data-start="umbrella">' : '<body>')
   .replace(/<link rel="stylesheet" href="([\w.-]+\.css)">/g, (_, name) => `<style>\n${read(name)}\n</style>`)
   .replace(/<script src="([\w.-]+\.js)"><\/script>/g, (_, name) =>
-    `<script>\n${read(name).replace(/<\/script/gi, '<\\/script')}\n</script>`);
+    `<script>\n${read(name).replace(/<\/script/gi, '<\\/script')}\n</script>`)
+  .replace("comparison.href='skull-comparison.html'","comparison.href='https://tomtomyoung.github.io/AltSpice/skull-comparison.html'");
 if (/<script src=|<link rel="stylesheet"/.test(html)) throw new Error('Unbundled dependency');
 const output = path.resolve(anatomy ? 'AltSpice-Anatomy.html' : lab ? 'AltSpice-Lock-Dynamics.html' : locks ? 'AltSpice-Locks.html' : couture ? 'AltSpice-HD-Walk.html' : mechanism ? 'AltSpice-Umbrella-3D.html' : umbrella ? 'AltSpice-CAD.html' : 'Spice.html');
 fs.writeFileSync(output, html, { flag: 'wx' });

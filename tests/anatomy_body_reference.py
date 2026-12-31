@@ -11,6 +11,7 @@ js="""
 const fs=require('fs'),vm=require('vm');
 vm.runInThisContext(fs.readFileSync('three.r160.js','utf8'));
 for(const f of ['cad-geometry','cad-io','solid-core','solid-cut','solid-params','solid-export','solid-sections',
+  'skull-vault','skull-base','skull-face','solid-skull',
   'solid-fields','solid-ends','solid-teeth','anatomy-bite','solid-muscle','anatomy-detail','anatomy-bones','anatomy',
   'anatomy-body-fem'])require('./'+f);
 const A=AltSolid.anatomy,B=AltSolid.bodyFEM,model=A.build(A.defaults());

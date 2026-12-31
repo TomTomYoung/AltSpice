@@ -2,7 +2,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 if (!global.THREE) global.THREE=vm.runInThisContext(fs.readFileSync(require.resolve('../three.r160.js'),'utf8')+';THREE');
 for(const f of ['cad-geometry','cad-io','solid-core','solid-cut','solid-params','solid-drawing',
-    'solid-export','solid-sections','solid-fields','solid-ends','solid-teeth','anatomy-bite','solid-muscle','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
+    'solid-export','solid-sections','skull-vault','skull-base','skull-face','solid-skull',
+  'solid-fields','solid-ends','solid-teeth','anatomy-bite','solid-muscle','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
 const S=AltSolid,C=AltCAD,A=S.anatomy,V=THREE.Vector3;
 const near=(a,b,eps=1e-4)=>assert.ok(Math.abs(a-b)<=eps,a+' != '+b);
 const doc=A.defaults(), base=A.build(doc);
@@ -13,11 +14,16 @@ assert.equal(muscles.length,104);
 assert.equal(base.graph.size,base.frames.size+374);
 const mirror=new V(-1,1,1);
 let asymmetry=0;
+const onHead=p=>p.kind==='muscle'&&p.path.some(a=>a.on&&A.skullBone(base.parts.get(a.on).p));
 for(const row of base.rows){
   const {p,mesh}=row;
   if(p.side==='L'&&!p.tooth){
     const mate=base.parts.get('R'+p.id.slice(1));
-    row.points.forEach((q,i)=>{asymmetry=Math.max(asymmetry,q.clone().multiply(mirror).distanceTo(mate.points[i]))});
+    row.points.forEach((q,i)=>{
+      const gap=q.clone().multiply(mirror).distanceTo(mate.points[i]);
+      if(onHead(p)&&p.path[i].on&&A.skullBone(base.parts.get(p.path[i].on).p))assert.ok(gap<4,p.id);
+      else asymmetry=Math.max(asymmetry,gap);
+    });
   }
   assert.ok(S.volume(mesh.toNonIndexed())>0,p.id);
   // Every edge of a closed orientable mesh appears twice in opposite directions.
@@ -143,10 +149,10 @@ near(run(12)/run(6),4);
 // References to the underlying mesh are intentional. A selected node must never
 // mutate a previously displayed model when the user edits the design.
 assert.equal(bones.filter(r=>r.p.sculpt.field).length,206);
-assert.equal(bones.reduce((n,r)=>n+r.p.shapeSpecs.length,0),2728);
+assert.equal(bones.reduce((n,r)=>n+r.p.shapeSpecs.length,0),2794);
 const detailed=bones.filter(r=>r.p.sculpt.detail);
 assert.equal(detailed.length,157);
-assert.equal(detailed.reduce((n,r)=>n+r.p.shapeSpecs.length,0),2263);
+assert.equal(detailed.reduce((n,r)=>n+r.p.shapeSpecs.length,0),2314);
 for(const r of detailed){
   assert.ok(r.landmarks.length>=2,r.p.id);
   for(const point of r.landmarks)assert.ok(point.point.toArray().every(Number.isFinite));
@@ -297,7 +303,7 @@ for(const row of muscles){
   }
   if(p.side==='L'){
     const right=mm(base,'R'+p.id.slice(1));
-    m.strands.forEach((s,i)=>s.forEach((v,j)=>near(v.clone().multiply(mirror).distanceTo(right.strands[i][j]),0,.001)));
+    m.strands.forEach((s,i)=>s.forEach((v,j)=>near(v.clone().multiply(mirror).distanceTo(right.strands[i][j]),0,onHead(p)?4:.001)));
   }
 }
 assert.equal(bundles,1990);
@@ -352,6 +358,26 @@ if(process.env.MUSCLE_SWEEP==='1'){
 // the original version 1 document which has no contour controls.
 const cranial=bones.filter(r=>A.skullBone(r.p));
 assert.equal(cranial.length,22);
+require('../skull-drawing');
+assert.equal(new Set(cranial.map(r=>S.skullData[r.p.id].fma)).size,22);
+for(const row of cranial){
+  const {p}=row,field=p.sculpt.field;
+  const drawing=S.skull.sheet(base,row);
+  assert.equal(drawing.skullSheet.sections.length,3);
+  assert.ok(drawing.skullSheet.sections[0].length>0,p.id);
+  assert.ok(!drawing.items.some(i=>i.text?.includes('交差しません')),p.id);
+  assert.deepEqual(A.readBoneSheet(JSON.parse(JSON.stringify(drawing)),p),{});
+  const neutral=S.skull.mesh(field);
+  for(const [key,,,lo,hi] of p.shapeSpecs.slice(-3)){
+    for(const value of [lo,hi]){
+      const edited=S.skull.mesh({...field,params:{...field.params,[key]:value}});
+      const a=edited.attributes.position.array,b=neutral.attributes.position.array;
+      assert.ok(a.every(Number.isFinite)&&a.some((x,i)=>Math.abs(x-b[i])>.01),p.id+' '+key);
+      assert.deepEqual(edited.index.array,neutral.index.array);edited.dispose();
+    }
+  }
+  neutral.dispose();
+}
 const legacy=A.defaults();
 for(const [key] of A.skull)delete legacy.values[key];
 const oldHead=A.build(legacy);

@@ -269,7 +269,7 @@
       const key=JSON.stringify([field,recipe.ends]);
       if(!cache.has(key)){
         if(cache.size>=160)cache.delete(cache.keys().next().value);
-        cache.set(key,S.ends.shape(fieldMesh(field),recipe.ends,field.step));
+        cache.set(key,S.ends.shape(field.atlas?S.skull.mesh(field):fieldMesh(field),recipe.ends,field.step));
       }
       const raw=cache.get(key),g=raw.clone(),a=g.attributes.position;
       const bounds=raw.boundingBox,extent=bounds.max.y-bounds.min.y;
@@ -338,7 +338,8 @@
       if(recipe.vault||recipe.face){
         const scale=(recipe.vault||recipe.face).scale;
         check(Number.isFinite(scale)&&scale>=.85&&scale<=1.15);
-        const warp=recipe.vault?cranialContour(recipe.vault):facialContour(recipe.face),k=detail?1:scale;
+        const warp=field.atlas?(recipe.vault?S.skull.contour(recipe.vault):(...q)=>q)
+          :recipe.vault?cranialContour(recipe.vault):facialContour(recipe.face),k=detail?1:scale;
         const [cx,cy,cz]=[side*origin[0]/scale,origin[1]/scale,origin[2]/scale];
         mapPoint=(x,y,z)=>{
           const [a,b,c]=warp(cx+x/k,cy+y/k,cz+z/k);
@@ -354,6 +355,7 @@
           return basis(q.x,q.y,q.z).applyMatrix4(local);
         };
       }
+      if(field.atlas&&recipe.sitesLocal)row.sitePoints=recipe.sitesLocal.map(pt=>mapPoint(...pt));
       if(recipe.ends)S.ends.orient(row,g,mapPoint);
       for(let i=0;i<a.count;i++){
         const pt=mapPoint(a.getX(i),a.getY(i),a.getZ(i));

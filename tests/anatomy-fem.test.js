@@ -2,7 +2,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 if (!global.THREE) global.THREE=vm.runInThisContext(fs.readFileSync(require.resolve('../three.r160.js'),'utf8')+';THREE');
 for(const f of ['cad-geometry','cad-io','solid-core','solid-cut','solid-params','solid-drawing',
-    'solid-export','solid-sections','solid-fields','solid-ends','solid-teeth','anatomy-bite','solid-muscle','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
+    'solid-export','solid-sections','skull-vault','skull-base','skull-face','solid-skull',
+  'solid-fields','solid-ends','solid-teeth','anatomy-bite','solid-muscle','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
 const S=AltSolid,A=S.anatomy;
 const near=(a,b,eps=1e-4)=>assert.ok(Math.abs(a-b)<=eps,a+' != '+b);
 if(require.main===module)runSuite(A.build(A.defaults()));
@@ -59,13 +60,15 @@ function runSuite(base){
       for(let i=0;i<9;i++)if(Math.abs(m[i]-(i%4===0?1:0))>1e-9)assert.fail('linear patch');
     }
   }
+  const paired=require('./skull-mirror');
+  const symmetric=run(paired(base));
   const normal=run(base),t16=normal.teeth.get(16);
   assert.ok(normal.total>0&&t16.tilt>0);
   const seen=new Set();
   for(const t of normal.teeth.values()){
     if(!seen.has(t.mesh)){audit(t.mesh);seen.add(t.mesh)}
-    const other=normal.teeth.get(t.num+(t.num%20<10?-10:10));
-    near(t.tilt,other.tilt,.001);near(t.load,other.load,.001);
+    const reference=symmetric.teeth.get(t.num),other=symmetric.teeth.get(t.num+(t.num%20<10?-10:10));
+    near(reference.tilt,other.tilt,.001);near(reference.load,other.load,.001);
   }
   const fine=run(base,{fine:true});
   assert.ok(fine.count>1.6*normal.count);
@@ -79,7 +82,10 @@ function runSuite(base){
     assert.equal(t.tilt,0);assert.equal(t.field.peak.vm.value,0);
   }
   assert.equal(run(change({opening:8})).total,0);
-  const slide=run(change({slide:1})),opposite=run(change({slide:-1}));
+  const pos=change({slide:1}),neg=change({slide:-1});
+  const actual=run(pos),reverse=run(neg);
+  assert.ok(actual.total>0&&reverse.total>0);
+  const slide=run(paired(pos,neg)),opposite=run(paired(neg,pos));
   near(slide.total,opposite.total,.001);
   assert.ok(Math.abs(slide.teeth.get(16).tilt-t16.tilt)>.05);
   near(slide.teeth.get(26).tilt,opposite.teeth.get(16).tilt,.001);

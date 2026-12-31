@@ -59,6 +59,17 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
             p.wait_for_function('document.getElementById("status").textContent.includes("復元")')
             assert float(p.input_value('[data-number=skull-crown]'))==value
             p.select_option('#cranialList','occipital')
+            click('#panel button:text-is("斜め 45°")')
+            assert p.locator('[data-number=shape-plateScale]').count()==1
+            click('#openCranialSection')
+            assert '断面の通過長' in p.text_content('#paper')
+            click('#sheetExport')
+            with p.expect_download() as dl:
+                click('[data-save=cad]')
+            sheet=Path(tmp)/'local.json'
+            dl.value.save_as(sheet)
+            local=json.loads(sheet.read_text())['skullSheet']
+            assert local['id']=='occipital' and len(local['sections'])==3 and local['sections'][0]['length']>0
             click('#panel button:text-is("部品図を開く")')
             assert '外後頭隆起' in p.text_content('#paper')
             p.keyboard.press('Escape')

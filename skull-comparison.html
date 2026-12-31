@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>頭蓋骨22点の比較 | AltSpice 人体設計</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#172e42;background:#f3f6f7;font:15px/1.7 system-ui,sans-serif}
+main,header>div{width:min(1180px,94%);margin:auto}header>div,nav,.ctrl,.metrics,figcaption,.line,.toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:#122639;color:white}header>div{height:56px}header b{color:#95e4d4;font-size:19px}header a{margin-left:auto;color:inherit;text-decoration:none}
+h1{font-size:clamp(22px,3vw,32px);letter-spacing:.02em;margin:0 auto 0 0}h2{font-size:18px;margin:0 0 6px}p{margin:6px 0}
+.toolbar{margin:23px 0 16px}nav{gap:4px}button{font:inherit;font-weight:600;color:#254156;background:#e2e9ed;border:0;border-radius:6px;cursor:pointer;padding:7px 16px}
+button[aria-pressed=true]{background:#086e65;color:white}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+figure{margin:0;background:#171717;color:white;border-radius:10px;overflow:hidden}
+figcaption{padding:11px 16px 0;font-size:16px;font-weight:600}figcaption span{color:#95e4d4;font-size:13px;margin-left:auto}
+.frame{position:relative}.frame img,.frame svg{display:block;width:100%;height:auto}.frame svg{position:absolute;top:0;left:0}
+.value{font-variant-numeric:tabular-nums;font-size:14px;color:#cddadf;padding:0 16px 12px}
+.ctrl{background:white;border-radius:9px;padding:12px 16px;margin:12px 0 16px}
+input{accent-color:#007469}input[type=range]{min-width:130px;flex:1}input[type=checkbox]{vertical-align:middle;width:16px;height:16px}
+.metrics{gap:0;background:#e0edec;border-radius:10px;padding:15px 22px;justify-content:space-between}
+.metrics>div{flex:1;min-width:185px;padding-right:15px}.metrics>div:last-child{flex:2;min-width:min(310px,100%);padding-right:0}
+.metrics b{font-size:24px;letter-spacing:.01em;display:block;color:#00675d;white-space:nowrap}
+article{margin:18px 0 32px;padding:0 3px;color:#42586a;font-size:14px}a{color:#006e65}summary{cursor:pointer;color:#00685e;font-weight:600}
+details{margin-top:14px}small{display:block;color:#4f6471;margin:9px 0}output{min-width:3em;font-weight:700}
+@media(max-width:720px){.toolbar{margin:12px 0;gap:8px}.grid{gap:4px}header>div{font-size:13px;height:48px}button{padding:6px 13px;font-size:14px}figure{border-radius:5px}figcaption,.value{padding:7px 3px 0;display:block;text-align:center;font-size:13px}figcaption span{display:block;font-size:11px}.value{font-size:12px;padding:0 0 8px}.ctrl{padding:10px;gap:4px;font-size:13px}.ctrl label:last-child{width:100%}.metrics{padding:12px;gap:7px}.metrics>div{min-width:126px;font-size:13px;padding-right:0}.metrics b{font-size:18px}body{font-size:14px}}
+</style>
+<header><div><b>AltSpice</b> 人体設計 <a href="anatomy.html#skull">頭蓋骨を編集する ↗</a></div></header>
+<main>
+<div class="toolbar"><h1>頭蓋骨22点の形状比較</h1>
+<nav aria-label="投影方向"><button data-view="0" aria-pressed="true">正面</button><button data-view="90">側面</button><button data-view="45">斜め 45°</button></nav></div>
+<div class="grid" id="grid"></div>
+<div class="ctrl"><label for="slice">頭頂からの位置</label><output id="level" for="slice"></output><input id="slice" type="range" min="5" max="95" step="1" value="90"><label><input type="checkbox" id="contour"> CTの外縁を重ねる</label></div>
+<div class="metrics"><div>旧版の平均幅差<b id="previous"></b></div><div>新版の平均幅差<b id="revised"></b></div><div id="result" aria-live="polite"></div></div>
+<small>平均幅差は頭頂から10〜60%の範囲を集計。数値は頭蓋の高さを100としたときの差です。青緑の線はスライダーの位置を示します。</small>
+<article><h2>図の読み方</h2>
+<p>左は実物のCTから抽出された骨の表面、中央と右は歯32本を含む標準姿勢のモデルです。正面・側面・斜めの各方向で、投影法と照明を共通にしています。CTには頸椎や細かな断片が残り、額や眼窩周辺などに抽出時の欠損もあります。</p>
+<p>比較用のCTは造形に用いた人体アトラスとは別の標本です。個体差、姿勢、歯列、撮影条件の違いを含みます。輪郭の近さだけでは、骨板の厚さ、内部の孔、関節の適合、解析の精度は評価できません。</p>
+<details><summary>測定手順と対象範囲</summary><p>各立体を三軸の外接箱の中心に置き、上下の高さを532画素にそろえました。幅と奥行きの比は保ち、同じ鉛直軸を中心に回転して600 × 600画素へ平行投影しています。解剖学的な標識点による位置合わせは行っていません。</p><p>投影像から面積400画素以下の孤立成分を測定時だけ除き、走査線ごとに左端から右端までの距離を計算しています。平均幅差は頭頂から10%以上60%未満の266行について、CTとモデルの幅の差を絶対値にして平均した値です。下部はCTの頸椎が側面・斜めの測定幅を拡げるため、集計から外しました。スライダーでは下部も個別に確認できます。オレンジの重ね線はCTの各行の両端をつないでいます。</p></details>
+<details><summary>資料・クレジット・利用条件</summary>
+<p>造形の基準　<a href="https://github.com/Kevin-Mattheus-Moerman/BodyParts3D/tree/2c83c698788cff57f6317bddcf712e7acfbea7d8">BodyParts3D 3.0 骨別データ</a>を断面化して補正。BodyParts3D, (c) The Database Center for Life Science licensed under <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/">CC Attribution-Share Alike 2.1 Japan</a>。改変した骨形状と投影図も同条件です。<a href="https://doi.org/10.1093/nar/gkn613">Mitsuhashi et al.</a></p>
+<p>比較用の実物CT　<a href="https://github.com/exanvub/supraorbital-greateroccipital-nerves/blob/b132e278c79e4ce2299058da73efdbca56ce4c31/3D-models/model-122/Segmentation_122.stl">exanvub, Segmentation 122</a> の表面を再投影しました。<a href="https://github.com/TomTomYoung/AltSpice/blob/master/docs/SKULL.md">再構成と検証の記録</a></p>
+<div lang="en" id="mit">
+<p>MIT License · Copyright (c) exanvub, supraorbital-greateroccipital-nerves contributors.</p>
+<p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions.</p>
+<p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
+<p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p></div></details></article>
+</main>
+<script src="skull-projections.js"></script>
+<script>
+'use strict';
+const $=s=>document.getElementById(s),buttons=[...document.querySelectorAll('button')];
+let angle=0;
+const notes={
+  0:'頬骨から下顎角、顎先へ向けて輪郭が狭まります。頭頂から90%の位置で、旧版に残っていた左右の張り出しを比較できます。',
+  90:'額から頭頂・後頭部へ続く弧と、下顎角から顎先への傾斜を比較できます。新版もCTより後頭部の奥行きが大きく、鼻根の角度にも差があります。',
+  45:'眼窩外縁、頬骨弓の下の空間、上顎の張り出しを比較できます。新版では眼窩の縁がより滑らかで、鼻の開口や歯列にも差があります。'
+};
+const figures=['実物 CT','旧版','新版'].map((name,i)=>{
+  const f=document.createElement('figure');
+  f.innerHTML='<figcaption>'+name+'<span>'+['標本 122','従来形状','断面再構成'][i]+'</span></figcaption>'+
+    '<div class="frame"><img width="600" height="600" alt="'+name+'"><svg viewBox="0 0 600 600" aria-hidden="true"><path stroke="#f6af61" fill="none" stroke-width="2.5"/><path stroke="#39e3d0" stroke-width="2.6" fill="none"/></svg></div><div class="value"></div>';
+  $('grid').append(f);return f;
+});
+const width=([l,r])=>(r-l)/5.32;
+function read(){
+  const y=34+Math.round(5.32*Number($('slice').value));
+  $('level').value=$('slice').value+'%';
+  figures.forEach((f,i)=>{
+    const line=projections[angle][i].lines[y], [l,r]=line;
+    f.querySelector('path:last-child').setAttribute('d','M'+l+' '+y+'H'+r+'M'+l+' '+(y-6)+'v12M'+r+' '+(y-6)+'v12');
+    f.querySelector('.value').textContent='幅 '+width(line).toFixed(1)+' / 100';
+  });
+}
+function show(a){
+  angle=a;
+  buttons.forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.view)===a));
+  const rows=projections[a],ref=rows[0].lines;
+  const path=$('contour').checked?[0,1].map(j=>'M'+ref.flatMap(([l,r],y)=>r?[(j?r:l)+' '+y]:[]).join('L')).join(''):'';
+  figures.forEach((f,i)=>{
+    const img=f.querySelector('img');
+    img.src='data:image/jpeg;base64,'+rows[i].image;
+    img.alt=f.querySelector('figcaption').textContent+'　'+a+'°';
+    f.querySelector('path').setAttribute('d',path);
+    if(!i)return;
+    let sum=0;
+    for(let j=87;j<353;j++)sum+=Math.abs(width(ref[j])-width(rows[i].lines[j]));
+    $(i===1?'previous':'revised').textContent=(sum/266).toFixed(2);
+  });
+  $('result').textContent=notes[a];read();
+}
+buttons.forEach(b=>b.onclick=()=>show(Number(b.dataset.view)));
+$('slice').oninput=read;$('contour').onchange=()=>show(angle);show(0);
+</script></html>
