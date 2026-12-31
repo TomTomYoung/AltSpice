@@ -3,7 +3,13 @@
   const P=A.physique,I=P.spatial,$=id=>document.getElementById(id);
   const {min,max,round,abs}=Math,ms=x=>round(1000*x),fmt=(n,k=1)=>n.toFixed(k);
   const joint=['拳','手首','肘','肩'];
-  const workerSource='const api=('+I.spatial.toString()+')(('+P.impact.core.toString()+')());onmessage=({data})=>{try{postMessage({result:api.optimize(data,n=>postMessage({n}))})}catch(e){postMessage({error:e.message})}}';
+  const workerSource='const api=('+I.spatial.toString()+')(('+P.impact.core.toString()+')());onmessage=({data})=>{try{postMessage({result:api.optimize(data,(n,trial)=>postMessage({n,trial}))})}catch(e){postMessage({error:e.message})}}';
+  function axisName(id){
+    const axes={twist:'体幹回旋',lean:'体幹前後屈',roll:'体幹側屈',neckYaw:'頸部回旋',neckRoll:'頸部側屈',nod:'頸部屈伸',jaw:'下顎',
+      hipYaw:'股関節回旋',hip:'股関節屈伸',abduct:'股関節外転',knee:'膝',ankle:'足関節屈伸',invert:'足部内反',toe:'足趾',
+      scap:'肩甲帯',yaw:'肩水平運動',swing:'肩前後',spread:'肩外転',elbow:'肘',pron:'前腕回旋',wrist:'手首屈伸',deviation:'手首側屈',grasp:'指'};
+    return (id[0]==='R'?'右 ':id[0]==='L'?'左 ':'')+(axes[id.replace(/^[RL]/,'')]||id);
+  }
   function nearest(a,t){
     let i=0,j=a.length-1;
     while(i<j){const k=(i+j)>>1;if(a[k].t<t)i=k+1;else j=k}
@@ -11,7 +17,7 @@
   }
   function track(m,r,j){
     const samples=r.samples;
-    let peak=0,work=0,last=0,mode=0;
+    let peak=0,work=0,last=0,mode=0,change=null;
     const spans=[],lead=r.plan[j],on=lead[0];
     function finish(end){
       const start=samples[last],mm=(end.length[j]-start.length[j])*1000;
@@ -19,7 +25,8 @@
     }
     for(let i=1;i<samples.length&&samples[i].length;i++){
       const a=samples[i-1],b=samples[i],d=a.length[j]-b.length[j];
-      const next=Math.sign(d);
+      const next=abs(d)<1e-12?0:Math.sign(d);
+      if(change===null&&abs(b.input[j]-samples[0].input[j])>=.02)change=b.t;
       if(b.tension[j]>samples[peak].tension[j])peak=i;
       work+=d*(b.tension[j]+a.tension[j])*.5;
       if(next!==mode){
@@ -28,7 +35,7 @@
       }
       if(mode&&!samples[i+1]?.length)finish(b);
     }
-    return {peak,on,lead,work,spans,j,label:m.muscles[j].label};
+    return {peak,on,lead,change,work,spans,j,label:m.muscles[j].label};
   }
   // Draw the static signal once, moving a CSS cursor over it on playback.
   function plot(host,r,start,end,fn,seek,description){
@@ -123,7 +130,7 @@
       if(key===docKey){if(r)paint(t);return}
       docKey=key;r=null;total=0;cloth={};options();
       for(const b of rail.children)b.setAttribute('aria-pressed',(b.dataset.strike==='straight')===cfg.straight);
-      m=I.prepare(doc,cfg);
+      m=I.prepare(doc,cfg,state().model);
       const cached=cache.get(key);
       if(cached){cancel();r=cached.r;total=cached.total;render();return}
       search();
@@ -133,7 +140,7 @@
       const id=runId;
       box.replaceChildren();
       const wait=el('p',box,'筋活動の開始・持続・強さを探索中…');
-      const meter=el('progress',box);meter.max=493;
+      const meter=el('progress',box);meter.max=222;
       note('筋の指令から関節運動とバッグへの伝達パワーを計算中');
       if(!r){
         $('length').textContent=$('width').textContent='—';
@@ -141,11 +148,11 @@
         const body=P.solveSkin(posed,{...doc,values:v},{fast:true});
         view.update(model,'Rpec','skin',false,false,null,false,false,null,null,body);
       }
-      function done({result,error,n}){
+      function done({result,error,n,trial}){
         if(id!==runId)return;
         if(n){
-          if(n>493)meter.max=986;
-          meter.value=n;wait.textContent=n+' 試行　'+(n>493?'初期候補を変えて再探索中…':'筋活動のタイミングを探索中…');
+          meter.value=n;
+          wait.textContent=n+' 試行　'+(trial?'構えへの復帰を検証中　'+trial+' 件目':'筋活動のタイミングを探索中…');
           return;
         }
         task?.terminate();task=null;
@@ -159,7 +166,7 @@
         render();
         if(error)note(error+' 前の解を保持しています。',true);
       }
-      const spec={...m,seed:56329+total,prior:r?.plan};
+      const spec={...m,seed:56329+total,prior:r?{plan:r.plan,goal:r.goal}:null};
       function fallback(){
         task?.terminate();task=null;
         setTimeout(()=>{
@@ -209,6 +216,12 @@
         const line=time?btn(diagnostics,key,()=>jump(time)):el('div',diagnostics,key);
         line.className='bagMetric';el('b',line,val);
       }
+      el('h3',diagnostics,'構えへの復帰');
+      el('small',diagnostics,'最後の120 msでの最大誤差');
+      for(const [title,value] of [['拳の位置',fmt(r.returnHand*1000,1)+' mm'],['骨盤の位置',fmt(r.returnBase*1000,1)+' mm'],
+        ['全関節の角度',fmt(r.returnAngle*180/Math.PI,2)+'°'],['関節角速度',fmt(r.returnSpeed*180/Math.PI,2)+'°/s']]){
+        el('b',el('div',diagnostics,title,'bagMetric'),value);
+      }
       el('h3',diagnostics,'上肢 FEM　現在の負荷');
       const grid=group(diagnostics,'bagGrid');
       for(const name of ['部位','軸力 N','曲げ N·m','応力 MPa'])el('b',grid,name);
@@ -245,15 +258,15 @@
       rate.title='接触中は低速で細分化、離脱後の揺れは等速';
       clock=el('b',bar,null,'bagClock');
       seek=el('input',box);seek.type='range';seek.id='bagSeek';seek.step=.05;
-      seek.min=0;seek.max=1000*r.samples.at(-1).t;seek.setAttribute('aria-label','時刻');
+      seek.min=-1000*r.guard;seek.max=1000*r.samples.at(-1).t;seek.setAttribute('aria-label','時刻');
       seek.oninput=()=>jump(seek.value*.001);
       const event=group(box,'bagLine bagEvents');
-      for(const [label,time] of [['構え',0],['初接触',r.hit],['最大入力',r.powerT],['最大力',r.peakT],['振れ',r.swingT]]){
+      for(const [label,time] of [['構え',-r.guard],['初接触',r.hit],['最大入力',r.powerT],['最大力',r.peakT],['振れ',r.swingT],['復帰',r.samples.at(-1).t]]){
         const b=btn(event,label,()=>jump(time));
         b.title=relative(time)+' ms';
       }
       info=group(box,'bagNow');
-      readout=group(box,'spatialReadout');
+      readout=group(box,'spatialReadout');phase=group(box,'musclePhase');
       const line=group(box,'bagLine');
       const mark=btn(line,'筋の走行',()=>{overlay=!overlay;mark.setAttribute('aria-pressed',overlay);paint(t)});
       mark.setAttribute('aria-pressed',overlay);
@@ -269,14 +282,14 @@
         menu.value=value;menu.onchange=()=>{fn(menu.value);list()};return menu;
       };
       select('部位',[['','全104筋'],['R','右側'],['L','左側'],...P.areas],filterArea,x=>filterArea=x);
-      select('並べ替え',[['work','仕事量順'],['time','指令開始順'],['force','最大張力順'],['id','部品順']],orderBy,x=>orderBy=x);
+      select('並べ替え',[['work','仕事量順'],['time','指令変化順'],['force','最大張力順'],['id','部品順']],orderBy,x=>orderBy=x);
       searchField.oninput=()=>{textFilter=searchField.value;list()};
       const legend=group(box,'bagLegend');
-      el('strong',legend,'筋名と指令開始（ms）');el('b',legend,'短縮');el('b',legend,'伸長');
-      el('small',box,'初接触 0 ms　黒線は指令、色の濃さは張力比');
+      el('strong',legend,'筋名と指令変化（ms）');el('b',legend,'短縮');el('b',legend,'伸長');
+      el('small',box,'初接触 0 ms　黒線は指令量、色の濃さは張力比。時刻は構えから指令が2ポイント変わった瞬間。');
       scope=group(box,'bagTracks spatialTracks');
       trackBox=group(scope,'trackList');
-      const order=row=>row.lead[2]&&row.on<r.exit?row.on:Infinity;
+      const order=row=>row.change??Infinity;
       rows=m.muscles.map((_,j)=>track(m,r,j)).sort((a,b)=>order(a)-order(b));
       function list(){
         trackBox.replaceChildren();
@@ -298,7 +311,7 @@
         b.title=label+'　'+m.muscles[j].attachments.join(' → ');
         row.button=b;
         const chart=group(h,'bagTrack');
-        plot(chart,r,0,r.exit,(ctx,X,h,a,b)=>{
+        plot(chart,r,-r.guard,r.samples.at(-1).t,(ctx,X,h,a,b)=>{
           for(let i=a;i<b;i++){
             const u=r.samples[i],v=r.samples[i+1];
             if(!v.length)break;
@@ -306,11 +319,14 @@
             ctx.fillStyle=u.length[j]>v.length[j]?'#008575':'#cb5b23';
             ctx.fillRect(X(u.t),4,X(v.t)-X(u.t)+.4,h-4);
           }
-          ctx.globalAlpha=1;ctx.fillStyle='#213a51';
-          if(lead[2]>0)ctx.fillRect(X(on),0,X(lead[1]),4);
+          ctx.globalAlpha=1;ctx.strokeStyle='#162942';ctx.lineWidth=2.4;ctx.beginPath();
+          for(let i=a;i<=b;i++){
+            const sample=r.samples[i];ctx.lineTo(X(sample.t),h-2-(h-5)*sample.input[j]);
+          }
+          ctx.stroke();
         },time=>{pick=j;detail();jump(time)},label+' の張力と筋腱長の変化');
-        const onset=btn(h,lead[2]&&on<r.exit?String(ms(on-r.hit)):'—',()=>{pick=j;detail();jump(min(on,r.exit))});
-        onset.title='活動指令の開始へ移動（ms）';
+        const onset=btn(h,row.change!=null?String(ms(row.change-r.hit)):'—',()=>{pick=j;detail();jump(row.change??-r.guard)});
+        onset.title='構えからの指令変化に移動（ms）';
       }
       list();
       details=group(box,'bagDetail');
@@ -318,19 +334,23 @@
       const actions=group(box,'bagLine bagActions');
       btn(actions,'104筋一覧 CSV',summary);
       btn(actions,'時系列 CSV',csv);
+      btn(actions,'腕長 CSV',()=>{
+        const columns=r.columns.map(key=>m.muscles[Math.floor(key/45)].label+' / '+axisName(m.nodes[key%45].key)+' mm');
+        download([['初接触基準 ms',...columns],...r.samples.map(s=>[+((s.t-r.hit)*1000).toFixed(6),...Array.from(s.arms,x=>+(1000*x).toFixed(6))])],'MomentArms');
+      }).title='全104筋のモーメントアームを時刻・関節軸ごとに保存';
       btn(actions,'体型を編集',()=>switchTab('physique'));
       const about=el('details',box);
       el('summary',about,'計算法と適用範囲');
-      el('p',about,'各筋の指令開始・持続時間・振幅の計312変数を探索し、バッグ表面の瞬間入力 F×v を最大化します。追加探索では同じ条件で得た最良解を残します。');
-      el('p',about,'初期集団に標準のアルちゃんで事前探索した指令を1組含め、体型と床・バッグ条件に合わせて毎回運動方程式を解きます。ストレートと自由打ちでは構えとバッグ位置が異なります。');
-      el('p',about,'骨盤は空間内を自由に動き、足裏の左右各6点に圧縮・減衰・摩擦を計算します。初期姿勢は関節の予荷重で支えます。反力矢印の根元は圧力中心です。');
+      el('p',about,'各筋の指令開始・持続時間・振幅の計312変数を探索し、バッグ表面の瞬間入力 F×v を最大化します。関節角度と速度の誤差から筋への指令を約4 msごとに解き直し、構えに戻れた解を残します。');
+      el('p',about,'初期集団に標準のアルちゃんで事前探索した指令を1組含め、体型と床・バッグ条件に合わせて毎回運動方程式を解きます。両動作は同じ構えとバッグ位置です。');
+      el('p',about,'骨盤は空間内を自由に動き、足裏の左右各6点に圧縮・減衰・摩擦を計算します。構えは重力と床反力につり合う104筋の張力で支えます。反力矢印の根元は圧力中心です。');
       el('p',about,'ストレートは構えと初接触を結ぶ線分からの最大偏差10 mm以内、後退6 mm以内、両端の横・高さ方向のずれ55 mm以内の解に限定します。');
-      el('p',about,'筋名で張力ピーク、数値で指令開始へ移動します。等価筋腱長は図面の基準長と仮定したモーメントアームで計算。重ねた筋の走行は付着点と作図経路を示します。色は各筋の基準張力に対する割合です。');
-      el('p',about,'右腕は初接触時の姿勢で線形化した空間梁、バッグは半径方向の膜要素と振り子です。離脱後は構えに戻す表示用補間です。結果は試行中の最良値で、人体の実測値や安全限界を表しません。');
+      el('p',about,'筋名で張力ピーク、数値で指令の変化へ移動します。骨上の付着点と経由点の折れ線を使い、関節軸ごとに経路長の角度微分の符号を反転して腕長を求めます。色は各筋の基準張力に対する割合です。');
+      el('p',about,'右腕は初接触時の姿勢で線形化した空間梁、バッグは半径方向の膜要素と振り子です。離脱後も同じ運動方程式を積分します。結果は試行中の最良値で、人体の実測値や安全限界を表しません。');
       note(total.toLocaleString()+' 試行の最良解　／　45 自由度・104 筋　'+(cfg.straight?'ストレート':'自由打ち'));
       jump(r.powerT);
     }
-    let live;
+    let live,levers,phase;
     function detail(){
       const row=rows.find(a=>a.j===pick),j=row.j,u=m.muscles[j],peak=r.samples[row.peak];
       for(const a of rows)a.button.setAttribute('aria-pressed',a===row);
@@ -338,17 +358,26 @@
       el('strong',details,u.label+'　／　'+fmt(row.work,2)+' J');
       el('small',details,u.attachments.join(' → '));
       const [on,d,a]=row.lead;
-      el('div',details,a&&on<r.exit?'指令 '+relative(on)+' 〜 '+relative(min(on+d,r.exit))+' ms　振幅 '+round(100*a)+'%':'指令なし');
+      el('div',details,'保持時の活動 '+fmt(100*r.samples[0].active[j],1)+'%');
+      if(a&&on<r.exit)el('div',details,'追加指令 '+relative(on)+' 〜 '+relative(min(on+d,r.exit))+' ms　振幅 '+round(100*a)+'%');
       btn(details,'最大張力 '+round(peak.tension[j])+' N　'+relative(peak.t)+' ms',()=>jump(peak.t));
       live=el('div',details);
+      el('strong',details,'モーメントアーム　mm');
+      levers=[];
+      r.columns.forEach((key,n)=>{
+        if(Math.floor(key/45)!==j)return;
+        const id=m.nodes[key%45].key;
+        const a=el('b',el('div',details,axisName(id),'leverField'));
+        levers.push([n,a]);
+      });
       for(const p of row.spans){
         const b=btn(details,(p.mm>0?'伸長':'短縮')+'　'+relative(p.start)+' 〜 '+relative(p.end)+' ms　'+fmt(abs(p.mm),2)+' mm',()=>jump((p.start+p.end)*.5));
         b.className=p.mm>0?'stretch':'shorten';
       }
       const spec=el('details',details);
-      el('summary',spec,'この筋の指令を指定して再探索');
+      el('summary',spec,'この筋の追加指令を指定して再探索');
       const inputs=[];
-      for(const [label,n,lo,hi] of [['構えからの開始 ms',ms(on),0,320],['持続 ms',ms(d),40,355],['振幅 %',round(a*100),0,100]]){
+      for(const [label,n,lo,hi] of [['始動からの開始 ms',ms(on),0,320],['持続 ms',ms(d),40,355],['振幅 %',round(a*100),0,100]]){
         const line=el('label',spec,label,'driveParam');
         const field=el('input',line);Object.assign(field,{type:'number',min:lo,max:hi,value:n});
         inputs.push(field);
@@ -366,7 +395,9 @@
       const body=I.surface(model,doc,m,r,s,hot,close,cloth,dt,overlay?pick:null,showPath);
       view.update(model,'Rpec','skin',false,false,null,false,false,null,null,body);
       clock.textContent=relative(s.t)+' ms';seek.value=s.t*1000;
-      scope.style.setProperty('--cursor',min(100,100*s.t/r.exit)+'%');
+      scope.style.setProperty('--cursor',100*(s.t+r.guard)/(r.samples.at(-1).t+r.guard)+'%');
+      const name=s.t<0?'保持':s.t<r.hit?'始動・加速':s.t<r.exit?'接触':s.t<r.settled?'引き戻し':'構えに復帰';
+      phase.textContent=name+'　骨盤 '+fmt(s.q[3]*180/Math.PI,1)+'°　胸郭の相対回旋 '+fmt(s.q[6]*180/Math.PI,1)+'°';
       graph.style.setProperty('--cursor',max(0,min(100,100*(s.t-r.hit)/(r.exit-r.hit)))+'%');
       info.textContent=round(s.force)+' N　'+round(s.watts)+' W　へこみ '+fmt(s.dent*1000)+' mm　振れ '+fmt(s.x*100)+' cm';
       for(const a of diagnostics.querySelectorAll('[data-scale]'))a.textContent=fmt(s.force*a.dataset.scale,+a.dataset.digits);
@@ -374,12 +405,13 @@
       floorMap(s);
       readout.textContent='拳の最大偏差 '+fmt(1000*r.deviation)+' mm　'+(s.ground?'鉛直　右 '+round(s.ground[1])+' N　左 '+round(s.ground[4])+' N':'離脱後');
 
-      live.textContent=s.length?'活動 '+round(100*s.active[pick])+'%　筋腱長 '+fmt(1000*s.length[pick])+' mm　張力 '+round(s.tension[pick])+' N':'離脱後の筋活動は計算対象外です。';
+      live.textContent='指令 '+round(100*s.input[pick])+'%　活動 '+round(100*s.active[pick])+'%　長さ '+fmt(1000*s.length[pick])+' mm　張力 '+round(s.tension[pick])+' N';
+      for(const [n,out] of levers)out.textContent=fmt(1000*s.arms[n],2);
     }
     function jump(time){pause();paint(time)}
     function toggle(){
       if(frame)return pause();
-      if(t>=r.samples.at(-1).t||t===r.powerT)t=0;
+      if(t>=r.samples.at(-1).t||t===r.powerT)t=-r.guard;
       view.live(true);play.textContent='一時停止';clock0=performance.now();cloth={};
       function step(now){
         const delta=max(0,min(.075,(now-clock0)*.001));clock0=now;
@@ -435,14 +467,14 @@
       save(new Blob(['\ufeff'+data.map(a=>a.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),name);
     }
     function summary(){
-      const data=[['ID','筋','最初の接触基準・指令開始 ms','指令持続 ms','指令振幅 %','張力最大 ms','最大張力 N','仕事 J','初期長 mm','最短 mm','最長 mm','短縮区間 ms / 変化 mm','伸長区間 ms / 変化 mm']];
+      const data=[['ID','筋','初接触基準・追加指令開始 ms','指令持続 ms','指令追加振幅 %','張力最大 ms','最大張力 N','仕事 J','初期長 mm','最短 mm','最長 mm','短縮区間 ms / 変化 mm','伸長区間 ms / 変化 mm','保持活動 %','指令変化 ms','復帰活動 %']];
       for(const row of rows){
         const {j,label,work,spans,on,peak,lead}=row,u=m.muscles[j],best=r.samples[peak];
         const lengths=r.samples.filter(s=>s.length).map(s=>s.length[j]*1000);
         const periods=sign=>spans.filter(p=>sign*p.mm>0).map(p=>'［'+relative(p.start)+' ～ '+relative(p.end)+'］ '+fmt(p.mm,3)).join('　');
         const live=lead[2]>0&&on<r.exit;
         data.push([u.id,label,live?relative(on):'',live?fmt(lead[1]*1000):'',live?fmt(lead[2]*100,2):0,
-          live?relative(best.t):'',fmt(best.tension[j]),fmt(work,4),fmt(lengths[0],2),fmt(min(...lengths),2),fmt(max(...lengths),2),periods(-1),periods(1)]);
+          best.tension[j]>0?relative(best.t):'',fmt(best.tension[j]),fmt(work,4),fmt(lengths[0],2),fmt(min(...lengths),2),fmt(max(...lengths),2),periods(-1),periods(1),fmt(100*r.samples[0].active[j],2),row.change!=null?relative(row.change):'',fmt(100*r.samples.at(-1).active[j],2)]);
       }
       download(data,'104');
     }
@@ -460,7 +492,7 @@
         if(s.pads)for(const p of s.pads)row.push(...p.map((x,i)=>i<3?x*1000:x));
         else row.push(...Array(m.pads.length*7));
         for(const key of joint)for(const k of ['axial','shear','moment','torsion','stress'])row.push(s.force*r.frame.loads[key][k]);
-        r.plan.forEach(([on,d,a],j)=>row.push(...s.active?[a*max(0,min(1,(s.t-on)/.016,(on+d-s.t)/.016)),s.active[j],1000*s.length[j],s.tension[j]]:['','','','']));
+        r.plan.forEach((_,j)=>row.push(s.input[j],s.active[j],1000*s.length[j],s.tension[j]));
         data.push(row.map(x=>typeof x==='number'?+x.toFixed(6):''));
       }
       download(data,'Series');

@@ -1,9 +1,9 @@
 // Display the actual forward-dynamics transforms, including a floating root.
-// Only the return to guard, after loss of contact, is an interpolated pose.
+// Stance, approach, contact and recovery all use the same state and route.
 (function(A,T){
   'use strict';
   const P=A.physique,I=P.impact,B=P.spatial,V=T.Vector3,M=T.Matrix4;
-  const cache=new WeakMap(),paths=new WeakMap(),r=180/Math.PI;
+  const cache=new WeakMap(),r=180/Math.PI;
   function rig(model,doc,m,q){
     let b=cache.get(m);
     if(!b){b=B.system(m);cache.set(m,b)}
@@ -28,18 +28,6 @@
     }
     return {posed:{...model,frames,preview:true},v};
   }
-  function route(model,posed,id){
-    const part=model.parts.get(id);
-    let path=paths.get(part);
-    if(!path){
-      path=part.points.map((p,i)=>{
-        const a=part.p.path[i],frame=a.on?model.parts.get(a.on).p.frame:a.frame||part.p.frame;
-        return [frame,p.clone().applyMatrix4(model.frames.get(frame).clone().invert())];
-      });
-      paths.set(part,path);
-    }
-    return new T.CatmullRomCurve3(path.map(([frame,p])=>p.clone().applyMatrix4(posed.frames.get(frame)))).getPoints(24);
-  }
   function pressure(s,side){
     let x=0,z=0,y=0,count=0,slide=0;
     if(!s.pads)return null;
@@ -54,7 +42,7 @@
     const body=P.solveSkin(posed,{...doc,values:v},{fast:true,cloth,dt});
     const h=result.bagY*1000;
     I.equipment(body,h,m,result,s,hot);
-    const muscle=pick!=null?route(model,posed,m.muscles[pick].id):null;
+    const muscle=pick!=null?cache.get(m).points(pick).map(p=>new V().fromArray(p).multiplyScalar(1000)):null;
     const scale=1000*m.q0[1]+doc.values.torso;
     const center=close?[result.bagX*1000,h,380]:[-40,(scale+535)/2,340];
     const size=close?[490,810,985]:[875,scale+875,1500];

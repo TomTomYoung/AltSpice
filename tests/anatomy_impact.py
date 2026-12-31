@@ -23,7 +23,7 @@ with sync_playwright() as pw:
         # The initial still interval must not count as eccentric motion.
         press('構え')
         start = page.inner_text('.bagClock').split()[0]
-        assert start not in page.inner_text('.bagDetail')
+        assert '保持時の活動' in page.inner_text('.bagDetail')
         assert page.evaluate('document.body.scrollWidth<=innerWidth && editor.scrollWidth<=editor.clientWidth')
         press('初接触')
         assert float(page.inner_text('.bagClock').split()[0]) == 0
@@ -41,22 +41,34 @@ with sync_playwright() as pw:
         page.get_by_label('104筋の検索').fill('')
         assert '最大張力' in page.inner_text('.bagDetail')
         press('構え')
+        before_play=float(page.input_value('#bagSeek'))
         page.click('#bagPlay')
         page.wait_for_timeout(470)
         page.click('#bagPlay')
-        assert float(page.input_value('#bagSeek'))>0
+        assert float(page.input_value('#bagSeek'))>before_play
         if width == 1365:
             with page.expect_download() as dl:
                 press('時系列 CSV')
             with open(dl.value.path(), encoding='utf-8-sig') as f:
                 rows=list(csv.reader(f))
-            assert len(rows)>700 and all(len(row)==582 for row in rows)
+            assert len(rows)>1000 and all(len(row)==582 for row in rows)
+            assert all(all(x!='' for x in row) for row in rows[1:])
             assert round(max(float(row[2]) for row in rows[1:]))==power
             with page.expect_download() as summary:
                 press('104筋一覧 CSV')
             with open(summary.value.path(), encoding='utf-8-sig') as f:
                 rows=list(csv.reader(f))
             assert len(rows)==105 and len(set(row[0] for row in rows))==105
+            assert len(rows[0])==16
+            with page.expect_download() as arms:
+                press('腕長 CSV')
+            with open(arms.value.path(), encoding='utf-8-sig') as f:
+                arms=list(csv.reader(f))
+            assert len(arms[0])>104 and len(arms)>1000
+            assert all(len(r)==len(arms[0]) for r in arms)
+            press('復帰')
+            assert '構えに復帰' in page.inner_text('.musclePhase')
+            assert page.locator('.leverField').count()>=1
             page.click('#bagMore')
             assert value()>=power
             page.locator('.bagSetting input').first.fill('115')
