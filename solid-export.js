@@ -101,6 +101,10 @@
       );
       const m = material(p),
         attributes = { POSITION: attr(pos, true), NORMAL: attr(normals, false) };
+      if(indexed&&g.attributes.color){
+        attributes.COLOR_0=attr(g.attributes.color.array,false);
+        m.color.set(0xffffff);
+      }
       const index =
         doc.materials.push({
           name: appearance(p).kind,

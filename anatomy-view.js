@@ -9,7 +9,7 @@
     const canvas=$('model'), ctx=canvas.getContext('2d'), svg=$('labels'), area=$('viewport');
     const camera=new T.OrthographicCamera();
     const center=new V(), size=new V();
-    let rows=[],active,reference,layer,focus=false,solo=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
+    let rows=[],active,reference,layer,fibres=false,focus=false,solo=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
     let w,h,ratio,ids,depth,image,scale,transform;
     // Screen pixels, independent of model units and of the render buffer resolution.
     let panX=0, panY=0, panMode=false;
@@ -21,7 +21,8 @@
       bounds.getCenter(center);
       bounds.getSize(size);
     }
-    function update(model,selection,mode,detail,isolate=false,outline){
+    function update(model,selection,mode,detail,isolate=false,outline,showFibres=false){
+      fibres=detail&&showFibres;
       reference=outline;
       solo=detail&&isolate;
       selected=selection;active=model.parts.get(selection);layer=mode;focus=detail;
@@ -29,6 +30,13 @@
       if(detail&&!solo){
         if(active.p.kind==='muscle') {
           for(const a of active.p.path) if(a.on) related.add(a.on);
+          if(fibres){
+            const axes={upper:['humerus'],lower:['radius','ulna'],thigh:['femur','patella'],shin:['tibia','fibula']};
+            for(const a of active.p.path){
+              const frame=a.on?model.parts.get(a.on).p.frame:a.frame;
+              for(const bone of axes[frame.slice(1)]||[])related.add(frame[0]+bone);
+            }
+          }
         }
         if(active.p.kind==='bone'){
           for(const r of model.rows) if(r.p.path.some(a=>a.on===selection)) related.add(r.p.id);
@@ -44,7 +52,7 @@
       const a=position.array, n=normal.array, triangles=mesh.index.array;
       const lit=new Float32Array(position.count*6), m=transform.elements, r=camera.matrixWorldInverse.elements;
       const bone=p.kind==='bone', mark=p.id===selected;
-      const base=mark&&!solo?[255,175,62]:bone?[237,224,196]:p.finish.color==='#c34a41'?[188,66,52]:[211,82,65];
+      const base=row.rgb||(mark&&!solo?[255,175,62]:bone?[237,224,196]:p.finish.color==='#c34a41'?[188,66,52]:[211,82,65]);
       for(let i=0,j=0;i<a.length;i+=3,j+=6){
         const x=a[i],y=a[i+1],z=a[i+2];
         lit[j]=(m[0]*x+m[4]*y+m[8]*z+m[12]+1)*w*.5;
@@ -54,8 +62,7 @@
         const X=r[0]*nx+r[4]*ny+r[8]*nz,Y=r[1]*nx+r[5]*ny+r[9]*nz,Z=r[2]*nx+r[6]*ny+r[10]*nz;
         const light=.39+.64*Math.max(0,-.39*X+.54*Y+.75*Z)+.23*Math.max(0,X*.9+Y*.2-Z*.3);
         const shine=26*Math.pow(Math.max(0,-.23*X+.31*Y+.92*Z),12);
-        const t=rings[Math.floor(i/3/sides)]?.t??0;
-        const fade=bone||mark?0:Math.max(0,1-Math.min(t,1-t)*6)*.86;
+        const fade=row.muscle?(rings[Math.floor(i/3/sides)]?.fade??1):0;
         const socket=p.id==='sphenoid'||p.id==='ethmoid'||p.id==='vomer'||p.id.endsWith('concha');
         const grain=bone?(socket&&!solo?.39:1):.97+.03*Math.cos(i*Math.PI/3);
         for(let k=0;k<3;k++) lit[j+3+k]=((1-fade)*base[k]+fade*(231-k*15))*light*grain+shine;
@@ -115,7 +122,10 @@
         paint(reference,1);mask=ids.slice();
         ids.fill(0);depth.fill(-Infinity);image.data.fill(0);
       }
-      rows.forEach((r,i)=>paint(r,i+1));
+      rows.forEach((r,i)=>{
+        if(fibres&&r===active)S.muscleLayers(r).forEach(layer=>paint(layer,i+1));
+        else paint(r,i+1);
+      });
       // Thin depth discontinuities separate adjacent bones and muscle bellies.
       for(let i=w+1;i<ids.length;i++) if(ids[i] &&
         ((ids[i]!==ids[i-1]&&ids[i-1])||(ids[i]!==ids[i-w]&&ids[i-w]))){
@@ -143,7 +153,7 @@
       const add=(name,attrs)=>{const el=C.svg(name,attrs);svg.append(el);return el};
       const dot=(x,y,r,fill)=>add('circle',{cx:x,cy:y,r,fill,stroke:'#112638','stroke-width':1});
       const visible=rows.includes(active);
-      if(visible && active.p.kind==='muscle' && (focus || layer==='muscle')){
+      if(visible && !solo && active.p.kind==='muscle' && (focus || layer==='muscle')){
         add('polyline',{points:active.rings.map(r=>project(r.center).join(',')).join(' '),fill:'none',
           stroke:'#fff8dc','stroke-opacity':.82,'stroke-width':1.2,'stroke-dasharray':'4 3'});
         const ends=[active.points[0],active.points.at(-1)];

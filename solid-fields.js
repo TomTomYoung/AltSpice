@@ -296,5 +296,5 @@
       row.mesh.computeVertexNormals();row.mesh.computeBoundingBox();
     }
   }
-  Object.assign(S,{shapeSections,fieldMesh});
+  Object.assign(S,{shapeSections,fieldMesh,nearest});
 })(AltSolid,THREE,AltCAD);

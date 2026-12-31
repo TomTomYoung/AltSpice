@@ -189,7 +189,14 @@
     const [center, size] = bounds(parts),
       span = size.length(),
       scale = Math.max(0.01, Math.ceil((span / 97) * 100) / 100);
-    const bone=visible.length===1&&visible[0].p.shapeSpecs?visible[0]:null;
+    const muscle=visible.length===1&&visible[0].muscle;
+    const bone=visible.length===1&&(muscle||visible[0].p.shapeSpecs)?visible[0]:null;
+    const specs=muscle?bone.p.muscleSpecs:bone?.p.shapeSpecs;
+    const bellyCut=muscle&&!Object.keys(settings).length;
+    if(bellyCut){
+      n.crossVectors(muscle.peak.x,muscle.peak.y).normalize();
+      opt.offset=muscle.peak.center.clone().sub(center).dot(n);
+    }
     const crease = bone ? .78 : rows.motion ? Math.cos((24 * Math.PI) / 180) : 0.97;
     const doc = C.empty();
     doc.paper = 'A3';
@@ -227,6 +234,16 @@
     ].entries()) {
       const at = frame(x, y, label);
       for (const [a, b] of project(parts, i, center, span, crease, !!bone)) line(at(a), at(b));
+      if(muscle&&(i===1||i===2)){
+        doc.layers[2].dash=doc.layers[3].dash='solid';
+        doc.layers[2].name='線維束';doc.layers[2].color='#bb4938';
+        doc.layers[3].name='腱膜';doc.layers[3].color='#177f78';
+        for(const [paths,layer] of [[muscle.strands,2],[muscle.septa,3]])
+          for(const path of paths)insert('poly',path.map(q=>{
+            const {x,y,z}=q.clone().sub(center);
+            return at([i===1?x:-z,-y]);
+          }),{layer,width:layer===2?.15:.32});
+      }
       if (i < 3) {
         const w = i === 2 ? size.z : size.x,
           h = i === 0 ? size.z : size.y;
@@ -235,20 +252,50 @@
         if (i === 1) dim([-w / 2, h / 2], [-w / 2, -h / 2], [-w / 2 - 8 * scale, 0], 'y');
       }
     }
-    const cut = frame(346, 86, '断面 A–A');
-    const origin = n.clone().normalize().multiplyScalar(S.number(opt.offset)).add(center);
+    const cut = frame(346, 86, bellyCut?'筋腹断面 A–A　／　線維束の通過位置':'断面 A–A');
+    const origin = bellyCut?muscle.peak.center:n.clone().normalize().multiplyScalar(S.number(opt.offset)).add(center);
     let count = 0;
     for (const { g } of parts) {
       const seg = section(g, n, origin);
       count += seg.length;
-      for (const [a, b] of seg) line(cut(a), cut(b));
-      for (const [a, b] of hatch(seg, 3 * scale)) line(cut(a), cut(b), 1);
+      if(bellyCut&&seg.length){
+        // Detail view with its own scale. Use true intersections of the bundle
+        // centrelines with the same plane, including more than one crossing.
+        const extent=seg.flat().reduce((max,[x,y])=>Math.max(max,Math.abs(x),Math.abs(y)),.01);
+        const zoom=39*scale/extent;
+        const detail=seg.map(s=>s.map(([x,y])=>[x*zoom,y*zoom]));
+        for(const [a,b] of detail)line(cut(a),cut(b));
+        for(const [a,b] of hatch(detail,5*scale))line(cut(a),cut(b),1);
+        const u=(Math.abs(n.y)>.999?new V(0,0,-1):new V(0,1,0)).cross(n).normalize(),v=u.clone().cross(n);
+        for(const [paths,layer] of [[muscle.strands,2],[muscle.septa,3]])
+          for(const path of paths)for(let j=1;j<path.length;j++){
+            const a=path[j-1].clone().sub(origin),b=path[j].clone().sub(origin);
+            const sa=a.dot(n),sb=b.dot(n);
+            if((sa>0)===(sb>0))continue;
+            const q=a.lerp(b,sa/(sa-sb)),x=u.dot(q)*zoom,y=v.dot(q)*zoom;
+            if(Math.max(Math.abs(x),Math.abs(y))>44*scale)continue;
+            const radius=Math.max(.53*scale,Math.min(3*scale,muscle.recipe.params.dia*zoom*.5));
+            insert('circle',[cut([x,y]),cut([x+radius,y])],{layer,width:.29,fill:'#ffffff'});
+          }
+        text(287,138,'詳細縮尺 '+(zoom/scale).toFixed(2)+' : 1　　○ は中心線と切断面の交点',3.1);
+        const point=origin.clone().sub(center),dx=n.x,dy=-n.y,len=Math.hypot(dx,dy);
+        if(len>.08){
+          const ends=[-1,1].map(sign=>[(74+sign*dy/len*13)*scale+point.x,
+            (221-sign*dx/len*13)*scale-point.y]);
+          insert('line',ends,{layer:1,dash:'center'});
+          for(const [x,y] of ends)text(x/scale,y/scale-1,'A',2.8);
+        }
+      }else{
+        for (const [a, b] of seg) line(cut(a), cut(b));
+        for (const [a, b] of hatch(seg, 3 * scale)) line(cut(a), cut(b), 1);
+      }
     }
     text(
       287,
       145,
       count
-        ? '法線 (' + n.toArray().join(', ') + ')　中心から ' + opt.offset + ' mm'
+        ? (bellyCut?'筋腹最大断面の設計位置　経路 '+fmt(100*muscle.c)+' %':
+          '法線 (' + n.toArray().join(', ') + ')　中心から ' + opt.offset + ' mm')
         : '指定した平面に断面はありません',
     );
     if(bone){
@@ -270,18 +317,26 @@
         });
       }
       text(13,286,'外形寸法　'+size.toArray().map(fmt).join(' × ')+' mm');
-      text(151,17,'骨部品図   /   '+bone.p.id+'    '+bone.p.region,3.6);
-      text(287,161,'形状設定   /   '+bone.p.shapeSpecs.length+' 項目',3.8);
+      if(muscle){
+        const p=bone.p;
+        text(151,17,'筋部品図   /   '+p.id+'    '+p.muscle.name+'配列',3.6);
+        text(13,25,'起始　'+p.attachments[0]+'    →    停止　'+p.attachments[1],3.5);
+        text(151,25,'起始腱 '+muscle.prox.toFixed(1)+'　筋腹 '+muscle.belly.toFixed(1)+'　停止腱 '+muscle.dist.toFixed(1)+' mm',3.4);
+        text(13,154,'線維束の投影　／　赤は代表線維束、緑は腱膜　　標準姿勢での経路長 '+fmt(muscle.rest)+' mm',3.4);
+        text(130,286,'腱長率は標準姿勢の経路長に対する割合　　位置・方位は各骨の局所座標',3);
+      }else text(151,17,'骨部品図   /   '+bone.p.id+'    '+bone.p.region,3.6);
+      text(287,161,'形状設定   /   '+specs.length+' 項目',3.8);
       text(287,169,'設計寸法',3);text(346,169,'設定値',3);text(380,169,'調整範囲',3);
       if(doc.items.length>4000)joinSegments(doc);
-      const source=doc.boneSheet={version:1,id:bone.p.id,fields:[]};
-      const entries=bone.p.shapeSpecs.slice().sort((a,b)=>
+      const source=doc[muscle?'muscleSheet':'boneSheet']={version:1,id:bone.p.id,fields:[]};
+      if(muscle)source.parents=[bone.p.path[0].on,bone.p.path.at(-1).on];
+      const entries=muscle?specs:specs.slice().sort((a,b)=>
         +['full','thick','wide','ridge','turn','bend','depthBend'].includes(a[0])-
         +['full','thick','wide','ridge','turn','bend','depthBend'].includes(b[0]));
       entries.forEach(([key,label,,lo,hi,unit],i)=>{
         const y=175+i*5.58;
         text(287,y,label,3.1);
-        const e=text(346,y,fmt(bone.p.sculpt.params[key]),3.25);
+        const e=text(346,y,muscle?String(bone.p.muscle.params[key]):fmt(bone.p.sculpt.params[key]),3.25);
         source.fields.push({key,entity:e.id});
         text(361,y,unit||'—',2.8);text(380,y,fmt(lo)+' … '+fmt(hi),2.8);
         if(i%4===0)line([286*scale,(y-4)*scale],[406*scale,(y-4)*scale],1);

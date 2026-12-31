@@ -3,6 +3,7 @@
   const A=S.anatomy, $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
   const panel=$('panel'), editor=$('editor'), clone=C.clone, one=x=>x.toFixed(1);
   let doc=A.defaults(), model=A.build(doc), selected='Lbiceps', tab='size', layer='split';
+  let muscleMode='fibres';
   let compare=false, referenceKey, referenceBone;
   let focused=false, filter='all', station=0, checkpoint, saved=JSON.stringify(doc);
   const back=[], forward=[], view=A.view(choose), current=()=>model.parts.get(selected);
@@ -54,7 +55,10 @@
       }
       outline=referenceBone;
     }
-    view.update(model,selected,layer,focused,tab==='bone',outline);
+    const muscle=tab==='muscle'&&!!r.muscle;
+    if(muscle)refreshMuscle();
+    view.update(model,selected,layer,focused,tab==='bone'||(muscle&&muscleMode!=='bones'),outline,
+      muscle&&muscleMode!=='shell');
     diagram();
     sync();
   }
@@ -102,8 +106,8 @@
     }
     $('library').classList.remove('visible');
     locate();
-    switchTab(tab==='bone'&&p.kind==='muscle'?'size':tab);
-    if(tab!=='bone')note(p.kind==='muscle'?'「接続」で起始・停止の骨と付着位置を編集できます。':'「骨形状」でこの骨の形を編集できます。');
+    switchTab(['bone','muscle'].includes(tab)&&tab!==p.kind?'size':tab);
+    if(tab!=='bone'&&tab!=='muscle')note(p.kind==='muscle'?'「筋形状」で起始・停止、筋腹、腱と線維を編集できます。':'「骨形状」でこの骨の形を編集できます。');
   }
   function setLayer(mode){
     focused=false;view.fit();layer=mode;
@@ -141,11 +145,16 @@
   $('undo').onclick=()=>restore(back,forward);
   $('redo').onclick=()=>restore(forward,back);
   function switchTab(target){
+    if(target==='muscle'&&(tab!=='muscle'||!current().muscle)){
+      focused=true;view.fit();tab='muscle';
+      if(!current().muscle)return choose(model.rows.find(r=>r.p.path.some(a=>a.on===selected))?.p.id||'Lbiceps');
+    }
     if(target==='bone'&&(tab!=='bone'||current().p.kind!=='bone')){
       focused=true;view.fit();tab='bone';
       if(current().p.kind!=='bone')return choose('Lfemur');
     }
     tab=target;editor.scrollTop=0;renderPanel();scene();
+    if(tab==='muscle')note('代表線維束を赤、腱と腱膜を象牙色で表示します。');
     if(tab==='bone')note('骨形状の変更は、組立と筋の付着点にも反映されます。');
   }
   all('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
@@ -163,7 +172,7 @@
   function diagram(){
     const host=$('drawing'),r=current();
     host.replaceChildren();host.classList.toggle('open',tab==='draft');
-    if(tab==='pose'||tab==='links'||tab==='bone')return;
+    if(tab==='pose'||tab==='links'||tab==='bone'||tab==='muscle')return;
     const lead=el('div',host,'展開図　幅・厚さ','subhead');
     button(lead,tab==='draft'?'三面図を開く':'断面を編集',()=>tab==='draft'?showSheet():switchTab('draft'));
     const svg=C.svg('svg',{viewBox:'0 0 300 142','aria-label':'経路に沿った幅と厚さの分布'});
@@ -361,6 +370,111 @@
       });
     }
   }
+  function musclePanel(){
+    const {p}=current(),list=el('select',panel),groups=new Map();
+    list.id='muscleList';list.setAttribute('aria-label','編集する筋');
+    for(const {p:q} of model.rows){
+      if(q.kind!=='muscle')continue;
+      if(!groups.has(q.region)){
+        const group=el('optgroup',list);group.label=q.region;groups.set(q.region,group);
+      }
+      groups.get(q.region).append(new Option(q.name+'　'+q.muscle.name,q.id));
+    }
+    list.value=selected;
+    list.onchange=()=>{focused=true;choose(list.value)};
+    const bar=el('div',panel,null,'shapeActions');
+    for(const [key,label] of [['shell','筋腹と腱'],['fibres','線維束'],['bones','骨と線維']]){
+      const b=button(bar,label,()=>{
+        if(!focused||key==='bones'||muscleMode==='bones')view.fit();
+        muscleMode=key;focused=true;scene();
+      },'');
+      b.dataset.muscleView=key;
+    }
+    const actions=el('div',panel,null,'shapeActions sheetActions');
+    button(actions,'部品図を開く',showSheet,'').id='openMuscleSheet';
+    const source=el('input',actions);
+    source.type='file';source.hidden=true;source.accept='.json';source.id='muscleCAD';
+    button(actions,'図面から反映',()=>source.click(),'').title='同じ筋の部品図から付着先と設定値を取り込みます';
+    button(actions,'初期形状',()=>{
+      if(apply(d=>{delete edit(d).muscle;delete edit(d).anchors}))renderPanel();
+    },'').id='resetMuscle';
+    source.onchange=async()=>{
+      const file=source.files[0];source.value='';
+      if(!file)return;
+      try{
+        C.check(file.size<16e6,'16 MB 未満の部品図を選んでください。');
+        const values=A.readMuscleSheet(JSON.parse(await file.text()),p);
+        C.check(selected===p.id,'選択した筋が変わりました。');
+        if(apply(d=>Object.assign(edit(d),values))){
+          renderPanel();scene();note(p.name+' の付着先と設定値19項目を読み込みました。');
+        }
+      }catch(e){note(e.message,true)}
+    };
+    const box=el('div',panel);box.id='muscleReadout';
+    const measure=el('div',box);
+    el('span',measure,'起始腱');el('span',measure,'筋腹');el('span',measure,'停止腱');
+    const track=el('div',box,null,'bar');el('span',track);el('span',track);
+    const lengths=el('div',box);
+    for(const key of ['prox','belly','dist'])el('b',lengths).id='mm-'+key;
+    el('div',box).id='bellyChange';
+    const pair=el('div',panel,null,'connectNote');
+    button(pair,p.attachments.join(' → '),()=>switchTab('links')).title='接続で付着先を変更';
+    // Only list joints where some, but not all, path points move together.
+    const moving=p.path.map(a=>{
+      let frame=a.on?model.parts.get(a.on).p.frame:a.frame;
+      const chain=[];
+      while(frame){
+        chain.push(frame);
+        frame=model.source.frames.find(v=>v.id===frame).parent;
+      }
+      return chain;
+    });
+    const names={turn:'skull',twist:'body',raise:'upper',swing:'upper',elbow:'lower',wrist:'palm',
+      hip:'thigh',knee:'shin',ankle:'sole'};
+    const group=(label,extra)=>{
+      const h=el('h3',panel,label,'muscleGroup');
+      if(extra)el('small',h,extra);
+      return el('div',panel,null,'shapeFields muscleForm');
+    };
+    let form;
+    for(const [key,label,,min,max] of [...A.pose].reverse()){
+      const frame=names[key]||key[0]+names[key.slice(1)];
+      if(!moving.some(a=>a.includes(frame))||moving.every(a=>a.includes(frame)))continue;
+      form??=group('関節を動かす','姿勢と連動');
+      control(form,label,doc.values[key],min,max,1,'°',(d,v)=>d.values[key]=v,'motion-'+key);
+    }
+    const fields=p.muscleSpecs,params=p.muscle.params;
+    for(const [label,extra,indices] of [
+      ['筋線維',p.muscle.name+'配列',[15,16,17,18,14]],
+      ['筋腹','基準寸法',[9,10,11,12,13]],
+      ['腱','標準姿勢の経路長に対する比率',[6,7,8]],
+      ['起始',p.attachments[0],[0,1,4]],['停止',p.attachments[1],[2,3,5]]
+    ]){
+      const target=group(label,extra);
+      for(const i of indices){
+        const [key,name,,min,max,unit]=fields[i];
+        control(target,name,params[key],min,max,unit==='mm'||[0,2].includes(i)?.1:1,unit,(d,v)=>{
+          const e=edit(d);
+          if(i<4){
+            e.anchors??=clone([p.path[0],p.path.at(-1)]);
+            e.anchors[i>>1][i%2?'angle':'t']=i%2?v:v/100;
+          }else (e.muscle??={})[key]=v;
+        },'muscle-'+key);
+      }
+    }
+    el('p',panel,'骨の変更と経路の調整は「接続」で行えます。「初期形状」は付着先と19項目を戻し、通過点・断面図・姿勢は残します。');
+    el('p',panel,'線維は走行を示す代表束です。傾斜は基準姿勢での目安で、筋腹に収まる範囲で変化します。付着幅は骨面に投影する前の値です。');
+    refreshMuscle();
+  }
+  function refreshMuscle(){
+    if(!$('muscleReadout')||!current().muscle)return;
+    const m=current().muscle;
+    for(const k of ['prox','belly','dist'])$('mm-'+k).textContent=one(m[k])+' mm';
+    const [a,b]=all('#muscleReadout .bar span');
+    a.style.width=100*m.a+'%';b.style.width=100*(m.b-m.a)+'%';
+    $('bellyChange').textContent='標準比 '+one(m.belly/m.restBelly*100)+' %　筋腹断面 '+one(m.peak.w)+' × '+one(m.peak.h)+' mm';
+    all('[data-muscle-view]').forEach(b=>b.setAttribute('aria-pressed',focused&&b.dataset.muscleView===muscleMode));
+  }
   function bonePanel(){
     const p=current().p;
     const list=el('select',panel);
@@ -439,7 +553,8 @@
   }
   function renderPanel(){
     panel.replaceChildren();
-    if(tab==='bone')bonePanel();
+    if(tab==='muscle')musclePanel();
+    else if(tab==='bone')bonePanel();
     else if(tab==='links')links();
     else if(tab==='draft')draft();
     else parameters();
@@ -493,7 +608,10 @@
     $('files').close();
     try{
       if(kind==='glb'||kind==='all'){
-        const rows=(kind==='all'?model.rows:view.rows).map(r=>({p:r.p,g:r.mesh}));
+        const separate=kind==='glb'&&focused&&tab==='muscle';
+        const visible=muscleMode==='shell'?S.muscleShell:S.muscleLayers;
+        const rows=(kind==='all'?model.rows:view.rows)
+          .flatMap(r=>separate&&r===current()?visible(r):[r]).map(r=>({p:r.p,g:r.mesh}));
         save(new Blob([S.glb(rows)],{type:'model/gltf-binary'}),'Anatomy-'+kind+'.glb');
 
       }else if(kind==='solid'){
