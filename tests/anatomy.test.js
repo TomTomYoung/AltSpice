@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 if (!global.THREE) global.THREE=vm.runInThisContext(fs.readFileSync(require.resolve('../three.r160.js'),'utf8')+';THREE');
 for(const f of ['cad-geometry','cad-io','solid-core','solid-cut','solid-params','solid-drawing',
-    'solid-export','solid-sections','solid-fields','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
+    'solid-export','solid-sections','solid-fields','solid-muscle','anatomy-detail','anatomy-bones','anatomy'])require('../'+f);
 const S=AltSolid,C=AltCAD,A=S.anatomy,V=THREE.Vector3;
 const near=(a,b,eps=1e-4)=>assert.ok(Math.abs(a-b)<=eps,a+' != '+b);
 const doc=A.defaults(), base=A.build(doc);
@@ -238,4 +238,112 @@ if(process.env.ANATOMY_SWEEP==='1'){
     }
   }
   console.log('Bone parameter bounds checked',checked);
+}
+
+// Inspect the actual tendon cap vertices against the parent triangles. Test both
+// margins plus the centre, after simultaneous skeleton edits and joint changes.
+function attachmentAudit(model){
+  let count=0,worst=0;
+  for(const {p,rings,mesh,sides,muscle:m} of model.rows){
+    if(!m)continue;
+    const pos=mesh.attributes.position;
+    near(m.prox+m.belly+m.dist,model.parts.get(p.id).length);
+    for(const i of [0,1]){
+      const bone=model.parts.get(p.path.at(-i).on).mesh,start=rings.at(-i).start;
+      for(const j of [start,start+sides/2,pos.count-2+i]){
+        const q=new V().fromBufferAttribute(pos,j);
+        const distance=q.distanceTo(S.nearest(bone,q));
+        worst=Math.max(worst,distance);
+        assert.ok(distance<.00015,p.id+' tendon margin '+distance);
+        count++;
+      }
+    }
+  }
+  assert.equal(count,624);
+  console.log('Tendon contact samples / worst gap (mm)',count,worst);
+}
+attachmentAudit(base);
+const flexed=A.defaults();
+Object.assign(flexed.values,{Lelbow:90,Lknee:90});
+const bent=A.build(flexed);
+const mm=(model,key='Lbiceps')=>model.parts.get(key).muscle;
+for(const key of ['prox','dist','rest'])near(mm(bent)[key],mm(base)[key]);
+assert.ok(mm(bent).peak.h>mm(base).peak.h);
+assert.ok(mm(bent,'Ltriceps').peak.h<mm(base,'Ltriceps').peak.h);
+assert.ok(mm(bent,'Lrectus').peak.w<mm(base,'Lrectus').peak.w);
+assert.ok(mm(bent,'Lbifem').peak.w>mm(base,'Lbifem').peak.w);
+near(mm(bent,'Rbiceps').peak.h,mm(base,'Rbiceps').peak.h);
+assert.ok(mm(bent).strands[0].at(-1).distanceTo(mm(base).strands[0].at(-1))>5);
+console.log('Biceps belly length, maximum diameter',...[base,bent].map(r=>[mm(r).belly,mm(r).peak.w,mm(r).peak.h]));
+Object.assign(flexed.values,{arm:348,shin:462,turn:31,twist:18,Rhip:56,Lankle:18,Rwrist:40});
+flexed.edits.Lradius={shape:{lengthOffset:20,shaftDia:18}};
+flexed.edits.Lfemur={shape:{lengthOffset:14}};
+const combined=A.build(flexed);
+attachmentAudit(combined);
+assert.ok(mm(combined).rest>mm(base).rest+40);
+let bundles=0;
+for(const row of muscles){
+  const {muscle:m,p}=row;
+  assert.equal(p.muscleSpecs.length,19);
+  assert.equal(m.strands.length,p.muscle.params.count);
+  assert.equal(row.landmarks.length,5);
+  bundles+=m.strands.length;
+  const layers=S.muscleLayers(row);
+  assert.equal(layers.length,m.strands.length+m.septa.length+2);
+  for(const {mesh} of [...layers,...S.muscleShell(row)]){
+    assert.ok(mesh.attributes.position.array.every(Number.isFinite));
+    assert.ok(mesh.attributes.normal.array.every(Number.isFinite));
+    assert.ok(mesh.index.count>0);
+  }
+  if(p.side==='L'){
+    const right=mm(base,'R'+p.id.slice(1));
+    m.strands.forEach((s,i)=>s.forEach((v,j)=>near(v.clone().multiply(mirror).distanceTo(right.strands[i][j]),0,.001)));
+  }
+}
+assert.equal(bundles,1990);
+const sample=combined.parts.get('Lbiceps');
+const [sheetRow]=combined.exportRows([sample]);
+sheetRow.g.computeBoundingBox();
+const drawing=S.drawing([sheetRow]);
+const field=k=>drawing.items.find(e=>e.id===drawing.muscleSheet.fields.find(s=>s.key===k).entity);
+field('count').text='25';field('prox').text='11';field('width').text='43';field('start').text='11.5';
+const custom=C.clone(flexed);
+custom.edits.Lbiceps=A.readMuscleSheet(drawing,sample.p);
+const edited=A.build(custom);
+near(mm(edited).prox/mm(edited).rest,.11);
+assert.equal(mm(edited).strands.length,25);
+assert.ok(mm(edited).peak.w>mm(combined).peak.w+7);
+assert.ok(edited.parts.get('Lbiceps').points[0].distanceTo(sample.points[0])>1);
+assert.throws(()=>A.readMuscleSheet(drawing,combined.parts.get('Rbiceps').p));
+for(const wrong of ['25.2','100','a']){field('count').text=wrong;assert.throws(()=>A.readMuscleSheet(drawing,sample.p))}
+const [solidMuscle]=S.build(C.clone(S.sectionPart(edited,'Lbiceps')));
+near(S.volume(solidMuscle.g),S.volume(edited.parts.get('Lbiceps').mesh.toNonIndexed()),2);
+console.log('104 muscle recipes, 1990 bundles, drawing edits, closed tendons and neutral frames OK');
+
+if(process.env.MUSCLE_SWEEP==='1'){
+  let controls=0;
+  for(let j=0;j<19;j++)for(const end of [3,4]){
+    const d=A.defaults();
+    // A pose is necessary for the shortening-response control to take effect.
+    if(j===13)for(const [k,,,lo,hi] of A.pose)d.values[k]=.7*hi+.3*lo;
+    for(const {p} of muscles){
+      const spec=p.muscleSpecs[j],v=spec[end];
+      if(j<4){
+        const anchors=C.clone([p.path[0],p.path.at(-1)]);
+        anchors[j>>1][j%2?'angle':'t']=j%2?v:v/100;
+        d.edits[p.id]={anchors};
+      }else d.edits[p.id]={muscle:{[spec[0]]:v}};
+    }
+    const result=A.build(d);
+    for(const {p} of muscles){
+      const r=result.parts.get(p.id),spec=p.muscleSpecs[j];
+      assert.equal(r.p.muscle.params[spec[0]],spec[end]);
+      assert.ok(r.mesh.attributes.position.array.every(Number.isFinite));
+      for(const path of r.muscle.strands)for(const point of path)assert.ok(Number.isFinite(point.lengthSq()));
+      assert.ok(r.muscle.belly>0);
+      if(j>=14)for(const l of S.muscleLayers(r))assert.ok(l.mesh.attributes.position.array.every(Number.isFinite));
+      controls++;
+    }
+  }
+  console.log('Muscle bounds checked',controls);
 }

@@ -35,7 +35,7 @@
   }
 
   // Rotation-minimising frame. Stations are fractions of centreline arc length.
-  function sections(points, profile, axis, sides = 16, steps = 20) {
+  function sections(points, profile, axis, sides = 16, steps = 20, muscle) {
     const interpolate = curves(profile);
     check(points.length >= 2 && points.length <= 48 &&
       points.every((p,i) => p.toArray().every(Number.isFinite) && (!i || p.distanceTo(points[i-1]) > 1e-5)),
@@ -48,6 +48,8 @@
     check(Number.isFinite(length) && length > .001, '経路が短すぎます。');
     const times = profile.map(p=>p[0]);
     for (let i=1; i<steps; i++) if (!times.some(t=>Math.abs(t-i/steps)<1e-5)) times.push(i/steps);
+    if(muscle)for(const t of S.muscleStations(muscle,length))
+      if(t>0&&t<1&&!times.some(u=>Math.abs(u-t)<1e-6))times.push(t);
     times.sort((a,b)=>a-b);
     const pos=[], index=[], rings=[];
     let x = axis.clone(), prev;
@@ -120,7 +122,15 @@
       check(idOK(n.id) && !source.has(n.id),'ノード名が不正または重複しています。');
       source.set(n.id,{kind,n});
     }
-    const graph=new Map();
+    const graph=new Map(),rest=new Map();
+    // Reuse posed bone surface evaluations. A rigid inverse followed by the
+    // neutral transform gives the same attachment in the unposed skeleton.
+    for(const f of doc.restFrames||[]){
+      const m=new M().makeRotationFromEuler(new T.Euler(...triple(f.rotation).map(v=>v*deg),'YXZ'))
+        .setPosition(...triple(f.origin));
+      if(f.parent!=null)m.premultiply(rest.get(f.parent));
+      rest.set(f.id,m);
+    }
     function solve(id,expected) {
       const entry=source.get(id);
       check(entry?.kind===expected,'参照先が見つかりません　'+id);
@@ -143,11 +153,24 @@
         });
         const axis=vec(triple(n.axis||[1,0,0])).transformDirection(m);
         const profile=n.profile.map(triple);
-        const key=reusable&&n.sculpt?JSON.stringify([n.sculpt,points,profile,axis,m.elements,n.sides,n.steps]):null;
+        let recipe,bones;
+        if(n.muscle){
+          bones=[n.path[0],n.path.at(-1)].map(a=>get(a.on,'part').mesh);
+          const neutral=!rest.size?points:points.map((point,i)=>{
+            const a=n.path[i],frame=a.on?get(a.on,'part').p.frame:a.frame||n.frame;
+            return point.clone().applyMatrix4(solve(frame,'frame').clone().invert()).applyMatrix4(rest.get(frame));
+          });
+          const line=new T.CatmullRomCurve3(neutral);
+          line.arcLengthDivisions=Math.max(32,points.length*18);
+          recipe={...n.muscle,rest:line.getLength(),color:n.finish.color,hand:n.axis[0]?n.muscle.side:1};
+        }
+        const key=reusable&&(n.sculpt||recipe)?JSON.stringify([n.sculpt,points,profile,axis,m.elements,n.sides,n.steps,
+          recipe,bones?.map(g=>g.uuid)]):null;
         const last=key&&reusable.get(id);
         if(last&&last.key===key) obj={...last.row,p:n};
         else{
-          obj=sections(points,profile,axis,n.sides,n.steps);
+          obj=sections(points,profile,axis,n.sides,n.steps,recipe);
+          if(recipe)S.shapeMuscle(obj,recipe,bones);
           if(n.sculpt) S.shapeSections(obj,n.sculpt,m);
           obj.p=n;
           if(key) reusable.set(id,{key,row:obj});
@@ -161,7 +184,7 @@
     const frames=new Map(doc.frames.map(f=>[f.id,solve(f.id,'frame')]));
     const rows=doc.parts.map(n=>solve(n.id,'part'));
     // Keep shared vertex normals for interactive rendering. Expand only at export.
-    const exportRows=(list=rows)=>list.map(r=>({p:r.p,g:r.mesh.toNonIndexed(),landmarks:r.landmarks}));
+    const exportRows=(list=rows)=>list.map(r=>({p:r.p,g:r.mesh.toNonIndexed(),landmarks:r.landmarks,muscle:r.muscle}));
     return {frames,rows,graph,parts:new Map(rows.map(r=>[r.p.id,r])),exportRows};
   }
   // A re-editable source drawing. X encodes arc length. The two ordinate
@@ -227,6 +250,7 @@
       if(n.sculpt.field)p.sculpt.rail=r.points.map(a=>a.toArray());
       p.partFrame=model.frames.get(n.frame).toArray();
     }
+    if(r.muscle)p.muscle=C.clone(r.muscle.recipe);
     p.finish=n.finish;
     p.sides=r.sides; p.steps=n.steps;
     [p.x,p.y,p.z]=r.mesh.boundingBox.getCenter(new V()).toArray();

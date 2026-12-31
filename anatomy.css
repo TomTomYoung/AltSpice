@@ -170,3 +170,17 @@ dialog>button{display:block;width:100%;margin:8px 0;padding:11px;text-align:left
   .dimensions{margin:5px 0 1px;padding:5px}
   #panel #boneList{margin:5px 0;padding:4px}
 }
+
+#tabs button{font-size:12px;padding-inline:1px}
+#panel #muscleList{font-weight:600;color:#075e59}
+#muscleReadout{background:#eff6f7;padding:8px 10px;margin-top:7px;border-radius:6px;font-size:12px}
+#muscleReadout div{display:flex;align-items:center;justify-content:space-between;gap:4px}
+#muscleReadout b{font-size:13px;color:#154960;font-variant-numeric:tabular-nums}
+#muscleReadout .bar{margin:6px 0;display:flex;gap:0;background:#247e79;border-radius:4px;height:6px;overflow:hidden}
+#muscleReadout .bar span{height:100%;background:#ce584c}
+#muscleReadout .bar span:first-child{background:#247e79}
+#panel .muscleGroup{font-size:13px;color:#176161;border-bottom:1px solid #d1dfe6;padding:4px 0;margin-top:7px}
+#panel .muscleGroup small{float:right;font-weight:400}
+#panel .shapeFields.muscleForm{margin-bottom:0}
+#panel .muscleForm .row{min-height:36px}
+#panel .connectNote{font-size:12px;margin:5px 0}

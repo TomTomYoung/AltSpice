@@ -69,7 +69,10 @@
         profile:scale(drawing,ratio,ratio),sides:[12,16,24][detail],steps:[6,16,28][detail],
         finish:{color,metal:0,gloss:.27}});
       if(kind==='bone') S.boneDesign(parts.at(-1),id,dimensions,edit.shape);
-      else check(!edit.shape,'骨の寸法には骨ノードを指定してください。');
+      else {
+        check(!edit.shape,'骨の寸法には骨ノードを指定してください。');
+        S.muscleDesign(parts.at(-1),id,edit);
+      }
     }
     const bone=(id,name,frame,path,w,h,pr=shaft,axis=X,detail=1)=>
       add('bone',id,name,frame,path,scale(pr,w,h),axis,detail);
@@ -329,35 +332,51 @@
       muscle('toeExt','短母趾伸筋',sole,[a('tars1',.32,outer),
         local(sole,-s*3*foot,-15*foot,78*foot),a('toe0_1',.06,90)],16*foot,12*foot);
     }
-    const ids=new Map(parts.map(p=>[p.id,p.kind]));
+    const ids=new Map(parts.map(p=>[p.id,p.kind])), names=new Map(parts.map(p=>[p.id,p.name]));
     for(const key of Object.keys(doc.edits)) check(ids.has(key),'未知の編集ノードです。');
     for(const p of parts) if(p.kind==='muscle') {
-      for(const end of [p.path[0],p.path.at(-1)]) check(ids.get(end.on)==='bone','起始・停止には骨を指定してください。');
+      const ends=[p.path[0],p.path.at(-1)];
+      for(const end of ends)check(ids.get(end.on)==='bone','起始・停止には骨を指定してください。');
+      p.attachments=ends.map(e=>names.get(e.on));
     }
     return {format:'AltSpice-Sections-1',parts,frames};
   }
   const reusable=new Map();
   function build(doc){
-    const source=design(doc), result=S.buildSections(source,reusable);
+    const source=design(doc);
+    if(pose.some(([k,,v])=>doc.values[k]!==v)){
+      const values={...doc.values};
+      for(const [k,,v] of pose)values[k]=v;
+      source.restFrames=design({...doc,values}).frames;
+    }
+    const result=S.buildSections(source,reusable);
     return {...result,source};
   }
-  function readBoneSheet(sheet,part){
+  function settings(sheet,part,kind){
     C.valid(sheet);
-    const source=sheet.boneSheet;
-    check(part.kind==='bone'&&source?.version===1&&source.id===part.id&&sheet.unit==='mm'&&
-      Array.isArray(source.fields)&&source.fields.length===part.shapeSpecs.length,
-      '選択した骨に対応する部品図の CAD JSON を指定してください。');
+    const source=sheet[kind+'Sheet'], specs=kind==='bone'?part.shapeSpecs:part.muscleSpecs;
+    check(part.kind===kind&&source?.version===1&&source.id===part.id&&sheet.unit==='mm'&&
+      Array.isArray(source.fields)&&source.fields.length===specs.length,
+      '選択した部品に対応する部品図の CAD JSON を指定してください。');
     const byId=new Map(sheet.items.map(e=>[e.id,e])),used=new Set(),result={};
-    for(const [key,name,initial,lo,hi] of part.shapeSpecs){
+    for(const [key,name,initial,lo,hi] of specs){
       const record=source.fields.find(f=>f.key===key),e=byId.get(record?.entity);
       check(e?.k==='text'&&!used.has(e.id)&&/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(e.text.trim()),
         '図面の「'+name+'」の設定値を確認してください。');
       const value=Number(e.text);
       check(value>=lo&&value<=hi,name+' は '+lo+'〜'+hi+' です。');
       used.add(e.id);
-      if(value!==initial)result[key]=value;
+      if(value!==initial||kind==='muscle')result[key]=value;
     }
     return result;
   }
-  S.anatomy={specs,pose,defaults,design,build,readBoneSheet};
+  const readBoneSheet=(sheet,p)=>settings(sheet,p,'bone');
+  function readMuscleSheet(sheet,p){
+    const {start,az,end,bz,...muscle}=settings(sheet,p,'muscle'),ids=sheet.muscleSheet.parents;
+    check(Array.isArray(ids)&&ids.length===2&&ids.every(k=>typeof k==='string')&&
+      Number.isInteger(muscle.count),'付着先または表示束数を確認してください。');
+    const anchors=[{on:ids[0],t:start/100,angle:az},{on:ids[1],t:end/100,angle:bz}];
+    return {anchors,muscle};
+  }
+  S.anatomy={specs,pose,defaults,design,build,readBoneSheet,readMuscleSheet};
 })(AltSolid,AltCAD);
