@@ -436,3 +436,9 @@ button.bagMetric{color:#057066;padding:4px 0}
  .bagMode .bagEvents button{font-size:10px}
  .bagMode .bagActions button{font-size:10px;padding-inline:3px}
 }
+
+.musclePhase{color:#0b5357;background:#e8f6f3;font-weight:600;text-align:center;font-size:11px;padding:3px 0 5px}
+.leverField{display:inline-flex;gap:6px;font-size:11px;background:#fff;padding:3px 6px;border-radius:4px;margin:3px}
+.leverField b{font-family:var(--mono);color:#08675e}
+.bagDetail>strong{display:block;margin:4px 0}
+.bagMode .bagActions button{white-space:normal;font-size:11px;padding:5px 2px}
