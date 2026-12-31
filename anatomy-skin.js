@@ -43,7 +43,7 @@
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(ix);
     S.fieldNormals(g);g.computeBoundingBox();
     const color='#'+rgb.map(x=>x.toString(16).padStart(2,'0')).join('');
-    return {p:{kind:'skin',name:'外皮・'+name,id:'skin_'+id,finish:{color,metal:0,gloss:.28}},mesh:g,rgb};
+    return {n,count:rings.length,p:{kind:'skin',name:'外皮・'+name,id:'skin_'+id,finish:{color,metal:0,gloss:.28}},mesh:g,rgb};
   }
   const ring=(n,fn)=>Array.from({length:n},(_,j)=>fn(Math.cos(tau*j/n),Math.sin(tau*j/n)));
   const sample=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n));
@@ -51,8 +51,8 @@
     return points.reduce((s,p,i)=>s+p.distanceTo(points[(i+1)%points.length]),0);
   }
   const cache=new WeakMap();
-  function surface(model,doc){
-    if(cache.has(model))return cache.get(model);
+  function surface(model,doc,fast=false){
+    if(!fast&&cache.has(model))return cache.get(model);
     const q=P.settings(doc),v=doc.values,H=v.torso,F=q.fat,B=q.skin;
     const rows=[],frames=model.frames,root=frames.get('root'),skull=frames.get('skull');
     const bone=v.bone/100,head=v.head/100;
@@ -91,7 +91,7 @@
       const blend=smooth((t+.169)/.11),hard=Math.exp(-F/22);
       const m=world?new T.Matrix4().makeRotationY(v.twist*Math.PI/180*smooth((t-.02)/.56)).setPosition(0,root.elements[13],0):null;
       const y=t<=1?t*H:t<1.119?H+(t-1)*40/.119:H+40+(t-1.119)*(v.neck-37)/.136;
-      return ring(88,(c,s)=>{
+      return ring(fast?48:88,(c,s)=>{
         const u=Math.abs(c),l=smooth(c*5+.5);
         const gain=k=>lerp(profile.R[k],profile.L[k],l)-1;
         const base=1+.09*(bone-1);
@@ -125,15 +125,16 @@
       const outlines=[0,1,2].map(i=>cross(t,i,false));
       return {key,label,t,outlines,mm:perimeter(outlines[2])};
     });
-    const ts=[...new Set([...sample(98,i=>lerp(-.169,1.255,i)),...levels.map(a=>a[2])])].sort((a,b)=>a-b);
+    const ts=[...new Set([...sample(fast?50:98,i=>lerp(-.169,1.255,i)),...levels.map(a=>a[2])])].sort((a,b)=>a-b);
     rows.push(loft('torso','体幹',ts.map(t=>cross(t,2,true))));
+    rows[0].times=ts;
     // The face is a featureless moulded mask with a nose bridge and chin.
     const face=stations([[-36,9,93,65],[-31,30,96,35],[-23,47,99,10],[-10,58,99,-27],
       [9,64,98,-52],[33,73,99,-84],[52,78,96,-99],[72,80,96,-104],[105,84,98,-105],
       [134,78,91,-100],[162,62,73,-84],[181,36,40,-52],[190,6,4,-15]]);
     function mask(t){
       const [,rx,front,back]=face(t),jaw=bell(t,-6,40);
-      return ring(56,(x,z)=>{
+      return ring(fast?32:56,(x,z)=>{
         const side=x>0?'L':'R',neck=profile[side].neck-1;
         const fat=F*(.055+.19*jaw)*smooth((t+36)/20);
         const rad=(rx+fat+(B-2)+jaw*neck*12)*head;
@@ -144,7 +145,7 @@
         return framePoint(skull,x*rad,t*head,((front+back)*.5+depth)*head);
       });
     }
-    rows.push(loft('head','頭部',sample(52,t=>mask(lerp(-36,190,t))),light));
+    rows.push(loft('head','頭部',sample(fast?26:52,t=>mask(lerp(-36,190,t))),light));
     for(const side of ['L','R']){
       const sign=side==='L'?1:-1,lab=sign===1?'左':'右',r=profile[side];
       const frame=k=>frames.get(side+k),loc=(k,x,y,z)=>framePoint(frame(k),x*sign,y,z);
@@ -171,7 +172,7 @@
         const qa=new T.Quaternion().setFromRotationMatrix(frame(upper)),qb=new T.Quaternion().setFromRotationMatrix(frame(lower));
         const bend=isArm?v[side+'elbow']:v[side+'knee'];
         const start=isArm?-.143:-.108;
-        const times=sample(65,i=>lerp(start,2.04,i));
+        const times=sample(fast?36:65,i=>lerp(start,2.04,i));
         if(isArm)times.splice(1,0,-.139,-.132,-.12);
         const rings=times.map(t=>{
           const [,u,w,cx,cz]=table(t),blend=smooth((t-.83)/.34);
@@ -183,7 +184,7 @@
           const rot=qa.clone().slerp(qb,blend);
           const flex=bell(t,1,.16),fold=smooth(bend/125)*flex;
           const tone=Math.exp(-F/24),peak=isArm?arm:leg;
-          return ring(36,(x,z)=>{
+          return ring(fast?24:36,(x,z)=>{
             const belly=isArm?bell(t,.53,.235)*z:bell(t,.43,.225)*x;
             const detail=tone*(1+peak)*belly*4;
             const inner=1-(isArm?.24:.35)*smooth(-x)*smooth((1-t)/.65);
@@ -194,14 +195,15 @@
           });
         });
         part(upper,isArm?'腕':'脚',sign>0?rings.reverse():rings);
+        rows.at(-1).times=sign>0?times.reverse():times;
       }
       limb(true);limb(false);
       const hand=v.hand/100,foot=v.foot/100;
       const palm=stations([[-104,14,5,0],[-91,37,12,0],[-70,45,17,3],[-49,42,18,4],[-26,31,18,1],[5,25,15,0]]);
       const glove=(2+B+.095*limbFat+3*arm)*hand;
-      const handRings=sample(19,t=>{
+      const handRings=sample(fast?11:19,t=>{
         const [y,x,z,c]=palm(lerp(-104,5,t));
-        return ring(28,(u,w)=>loc('palm',c*hand+u*(x*hand+glove),y*hand,w*(z*hand+glove)));
+        return ring(fast?16:28,(u,w)=>loc('palm',c*hand+u*(x*hand+glove),y*hand,w*(z*hand+glove)));
       });
       part('palm','手掌',sign>0?handRings:handRings.reverse(),light);
       for(let digit=0;digit<5;digit++){
@@ -209,12 +211,12 @@
         const a=point(0)[1],end=point(digit?3:2)[1];
         const radius=(digit===0?11.5:digit===4?7.4:9)+.035*limbFat+.38*B;
         const nudge=digit?[-1,1.4,0,-1,-2][digit]:0;
-        const finger=sample(13,t=>{
+        const finger=sample(fast?7:13,t=>{
           const u=lerp(-.29,1,t);
           const x=lerp(a[0],end[0],u)+sign*nudge*t*hand;
           const z=lerp(a[2],end[2],u),y=lerp(a[1],end[1]-6*hand,u);
           const rr=radius*hand*(1-.2*t)*(.23+.77*Math.sqrt(clamp((1-t)*8)));
-          return ring(14,(c,s)=>framePoint(frame('palm'),x+c*rr,y,z+s*rr));
+          return ring(fast?8:14,(c,s)=>framePoint(frame('palm'),x+c*rr,y,z+s*rr));
         });
         part('digit'+digit,'第'+(digit+1)+'指',finger.reverse(),light);
       }
@@ -223,17 +225,17 @@
       const shoe=stations([[-62,7,9,-45,0],[-50,25,26,-46,0],[-25,34,41,-34,0],
         [0,36,45,-30,0],[38,38,36,-39,0],[85,44,25,-48,1],
         [toe*.64,54,23,-54,0],[toe*.8,51,21,-56,-6],[toe*.95,37,16,-60,-18],[toe,8,6,-61,-25]]);
-      const boot=sample(36,t=>{
+      const boot=sample(fast?19:36,t=>{
         const [z,w,r,y,x]=shoe(lerp(-62,toe,t));
-        return ring(32,(c,s)=>loc('sole',(x+c*(w+B+.08*limbFat+leg*3))*foot,
+        return ring(fast?20:32,(c,s)=>loc('sole',(x+c*(w+B+.08*limbFat+leg*3))*foot,
           Math.max(-76,y+s*(r+B+limbFat*.075))*foot,z*foot));
       });
       // Plane X,Y, path +Z. Reflection reverses the winding.
       part('sole','足部',sign>0?boot.reverse():boot,light);
     }
-    const result={rows,sections,height:P.height(v)};
-    cache.set(model,result);
+    const result={rows,sections,height:P.height(v),profile};
+    if(!fast)cache.set(model,result);
     return result;
   }
-  P.surface=surface;
+  P.loft=loft;P.surface=surface;
 })(AltSolid,THREE);

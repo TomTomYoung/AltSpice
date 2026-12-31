@@ -2,7 +2,10 @@
   'use strict';
   const A=S.anatomy, $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
   const panel=$('panel'), editor=$('editor'), clone=C.clone, one=x=>x.toFixed(1);
-  let doc=A.defaults(), model=A.build(doc,location.hash==='#physique'?'skin':location.hash==='#skull'?'head':'split'), selected='Lbiceps', tab='size', layer='split';
+  const character=location.hash==='#alchan';
+  let doc=A.defaults();
+  if(character){doc.tissue={...A.physique.tissue(doc),style:'dress'};Object.assign(doc.values,{turn:-12,shoulders:331,chest:252,depth:172,hips:178,muscle:87,bone:94,Lraise:16,Rraise:16})}
+  let model=A.build(doc,character||location.hash==='#physique'?'skin':location.hash==='#skull'?'head':'split'), selected='Lbiceps', tab='size', layer='split';
   let muscleMode='fibres';
   let compare=false, referenceKey, referenceBone;
   let focused=false, filter='all', station=0, checkpoint, saved=JSON.stringify(doc);
@@ -23,7 +26,8 @@
     return b;
   }
   const ui={panel,el,button,control,heading,choose,apply,renderPanel,scene,view,
-    focus:()=>focused=true,state:()=>({model,doc,row:current(),num:current().p.tooth?.number,focused}),save,note,showSheet,switchTab};
+    focus:()=>focused=true,state:()=>({model,doc,layer,row:current(),num:current().p.tooth?.number,focused}),save,note,showSheet,switchTab};
+  const skinStage=ui.skinStage=A.physique.stage({...ui,cover:()=>layer==='skin'});
   const physiqueUI=A.physiqueUI(ui),bodyUI=A.bodyUI(ui),endUI=A.endsUI(ui),forceUI=A.forceUI(ui),femUI=A.femUI(ui),analysisTab=()=>tab==='force'||tab==='fem';
   function sync(){
     $('undo').disabled=!back.length;
@@ -36,13 +40,18 @@
       all('[data-'+kind+']').forEach(b=>b.setAttribute('aria-pressed',b.dataset[kind]===value));
   }
   function scene(){
+    if(layer==='skin'&&skinStage.active){
+      const skin=skinStage.present(model,doc);
+      view.update(model,selected,layer,false,false,null,false,false,null,null,skin);
+      return;
+    }
     const r=current(),whole=layer==='skin'||tab==='physique';
     $('length').previousElementSibling.textContent=whole?'身長目安':'中心線長';
     $('width').previousElementSibling.textContent=whole?'腹囲':'原図幅';
     if(whole){
-      const surface=A.physique.surface(model,doc);
+      const surface=layer==='skin'?skinStage.present(model,doc,!!checkpoint):A.physique.surface(model,doc);
       if(tab==='physique')physiqueUI.update(surface);
-      $('title').textContent='全身モデル';
+      $('title').textContent=layer==='skin'&&surface.style!=='form'?'アルちゃん':'全身モデル';
       $('tag').textContent=document.querySelector('[data-layer="'+layer+'"]').textContent;
       $('length').textContent=one(surface.height/10)+' cm';
       $('width').textContent=one(surface.sections[1].mm/10)+' cm';
@@ -150,9 +159,10 @@
     if(!['bone','muscle','skull'].includes(tab))note(p.kind==='muscle'?'「筋形状」で起始・停止、筋腹、腱と線維を編集できます。':'「骨形状」でこの骨の形を編集できます。');
   }
   function setLayer(mode){
+    skinStage.stop();
     if(mode==='skin'&&tab!=='pose'&&tab!=='physique')return switchTab('physique');
     focused=false;view.fit();layer=mode;
-    if(tab==='physique'||tab==='pose'){scene();return}
+    if(tab==='physique'||tab==='pose'){renderPanel();scene();return}
     const p=current().p;
     if(mode==='bone'&&p.kind==='muscle')selected=p.path[0].on;
     if(mode==='muscle'&&p.kind!=='muscle')selected=model.rows.find(r=>r.p.path.some(a=>a.on===p.id))?.p.id||'Lbiceps';
@@ -167,6 +177,7 @@
   }
   const editScope=()=>layer==='skin'?'skin':tab==='physique'&&layer==='split'?'split':tab==='skull'&&focused?'headEdit':undefined;
   function apply(mutate,live=false){
+    skinStage.stop();
     const next=clone(doc);
     try{
       mutate(next);
@@ -188,6 +199,7 @@
     }
   }
   function restore(from,to){
+    skinStage.stop();
     if(!from.length)return;
     to.push(doc);doc=from.pop();model=A.build(doc,editScope());
     checkpoint=null;renderPanel();scene();note('設計を復元しました。');
@@ -195,6 +207,7 @@
   $('undo').onclick=()=>restore(back,forward);
   $('redo').onclick=()=>restore(forward,back);
   function switchTab(target){
+    skinStage.stop();
     if(layer==='skin'&&target!=='physique'&&target!=='pose')layer='both';
     if(analysisTab()){
       forceUI.stop();
@@ -342,7 +355,10 @@
     };
     range.onchange=range.onblur=range.onpointercancel=()=>{
       if(queued){cancelAnimationFrame(queued);sample()}
-      if(checkpoint){remember(checkpoint);checkpoint=null}
+      if(checkpoint){
+        remember(checkpoint);checkpoint=null;
+        if(layer==='skin')scene();
+      }
       view.live(false);
     };
   }
@@ -352,6 +368,7 @@
   }
   function parameters(){
     const pose=tab==='pose', list=pose?A.pose:A.specs;
+    if(pose&&layer==='skin')skinStage.controls(panel,true);
     heading(pose?'関節角度':'全身の寸法',pose?'直立に戻す':'標準寸法に戻す',
       d=>list.forEach(([k,,v])=>d.values[k]=v));
     const p=current().p;
@@ -912,16 +929,17 @@
   }
   const json=d=>new Blob([JSON.stringify(d,null,2)],{type:'application/json'});
   $('save').onclick=()=>{
+    skinStage.stop(true);
     save(json(doc),'AltSpice-Anatomy.json');saved=JSON.stringify(doc);
     note('再編集用の設計 JSON を書き出しました。');
   };
-  $('open').onclick=()=>$('file').click();
+  $('open').onclick=()=>{skinStage.stop(true);$('file').click()};
   $('file').onchange=async e=>{
     const f=e.target.files[0];e.target.value='';
     if(!f)return;
     try{
       C.check(f.size<2e6,'2 MB 未満の人体設計 JSON を選択してください。');
-      const next=JSON.parse(await f.text()), nextModel=A.build(next),old=doc;
+      const next=JSON.parse(await f.text()), nextModel=A.build(next,layer==='skin'?'skin':undefined),old=doc;
       doc=next;model=nextModel;saved=JSON.stringify(doc);remember(old);
       station=0;renderPanel();scene();note('保存した設計を復元しました。');
     } catch(err){note('読み込めません。'+err.message,true)}
@@ -932,7 +950,7 @@
   let exportSections=false;
   $('export').onclick=()=>{
     exportSections=false;
-    forceUI.stop();
+    skinStage.stop(true);forceUI.stop();
     for(const b of all('[data-save]'))b.disabled=layer==='skin'&&!['glb','all','atlas'].includes(b.dataset.save);
     document.querySelector('[data-save=all]').textContent=layer==='skin'?'外皮と骨・筋・歯・歯根膜　GLB':'骨・筋・歯・歯根膜の全ノード　GLB';
     $('exportName').textContent=(layer==='skin'?'外皮（全ノードには内部も含む）':current().p.name)+'　／　表示中 '+view.rows.length+' 点'+
@@ -968,7 +986,8 @@
       if(kind==='glb'||kind==='all'){
         const separate=kind==='glb'&&focused&&tab==='muscle';
         const visible=muscleMode==='shell'?S.muscleShell:S.muscleLayers;
-        const rows=(kind==='all'?[...model.rows,...model.ligaments.values(),...(layer==='skin'?view.rows:[])]:view.rows)
+        const visibleRows=layer==='skin'?skinStage.exact().rows:view.rows;
+        const rows=(kind==='all'?[...model.rows,...model.ligaments.values(),...(layer==='skin'?visibleRows:[])]:visibleRows)
           .flatMap(r=>separate&&r===current()?visible(r):[r]).map(S.bite.exportRow);
         save(new Blob([S.glb(rows)],{type:'model/gltf-binary'}),'Anatomy-'+kind+'.glb');
 
@@ -997,7 +1016,10 @@
   const teeth=model.rows.filter(r=>r.p.tooth).length;
   $('count').textContent='骨 '+bones+'　筋 '+(model.rows.length-bones-teeth)+'　歯 '+teeth+'　膜 '+model.ligaments.size;
   function route(){
-    if(location.hash==='#physique'){
+    if(location.hash==='#alchan'){
+      if(doc.tissue?.style!=='dress')apply(d=>d.tissue={...A.physique.tissue(d),style:'dress'});
+      switchTab('physique');
+    }else if(location.hash==='#physique'){
       switchTab('physique');
     }else if(location.hash==='#body-fem'){
       focused=true;switchTab('body');
