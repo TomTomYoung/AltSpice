@@ -164,13 +164,21 @@
           line.arcLengthDivisions=Math.max(32,points.length*18);
           recipe={...n.muscle,rest:line.getLength(),color:n.finish.color,hand:n.axis[0]?n.muscle.side:1};
         }
-        const key=reusable&&(n.sculpt||recipe)?JSON.stringify([n.sculpt,points,profile,axis,m.elements,n.sides,n.steps,
+        let tooth;
+        if(n.tooth){
+          const bone=get(n.tooth.parent,'part'),mat=new M().fromArray(n.tooth.matrix);
+          const seat=new V().setFromMatrixPosition(mat),offset=bone.socket(seat).sub(seat);
+          for(const point of points)point.add(offset.clone().applyMatrix4(m).sub(new V().setFromMatrixPosition(m)));
+          tooth={...n.tooth,matrix:mat.setPosition(seat.add(offset)).toArray()};
+        }
+        const key=reusable&&(n.sculpt||recipe||tooth)?JSON.stringify([tooth,n.sculpt,points,profile,axis,m.elements,n.sides,n.steps,
           recipe,bones?.map(g=>g.uuid)]):null;
         const last=key&&reusable.get(id);
         if(last&&last.key===key) obj={...last.row,p:n};
         else{
           obj=sections(points,profile,axis,n.sides,n.steps,recipe);
           if(recipe)S.shapeMuscle(obj,recipe,bones);
+          if(tooth)S.teeth.shape(obj,tooth,m);
           if(n.sculpt) S.shapeSections(obj,n.sculpt,m);
           obj.p=n;
           if(key) reusable.set(id,{key,row:obj});
@@ -184,7 +192,7 @@
     const frames=new Map(doc.frames.map(f=>[f.id,solve(f.id,'frame')]));
     const rows=doc.parts.map(n=>solve(n.id,'part'));
     // Keep shared vertex normals for interactive rendering. Expand only at export.
-    const exportRows=(list=rows)=>list.map(r=>({p:r.p,g:r.mesh.toNonIndexed(),landmarks:r.landmarks,muscle:r.muscle}));
+    const exportRows=(list=rows)=>list.map(r=>({p:r.p,g:r.mesh.toNonIndexed(),landmarks:r.landmarks,muscle:r.muscle,dental:r.dental}));
     return {frames,rows,graph,parts:new Map(rows.map(r=>[r.p.id,r])),exportRows};
   }
   // A re-editable source drawing. X encodes arc length. The two ordinate
@@ -245,6 +253,11 @@
     p.profile=r.profile.map(a=>a.join(',')).join(' ');
     p.path=r.points.map(a=>a.toArray().join(',')).join(' ');
     p.axis=vec(n.axis||[1,0,0]).transformDirection(model.frames.get(n.frame)).toArray();
+    if(n.tooth){
+      p.tooth=C.clone(n.tooth);
+      p.tooth.matrix=model.frames.get(n.frame).clone().invert().multiply(r.dental.mat).toArray();
+      p.partFrame=model.frames.get(n.frame).toArray();
+    }
     if(n.sculpt){
       p.sculpt=C.clone(n.sculpt);
       if(n.sculpt.field)p.sculpt.rail=r.points.map(a=>a.toArray());

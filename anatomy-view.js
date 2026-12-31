@@ -9,7 +9,7 @@
     const canvas=$('model'), ctx=canvas.getContext('2d'), svg=$('labels'), area=$('viewport');
     const camera=new T.OrthographicCamera();
     const center=new V(), size=new V();
-    let rows=[],active,reference,layer,skull=false,fibres=false,focus=false,solo=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
+    let dental,rows=[],active,reference,layer,skull=false,fibres=false,focus=false,solo=false,names=true,selected,zoom=1,yaw=0,pitch=0,drag;
     let w,h,ratio,ids,depth,image,scale,transform,headInverse;
     // Screen pixels, independent of model units and of the render buffer resolution.
     let panX=0, panY=0, panMode=false;
@@ -21,16 +21,25 @@
       bounds.getCenter(center);
       bounds.getSize(size);
     }
-    function update(model,selection,mode,detail,isolate=false,outline,showFibres=false,group=false){
+    function update(model,selection,mode,detail,isolate=false,outline,showFibres=false,group=false,teeth){
+      dental=detail&&teeth;
       skull=detail&&group;
       if(skull)headInverse=model.frames.get('skull').clone().invert().elements;
       fibres=detail&&showFibres;
       reference=outline;
-      solo=detail&&isolate;
+      solo=detail&&isolate||dental==='single';
       selected=selection;active=model.parts.get(selection);layer=mode;focus=detail;
       const related=new Set([selection]);
-      if(skull){
-        for(const {p} of model.rows)if(S.anatomy.skullBone(p))related.add(p.id);
+      if(dental){
+        if(!solo){
+          related.clear();
+          for(const {p} of model.rows){
+            if(p.tooth&&(dental==='upper'?p.tooth.upper:dental==='lower'?!p.tooth.upper:true))related.add(p.id);
+            if(dental==='jaws'&&['jaw','Lmaxilla','Rmaxilla'].includes(p.id))related.add(p.id);
+          }
+        }
+      }else if(skull){
+        for(const {p} of model.rows)if(S.anatomy.skullBone(p)||p.tooth)related.add(p.id);
       }else if(detail&&!solo){
         if(active.p.kind==='muscle') {
           for(const a of active.p.path) if(a.on) related.add(a.on);
@@ -47,7 +56,11 @@
         }
       }
       rows=model.rows.filter(({p})=>detail?related.has(p.id):
-        mode==='both'||mode===p.kind||(mode==='split'&&(p.kind==='bone'||p.side==='L')));
+        mode==='both'||mode===p.kind||(mode!=='muscle'&&p.tooth)||(mode==='split'&&(p.kind==='bone'||p.side==='L')));
+      if(dental&&solo){
+        active={...active,mesh:active.dental.local,landmarks:active.dental.pins};
+        rows=[active];
+      }
       fit();
       draw();
     }
@@ -56,7 +69,7 @@
       const a=position.array, n=normal.array, triangles=mesh.index.array;
       const lit=new Float32Array(position.count*6), m=transform.elements, r=camera.matrixWorldInverse.elements;
       const bone=p.kind==='bone', mark=p.id===selected;
-      const base=row.rgb||(mark&&!solo&&!skull?[255,175,62]:bone?[237,224,196]:p.finish.color==='#c34a41'?[188,66,52]:[211,82,65]);
+      const base=row.rgb||(mark&&!solo&&!skull?[255,175,62]:p.tooth?[255,251,240]:bone?[237,224,196]:p.finish.color==='#c34a41'?[188,66,52]:[211,82,65]);
       for(let i=0,j=0;i<a.length;i+=3,j+=6){
         const x=a[i],y=a[i+1],z=a[i+2];
         lit[j]=(m[0]*x+m[4]*y+m[8]*z+m[12]+1)*w*.5;
@@ -74,8 +87,9 @@
           const u=Math.abs(f[0]*x+f[4]*y+f[8]*z+f[12])/p.sculpt.detail.scale;
           shade=.36+.56*clamp((u-33)/24,0,1);
         }
-        const grain=bone?(socket&&!solo?shade:1):.97+.03*Math.cos(i*Math.PI/3);
-        for(let k=0;k<3;k++) lit[j+3+k]=((1-fade)*base[k]+fade*(231-k*15))*light*grain+shine;
+        const root=p.tooth?clamp(-row.dental.local.attributes.position.array[i+1]/1.2,0,1):0;
+        const grain=bone?(socket&&!solo?shade:1):p.tooth?1:.97+.03*Math.cos(i*Math.PI/3);
+        for(let k=0;k<3;k++) lit[j+3+k]=((1-fade)*(base[k]-root*(18+k*21))+fade*(231-k*15))*light*grain+shine;
       }
       for(let i=0;i<triangles.length;i+=3){
         const A=triangles[i]*6,B=triangles[i+1]*6,D=triangles[i+2]*6;
@@ -100,7 +114,7 @@
     // and temporal fossa. Keep the depth and picking buffers unmodified.
     function shadeRecesses(){
       const samples=[];
-      for(const radius of [3,10,22]){
+      for(const radius of dental?[.5,1.6,4]:[3,10,22]){
         const px=Math.max(2,Math.round(radius*scale*ratio));
         for(let i=0;i<8;i++){
           const a=(i+(radius===10?.5:0))*Math.PI/4;
@@ -138,11 +152,11 @@
       const horiz=Math.hypot(size.x,size.z),vert=Math.hypot(size.y,size.z);
       scale=Math.min((height-18)/Math.max(1,focus?size.length():vert),
         width*(focus?.78:.83)/Math.max(1,focus?size.length():horiz))*zoom;
-      if(solo||skull){
+      if(solo||skull||dental){
         const dx=Math.abs(size.x*Math.cos(alpha))+Math.abs(size.z*Math.sin(alpha));
         const dz=Math.abs(size.z*Math.cos(alpha))+Math.abs(size.x*Math.sin(alpha));
         const dy=Math.abs(size.y*Math.cos(beta))+Math.abs(dz*Math.sin(beta));
-        scale=Math.min(width*(names?.67:.9)/Math.max(.05,dx),(height-44)/Math.max(.05,dy))*zoom;
+        scale=Math.min(width*(names&&(!dental||solo)?.67:.92)/Math.max(.05,dx),(height-44)/Math.max(.05,dy))*zoom;
         if(skull){
           // Keep the same scale in every standard view, even while editing.
           const s=Math.max(size.x,size.y,size.z);
@@ -168,7 +182,7 @@
         if(fibres&&r===active)S.muscleLayers(r).forEach(layer=>paint(layer,i+1));
         else paint(r,i+1);
       });
-      if(skull&&!drag)shadeRecesses();
+      if((skull||dental)&&!drag)shadeRecesses();
       // Thin depth discontinuities separate adjacent bones and muscle bellies.
       for(let i=w+1;i<ids.length;i++) if(ids[i] &&
         ((ids[i]!==ids[i-1]&&ids[i-1])||(ids[i]!==ids[i-w]&&ids[i-w]))){
@@ -231,6 +245,18 @@
             caption.textContent=name;caption.style.pointerEvents='none';
           });
         });
+        return;
+      }
+      if(dental){
+        // FDI labels in a single arch, anchored inside the visible silhouette.
+        if(dental==='upper'||dental==='lower'){
+          for(const r of rows){
+            const p=r.dental.mat,q=new V(0,5,0).applyMatrix4(p),[x,y]=project(q);
+            if(x<9||x>W-9||y<7||y>H-7)continue;
+            const label=add('text',{x,y:y+4,'text-anchor':'middle','font-size':short?10:13,fill:'#fff'});
+            label.dataset.part=r.p.id;label.textContent=r.p.tooth.number;
+          }
+        }
         return;
       }
       const rear=Math.cos(yaw*Math.PI/180)<0;
@@ -389,6 +415,7 @@
     }
     function resetFrame(){zoom=1;panX=panY=0}
     return {update,snapshot,get rows(){return rows},fit:resetFrame,
+      orient(a,b){resetFrame();yaw=a;pitch=b;panTool(false)},
       front(){resetFrame();yaw=pitch=0;panTool(false)}};
   }
   S.anatomy.view=view;

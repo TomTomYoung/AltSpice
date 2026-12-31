@@ -180,6 +180,12 @@
       '切断面に垂直なベクトルを指定してください。',
     );
     const visible = rows.filter((r) => !r.hidden);
+    const tooth=visible.length===1&&visible[0].dental;
+    if(tooth){
+      const local=tooth.local.toNonIndexed();
+      local.computeBoundingBox();
+      visible[0]={...visible[0],g:local,landmarks:tooth.pins};
+    }
     const parts = visible.map(({ g }) => ({ g, delta: new V() }));
     function bounds(a) {
       const box = new T.Box3();
@@ -190,8 +196,8 @@
       span = size.length(),
       scale = Math.max(0.01, Math.ceil((span / 97) * 100) / 100);
     const muscle=visible.length===1&&visible[0].muscle;
-    const bone=visible.length===1&&(muscle||visible[0].p.shapeSpecs)?visible[0]:null;
-    const specs=muscle?bone.p.muscleSpecs:bone?.p.shapeSpecs;
+    const bone=visible.length===1&&(muscle||tooth||visible[0].p.shapeSpecs)?visible[0]:null;
+    const specs=tooth?bone.p.toothSpecs:muscle?bone.p.muscleSpecs:bone?.p.shapeSpecs;
     const bellyCut=muscle&&!Object.keys(settings).length;
     if(bellyCut){
       n.crossVectors(muscle.peak.x,muscle.peak.y).normalize();
@@ -232,7 +238,19 @@
       [210, 221, '右側面図'],
       [210, 86, '等角図'],
     ].entries()) {
-      const at = frame(x, y, label);
+      const at = frame(x, y, tooth?['切縁・咬合面','唇側・頬側面','遠心隣接面','等角図'][i]:label);
+      if(tooth&&i===0){
+        doc.layers[2].color='#157d78';doc.layers[2].dash='solid';doc.layers[2].name='歯冠の等高線';
+        const g=parts[0].g;
+        for(let offset=.35;offset<3;offset+=.5){
+          const o=center.clone();o.y=g.boundingBox.max.y-offset;
+          for(const [a,b] of section(g,new V(0,1,0),o))line(at(a),at(b),2);
+        }
+        for(const {point} of tooth.pins)if(point.y>0){
+          const a=point.clone().sub(center);
+          insert('circle',[at([a.x,a.z]),at([a.x+.9*scale,a.z])],{layer:1});
+        }
+      }
       for (const [a, b] of project(parts, i, center, span, crease, !!bone)) line(at(a), at(b));
       if(muscle&&(i===1||i===2)){
         doc.layers[2].dash=doc.layers[3].dash='solid';
@@ -324,21 +342,27 @@
         text(151,25,'起始腱 '+muscle.prox.toFixed(1)+'　筋腹 '+muscle.belly.toFixed(1)+'　停止腱 '+muscle.dist.toFixed(1)+' mm',3.4);
         text(13,154,'線維束の投影　／　赤は代表線維束、緑は腱膜　　標準姿勢での経路長 '+fmt(muscle.rest)+' mm',3.4);
         text(130,286,'腱長率は標準姿勢の経路長に対する割合　　位置・方位は各骨の局所座標',3);
+      }else if(tooth){
+        text(151,17,'永久歯   /   FDI '+bone.p.tooth.number+'    '+bone.p.region,3.6);
+        text(13,25,'歯軸基準　左が近心、右が遠心　／　歯頸部を高さ 0 とする',3.1);
+        text(13,145,'歯冠の等高線　最高点下 0.35 mm から 0.5 mm 間隔',3);
+        text(13,154,'咬頭・尖頭の設定値は基準面からの高さ　／　植立角度と移動量は組立時に適用',3.1);
+        visible[0].g.dispose();
       }else text(151,17,'骨部品図   /   '+bone.p.id+'    '+bone.p.region,3.6);
       text(287,161,'形状設定   /   '+specs.length+' 項目',3.8);
       text(287,169,'設計寸法',3);text(346,169,'設定値',3);text(380,169,'調整範囲',3);
       if(doc.items.length>4000)joinSegments(doc);
-      const source=doc[muscle?'muscleSheet':'boneSheet']={version:1,id:bone.p.id,fields:[]};
+      const source=doc[tooth?'toothSheet':muscle?'muscleSheet':'boneSheet']={version:1,id:bone.p.id,fields:[]};
       if(muscle)source.parents=[bone.p.path[0].on,bone.p.path.at(-1).on];
-      const entries=muscle?specs:specs.slice().sort((a,b)=>
+      const entries=muscle||tooth?specs:specs.slice().sort((a,b)=>
         +['full','thick','wide','ridge','turn','bend','depthBend'].includes(a[0])-
         +['full','thick','wide','ridge','turn','bend','depthBend'].includes(b[0]));
       entries.forEach(([key,label,,lo,hi,unit],i)=>{
         const y=175+i*5.58;
         text(287,y,label,3.1);
-        const e=text(346,y,muscle?String(bone.p.muscle.params[key]):fmt(bone.p.sculpt.params[key]),3.25);
+        const e=text(346,y,tooth?String(bone.p.tooth.params[key]):muscle?String(bone.p.muscle.params[key]):fmt(bone.p.sculpt.params[key]),3.25);
         source.fields.push({key,entity:e.id});
-        text(361,y,unit||'—',2.8);text(380,y,fmt(lo)+' … '+fmt(hi),2.8);
+        text(361,y,unit||(tooth?'mm':'—'),2.8);text(380,y,fmt(lo)+' … '+fmt(hi),2.8);
         if(i%4===0)line([286*scale,(y-4)*scale],[406*scale,(y-4)*scale],1);
       });
       text(285,286,'作図用の近似値　／　設定値は全体倍率の適用前',2.9);

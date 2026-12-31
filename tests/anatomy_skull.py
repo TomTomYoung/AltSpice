@@ -26,7 +26,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         click('[data-tab=skull]')
         assert p.locator('#cranialList option').count()==22
         assert p.locator('[data-number^=skull-]').count()==7
-        assert p.inner_text('#measure')=='表示 22 点'
+        assert p.inner_text('#measure')=='表示 54 点'
         assert p.evaluate('document.body.scrollWidth<=innerWidth && editor.scrollWidth<=editor.clientWidth')
         assert '後頭骨' not in p.text_content('#labels')
         click('[data-view="90"]')
@@ -69,16 +69,16 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
             dl.value.save_as(glb)
             data=glb.read_bytes()
             length=struct.unpack_from('<I',data,12)[0]
-            assert len(json.loads(data[20:20+length])['nodes'])==22
+            assert len(json.loads(data[20:20+length])['nodes'])==54
             click('#panel button:text-is("単独で編集")')
             assert p.input_value('#boneList')=='occipital'
             assert p.inner_text('#measure')=='表示 1 点'
             click('[data-tab=skull]')
             assert p.input_value('#cranialList')=='occipital'
             click('#focus')
-            assert p.inner_text('#measure')=='表示 258 点'
+            assert p.inner_text('#measure')=='表示 290 点'
             p.goto(url+'#skull')
-            p.wait_for_function('document.getElementById("measure").textContent.includes("22 点")')
+            p.wait_for_function('document.getElementById("measure").textContent.includes("54 点")')
         p.close()
     browser.close()
     assert not errors,errors

@@ -184,9 +184,11 @@
       check(Array.isArray(axis) && axis.length === 3 && axis.every(Number.isFinite));
       const row = S.sections(parse(p.path, true), profile, new V(...axis), p.sides, p.steps, p.muscle);
       if (p.muscle) S.shapeMuscle(row,p.muscle);
-      if (p.sculpt) {
+      if (p.tooth || p.sculpt) {
         check(Array.isArray(p.partFrame) && p.partFrame.length === 16 && p.partFrame.every(Number.isFinite));
-        S.shapeSections(row, p.sculpt, new T.Matrix4().fromArray(p.partFrame));
+        const frame=new T.Matrix4().fromArray(p.partFrame);
+        if(p.tooth)S.teeth.shape(row,p.tooth,frame);
+        else S.shapeSections(row,p.sculpt,frame);
       }
       const g = row.mesh.toNonIndexed();
       row.mesh.dispose();
