@@ -11,6 +11,7 @@
   <div class="brand"><svg width="27" height="27" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#5ee4c1"/><path d="M6 16h5l3-8 4 16 3-8h5" stroke="#0d2434" stroke-width="2.3" fill="none" stroke-linejoin="round"/></svg>AltSpice</div>
   <a id="home" href="index.html#solid">3D設計へ</a>
   <div class="key"><span class="calc">● 計算</span><span class="obs">◆ 実測由来</span><span class="hyp">▲ 仮定</span></div>
+  <a class="organCompare" href="embryo-morphometry/index.html" data-google-vignette="false" target="_blank" rel="noopener">後半の器官を実測と比べる ↗</a>
   <button id="errors">実測との比較</button><button id="about">計算式と出典</button>
 </header>
 <main>
@@ -74,7 +75,7 @@
   <footer>ドラッグで回転 · ホイールで拡縮 · 空白キーで再生と停止 · 左右キーで1分ずつ移動 <a href="https://tomtomyoung.github.io/library/embryo/" target="_blank" rel="noopener" data-google-vignette="false">2分の動画と発生シミュレーションの解説 ↗</a> <span>個体全体をDNAだけで予測するモデルではありません。</span></footer>
 </main>
 <dialog id="report" aria-labelledby="reportTitle"><div class="dhead"><b id="reportTitle">実測値とモデルの差</b><button id="closeReport">閉じる ×</button></div>
-  <div class="content"><div id="metrics"></div><details id="transfer"><summary>工程ごとの差を見る</summary><div id="impact"></div></details><button id="saveReport">検証結果を CSV 保存</button><div id="reportText"></div></div>
+  <div class="content"><p><a class="organCompare" href="embryo-morphometry/index.html" data-google-vignette="false" target="_blank" rel="noopener">後半の器官を実測と比べる ↗</a>　胚帯・背側の開口・中腸・気管の形を標準条件で検証します。</p><div id="metrics"></div><details id="transfer"><summary>工程ごとの差を見る</summary><div id="impact"></div></details><button id="saveReport">検証結果を CSV 保存</button><div id="reportText"></div></div>
 </dialog>
 <dialog id="notes" aria-labelledby="noteTitle">
  <div class="dhead"><b id="noteTitle">データと計算の範囲</b><button id="close">閉じる ×</button></div>
@@ -98,6 +99,7 @@
   <p><b class="calc">● 計算</b>　核間隔とEveの勾配で膜の成長速度を局所補正します。膜の成熟度で荷重を調整し、6,078点とその隣接辺について、外力・復元力・ばね力・近接反発・体積偏差による圧力を0.25分刻みで積分します。伸びた辺は周囲4点の対角線を判定して接続を更新します。接続の変更数は数値上の値です。</p>
   <p><b class="hyp">▲ 仮定</b>　膜成長は初めの32分を0.18 µm/分、以降1.13 µm/分とし上限35 µm。腹側の収縮は独立に指定し、<a href="https://www.nature.com/articles/nature13953" target="_blank" rel="noopener">Eveなどが組織の方向性に関与する観察</a>を参考に縞の勾配を胚帯伸長の強さに反映しました。圧力は体積の変動を抑えますが、一定には保てません。完全な自己接触計算や細胞単位の生存判定は含みません。</p>
   <h2>07〜12　4時間後から孵化まで</h2>
+  <p><a class="organCompare" href="embryo-morphometry/index.html" data-google-vignette="false" target="_blank" rel="noopener">後半の器官を実測と比べる ↗</a>　比較画面では、標準条件の出力と別に組み立てた3D形状を同じ縮尺で表示します。こちらの設定や孵化時刻には影響しません。</p>
   <p><b class="calc">● 計算</b>　240分の形状、陥入量、前後方向変位、領域別の縞の勾配を引き継ぎます。胚帯の伸縮で背側の開口幅を決め、両側の縁を進めて閉じます。消化管・神経・筋・気管の進行度に応じて12区間の筋の自然長を変え、隣接区間のばね張力差と抵抗から変位を積分します。収縮による仕事が仮定した閾値に達すると殻が開き、脱出率100%で孵化完了です。</p>
   <p><b class="hyp">▲ 仮定</b>　後半は工程別の近似です。形状や器官の経路は模式図で、個々の細胞や神経回路の発生を計算していません。横断面は中央の追跡点列を示します。色付きの管は内部構造を見やすく重ねたものです。孵化しない条件は24時間で停止し、未到達と表示します。</p>
   <p><b class="obs">◆ 校正</b>　筋の成熟時間係数438分を初回前進波の約18時間15分に合わせました。筋運動の周期・殻の強さは仮定です。受精からのモデル時間と産卵からの観察時間を近似的に重ねており、時刻の原点に不確かさがあります。比較の内訳は「実測との比較」にあります。標準設定からの変化は「工程ごとの差」で確認できます。</p>

@@ -1,0 +1,116 @@
+﻿group,metric,coord,unit,source,split,obs,old,model,dOld,dNew,note
+GB,tip,0,pp,GB1,fit,33.68984,33.68984,33.68984,0,0,linear proxy for legacy
+GB,tipPhase,0,pp,GB1,fit,33.68984,33.68984,33.68984,0,0,linear proxy for legacy
+GB,tip,10,pp,GB1,within,35.828877,37.46519828,34.44204791,1.63632128,-1.38682909,linear proxy for legacy
+GB,tipPhase,10,pp,GB1,within,35.828877,39.09907314,34.44204791,3.27019614,-1.38682909,linear proxy for legacy
+GB,tip,20,pp,GB1,within,37.967914,41.13569132,36.14705261,3.16777732,-1.82086139,linear proxy for legacy
+GB,tipPhase,20,pp,GB1,within,37.967914,44.29307313,36.14705261,6.32515913,-1.82086139,linear proxy for legacy
+GB,tip,30,pp,GB1,within,41.176471,44.70425388,38.60089488,3.52778288,-2.57557612,linear proxy for legacy
+GB,tipPhase,30,pp,GB1,within,41.176471,49.28038221,38.60089488,8.10391121,-2.57557612,linear proxy for legacy
+GB,tip,40,pp,GB1,within,44.385027,48.1737159,41.71673487,3.7886889,-2.66829213,linear proxy for legacy
+GB,tipPhase,40,pp,GB1,within,44.385027,54.06922819,41.71673487,9.68420119,-2.66829213,linear proxy for legacy
+GB,tip,50,pp,GB1,within,46.524064,51.54680253,45.44023231,5.02273853,-1.08383169,linear proxy for legacy
+GB,tipPhase,50,pp,GB1,within,46.524064,58.66752444,45.44023231,12.14346044,-1.08383169,linear proxy for legacy
+GB,tip,60,pp,GB1,fit,49.73262,54.82618648,49.73262,5.09356648,0,linear proxy for legacy
+GB,tipPhase,60,pp,GB1,fit,49.73262,63.08281748,49.73262,13.35019748,0,linear proxy for legacy
+GB,tip,70,pp,GB1,within,54.010695,58.01448808,54.56417496,4.00379308,0.55347996,linear proxy for legacy
+GB,tipPhase,70,pp,GB1,within,54.010695,67.3223918,54.56417496,13.3116968,0.55347996,linear proxy for legacy
+GB,tip,80,pp,GB1,within,58.28877,61.11427524,59.91103107,2.82550524,1.62226107,linear proxy for legacy
+GB,tipPhase,80,pp,GB1,within,58.28877,71.39321746,59.91103107,13.10444746,1.62226107,linear proxy for legacy
+GB,tip,90,pp,GB1,within,64.705882,64.12795865,65.75339563,-0.57792335,1.04751363,linear proxy for legacy
+GB,tipPhase,90,pp,GB1,within,64.705882,75.30210729,65.75339563,10.59622529,1.04751363,linear proxy for legacy
+GB,tip,100,pp,GB1,within,73.262032,67.05789661,72.0744566,-6.20413539,-1.1875754,linear proxy for legacy
+GB,tipPhase,100,pp,GB1,within,73.262032,79.05540247,72.0744566,5.79337047,-1.1875754,linear proxy for legacy
+GB,tip,110,pp,GB1,within,82.887701,69.90649982,78.85966772,-12.98120118,-4.02803328,linear proxy for legacy
+GB,tipPhase,110,pp,GB1,within,82.887701,82.65933936,78.85966772,-0.22836164,-4.02803328,linear proxy for legacy
+GB,tip,120,pp,GB1,fit,86.096257,72.67596933,86.096257,-13.42028767,0,linear proxy for legacy
+GB,tipPhase,120,pp,GB1,fit,86.096257,86.096257,86.096257,0,0,linear proxy for legacy
+DC,w,0,um,DC1,anchor,226.415094,295.05806,225,68.642966,-1.415094,image example
+DC,w,53,um,DC1,sameStudy,200,288.800552,191.08,88.800552,-8.92,image example
+DC,w,103,um,DC1,sameStudy,123.899371,282.308563,99.1725,158.409192,-24.726871,image example
+DC,h,0,um,DC1,anchor,119.496855,89.042404,119.496855,-30.454451,0,image example
+DC,h,53,um,DC1,sameStudy,81.132075,65.000084,78.8337459,-16.131991,-2.2983291,image example
+DC,h,103,um,DC1,sameStudy,25.786164,37.898026,40.47232223,12.111862,14.68615823,image example
+DC,externalW,0,um,DC2,external,137.962963,285.230347,124.7877838,147.267384,-13.1751792,
+DC,externalH,0,um,DC2,registration,50.925926,50.90961,50.925926,-0.016316,0,
+DC,IoU,0,ratio,DC2,external,1,0.44100376,0.88599126,-0.55899624,-0.11400874,height registered at frame b
+DC,externalW,28.333333,um,DC2,external,86.111111,281.493347,71.52111776,195.382236,-14.58999324,
+DC,externalH,28.333333,um,DC2,external,32.407407,37.229244,29.18778617,4.821837,-3.21962083,
+DC,IoU,28.333333,ratio,DC2,external,1,0.25017148,0.78489362,-0.74982852,-0.21510638,height registered at frame b
+MG,L,0,ratio,MG1,anchor,1,1,1,0,0,legacy=sum of visible paths excluding break
+MG,V,0,ratio,MG1,anchor,1,,1,,0,
+MG,A,0,ratio,MG1,anchor,1,,1,,0,
+MG,L,15,ratio,MG1,within,1.037736,1.07896366,1.02696964,0.04122766,-0.01076636,legacy=sum of visible paths excluding break
+MG,V,15,ratio,MG1,within,0.993651,,0.9820105,,-0.0116405,
+MG,A,15,ratio,MG1,within,1.028571,,1.00622561,,-0.02234539,
+MG,L,30,ratio,MG1,within,1.103774,1.15535258,1.1309953,0.05157858,0.0272213,legacy=sum of visible paths excluding break
+MG,V,30,ratio,MG1,within,0.980952,,0.964021,,-0.016931,
+MG,A,30,ratio,MG1,within,1.095238,,1.06314095,,-0.03209705,
+MG,L,45,ratio,MG1,fit,1.330189,1.22803261,1.330189,-0.10215639,0,legacy=sum of visible paths excluding break
+MG,V,45,ratio,MG1,within,0.95873,,0.9460315,,-0.0126985,
+MG,A,45,ratio,MG1,within,1.2,,1.16962667,,-0.03037333,
+MG,L,60,ratio,MG1,within,1.726415,1.25761772,1.63626242,-0.46879728,-0.09015258,legacy=sum of visible paths excluding break
+MG,V,60,ratio,MG1,within,0.936508,,0.928042,,-0.008466,
+MG,A,60,ratio,MG1,within,1.279365,,1.33044969,,0.05108469,
+MG,L,75,ratio,MG1,within,2.160377,1.25799455,2.05828213,-0.90238245,-0.10209487,legacy=sum of visible paths excluding break
+MG,V,75,ratio,MG1,within,0.91746,,0.9100525,,-0.0074075,
+MG,A,75,ratio,MG1,within,1.311111,,1.52632297,,0.21521197,
+MG,L,90,ratio,MG1,fit,2.603774,1.25842989,2.603774,-1.34534411,0,legacy=sum of visible paths excluding break
+MG,V,90,ratio,MG1,fit,0.892063,,0.892063,,0,
+MG,A,90,ratio,MG1,within,1.314286,,1.75309458,,0.43880858,
+TR,seg,14/1,um,TR1,fit,28.431373,39.494136,28.43111324,11.062763,-0.00025976,legacy branch interval index is a proxy
+TR,seg,14/2,um,TR1,within,28.72549,39.306997,28.43111324,10.581507,-0.29437676,legacy branch interval index is a proxy
+TR,seg,14/3,um,TR1,fit,28.431373,39.67437,28.43111324,11.242997,-0.00025976,legacy branch interval index is a proxy
+TR,seg,14/4,um,TR1,within,27.352941,39.333443,26.56841552,11.980502,-0.78452548,legacy branch interval index is a proxy
+TR,seg,14/5,um,TR1,fit,24.705882,39.80883,24.70571155,15.102948,-0.00017045,legacy branch interval index is a proxy
+TR,seg,14/6,um,TR1,within,24.313725,39.276992,24.16650697,14.963267,-0.14721803,legacy branch interval index is a proxy
+TR,seg,14/7,um,TR1,fit,23.627451,39.861513,23.62730191,16.234062,-0.00014909,legacy branch interval index is a proxy
+TR,seg,14/8,um,TR1,within,20.490196,,22.49987125,,2.00967525,legacy branch interval index is a proxy
+TR,seg,14/9,um,TR1,fit,21.372549,,21.37243865,,-0.00011035,legacy branch interval index is a proxy
+TR,D,14/1,um2,TR1,fit,1.530055,,1.530055,,0,
+TR,D,14/2,um2,TR1,within,2.404372,,2.404372,,0,
+TR,D,14/3,um2,TR1,fit,3.278689,,3.278689,,0,
+TR,D,14/4,um2,TR1,within,4.590164,,4.4808745,,-0.1092895,
+TR,D,14/5,um2,TR1,fit,5.68306,,5.68306,,0,
+TR,D,14/6,um2,TR1,within,6.775956,,6.557377,,-0.218579,
+TR,D,14/7,um2,TR1,fit,7.431694,,7.431694,,0,
+TR,D,14/8,um2,TR1,within,8.087432,,7.8688525,,-0.2185795,
+TR,D,14/9,um2,TR1,fit,8.306011,,8.306011,,0,
+TR,area,14/1,um2,TR1,within,126.136364,,128.54961063,,2.41324663,
+TR,area,14/2,um2,TR1,within,156.818182,,155.60483236,,-1.21334964,
+TR,area,14/3,um2,TR1,within,180.681818,,182.91036493,,2.22854693,
+TR,area,14/4,um2,TR1,within,214.772727,,198.64078803,,-16.13193897,
+TR,area,14/5,um2,TR1,within,228.409091,,207.3564722,,-21.0526188,
+TR,area,14/6,um2,TR1,within,235.227273,,218.70415821,,-16.52311479,
+TR,area,14/7,um2,TR1,within,238.636364,,226.81830872,,-11.81805528,
+TR,area,14/8,um2,TR1,within,228.409091,,223.09100068,,-5.31809032,
+TR,area,14/9,um2,TR1,within,252.272727,,217.00698232,,-35.26574468,
+TR,seg,16/1,um,TR1,fit,30.588235,40.104439,30.58791152,9.516204,-0.00032348,legacy branch interval index is a proxy
+TR,seg,16/2,um,TR1,within,28.039216,39.492998,30.98005592,11.453782,2.94083992,legacy branch interval index is a proxy
+TR,seg,16/3,um,TR1,fit,31.372549,40.286847,31.37219999,8.914298,-0.00034901,legacy branch interval index is a proxy
+TR,seg,16/4,um,TR1,within,31.960784,39.677295,31.176128,7.716511,-0.784656,legacy branch interval index is a proxy
+TR,seg,16/5,um,TR1,fit,30.980392,40.514737,30.98005592,9.534345,-0.00033608,legacy branch interval index is a proxy
+TR,seg,16/6,um,TR1,within,30.098039,39.896452,29.41147693,9.798413,-0.68656207,legacy branch interval index is a proxy
+TR,seg,16/7,um,TR1,fit,27.843137,40.656797,27.84289303,12.81366,-0.00024397,legacy branch interval index is a proxy
+TR,seg,16/8,um,TR1,within,27.45098,,26.17626777,,-1.27471223,legacy branch interval index is a proxy
+TR,seg,16/9,um,TR1,fit,24.509804,,24.50963758,,-0.00016642,legacy branch interval index is a proxy
+TR,D,16/1,um2,TR1,fit,6.994536,,6.994536,,0,
+TR,D,16/2,um2,TR1,within,9.180328,,9.6174865,,0.4371585,
+TR,D,16/3,um2,TR1,fit,12.240437,,12.240437,,0,
+TR,D,16/4,um2,TR1,within,15.956284,,16.1748635,,0.2185795,
+TR,D,16/5,um2,TR1,fit,20.10929,,20.10929,,0,
+TR,D,16/6,um2,TR1,within,21.857923,,25.6830605,,3.8251375,
+TR,D,16/7,um2,TR1,fit,31.256831,,31.256831,,0,
+TR,D,16/8,um2,TR1,within,33.661202,,33.442623,,-0.218579,
+TR,D,16/9,um2,TR1,fit,35.628415,,35.628415,,0,
+TR,area,16/1,um2,TR1,within,306.818182,,292.448887,,-14.369295,
+TR,area,16/2,um2,TR1,within,317.045455,,339.33281871,,22.28736371,
+TR,area,16/3,um2,TR1,within,395.454545,,390.27385412,,-5.18069088,
+TR,area,16/4,um2,TR1,within,470.454545,,442.92740679,,-27.52713821,
+TR,area,16/5,um2,TR1,within,518.181818,,493.28377897,,-24.89803903,
+TR,area,16/6,um2,TR1,within,528.409091,,526.61848285,,-1.79060815,
+TR,area,16/7,um2,TR1,within,576.136364,,546.40540317,,-29.73096083,
+TR,area,16/8,um2,TR1,within,589.772727,,535.05688118,,-54.71584582,
+TR,area,16/9,um2,TR1,within,542.045455,,515.13259764,,-26.91285736,
+TR,metamereL,6,um,TR2,external,32.7,39.896452,29.41147693,7.196452,-3.28852307,metamere vs branch interval proxy
+TR,metamereD,6,um,TR2,external,6.2,,5.71845156,,-0.48154844,legacy stroke width is not a lumen diameter

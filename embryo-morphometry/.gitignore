@@ -1,0 +1,4 @@
+temp/
+scene/
+data/baseline.json
+__pycache__/
