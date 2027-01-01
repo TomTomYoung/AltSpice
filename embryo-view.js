@@ -5,7 +5,9 @@
   const $=id=>document.getElementById(id);
   const dot=(p,i,v)=>p[i]*v[0]+p[i+1]*v[1]+p[i+2]*v[2];
   function makeView(mesh,refresh){
-    const canvas=$('scene'), {pos,normal,tris,pairs}=mesh;
+    const canvas=$('scene'), {pos,normal}=mesh;
+    let {tris,pairs}=mesh, center=0, clip=0;
+    const film=$('anatomy'),ink=film.getContext('2d');
     const gl=canvas.getContext('webgl2',{antialias:true,alpha:true,preserveDrawingBuffer:true});
     let yaw=.15,pitch=.49,zoom=1,cut=false,drag=null,W,H,scale,d,up,right,pr,prevW,prevH;
     const heat=new Float32Array(N), centers=new Float32Array(tris.length), wires=new Float32Array(pairs.length/2*3);
@@ -15,7 +17,7 @@
     const renderer=gl?webgl():cpu();
     function view(type){
       cut=type==='cut';zoom=1;
-      [yaw,pitch]=cut?[1.26,.07]:type==='side'?[.15,.49]:[0,Math.PI/2];
+      [yaw,pitch]=cut?[1.26,.07]:type==='side'?[.15,.49]:type==='back'?[0,-Math.PI/2]:[0,Math.PI/2];
       document.querySelectorAll('[data-view]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.view===type));
       refresh();
     }
@@ -34,21 +36,26 @@
     };
     function update(s,field){
       W=canvas.clientWidth;H=canvas.clientHeight;
+      if(W<=46||H<=84)return;
       pr=min(2,devicePixelRatio||1);
+      tris=s.net.tris;pairs=s.net.pairs;
+      clip=s.late?.offset||0;
+      center=cut?clip:clip/2;
       const cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch);
       d=[sy,-sp*cy,cp*cy];up=[0,cp,sp];right=[cy,sp*sy,-cp*sy];
-      scale=min((W-46)/(cut?345:550),(H-84)/198)*zoom;
+      scale=min((W-46)/(cut?345:550+abs(clip)),(H-84)/198)*zoom;
       if(prevW!==W||prevH!==H){renderer.resize();prevW=W;prevH=H;}
       const bar=scale>3?20:scale<.72?100:50;
       $('ruler').style.width=bar*scale+'px';$('ruler').textContent=bar+' µm';
       for(const [id,factor] of [['anterior',-1],['posterior',1]]){
         const label=$(id),tx=W*.5+factor*(A*cy*scale+26);
-        label.hidden=cut||cy<.5||tx<16||tx>W-16;
+        label.hidden=abs(clip)>1||cut||cy<.5||tx<16||tx>W-16;
         label.style.left=tx+'px';label.style.top=H/2+'px';
       }
       for(let i=0;i<N;i++){
         const x=50+pos[i*3]/5;
-        if(field==='eve')heat[i]=x>=35.5&&x<=92.5?sample(s.e,x-35.5):-1;
+        if(s.late)heat[i]=s.paint[i];
+        else if(field==='eve')heat[i]=x>=35.5&&x<=92.5?sample(s.e,x-35.5):-1;
         else heat[i]=sample(s.b,x)/1.34;
       }
       for(let i=0;i<s.count;i++){
@@ -57,12 +64,13 @@
       }
       if(cut){
         for(let i=0;i<ring.length;i++){
+          if(s.skin&&!s.skin[ring[i]]){section.fill(0,i*18,i*18+18);continue;}
           const k=ring[i], l=ring[(i+1)%ring.length];
           for(let j=0;j<6;j++){
             const q=((j===1||j===2||j===4)?l:k)*3;
-            const depth=(j===2||j===4||j===5)?Math.max(.9,s.h):0;
+            const depth=(j===2||j===4||j===5)?Math.max(.9,s.wall[q/3]):0;
             const idx=18*i+3*j;
-            section[idx]=0;
+            section[idx]=clip;
             section[idx+1]=s.tissue[q+1]-depth*normal[q+1];
             section[idx+2]=s.tissue[q+2]-depth*normal[q+2];
           }
@@ -78,12 +86,97 @@
           for(let j=0;j<3;j++){wires[idx+j]=centers[a+j];wires[idx+3+j]=centers[b+j];}
         }
       }
-      renderer.paint(s,field);
+      renderer.paint(s,field);overlay(s);
+    }
+    // Project the anatomical curves with the same orthographic basis. Sort
+    // segments back-to-front. Transparency deliberately exposes inner tracts.
+    function overlay(s){
+      if(film.width!==Math.round(W*pr)||film.height!==Math.round(H*pr)){
+        film.width=W*pr;film.height=H*pr;
+      }
+      const a=ink,proj=p=>[W*.5+scale*(dot(p,0,right)-center*right[0]),H*.5-scale*dot(p,0,up),dot(p,0,d)];
+      a.setTransform(pr,0,0,pr,0,0);a.clearRect(0,0,W,H);
+      if(s.t<65&&!cut){
+        a.strokeStyle='#8ce4e493';a.lineCap='round';a.lineWidth=1.1;
+        for(let i=-4;i<=4;i++)for(let j=-2;j<=2;j++){
+          const x=i*.19,y=j*.31;
+          if(x*x+y*y>.84)continue;
+          const amp=s.modeSpeed*6,dx=2*amp*x*(1-x*x-2*y*y),dy=-amp*y*(1-3*x*x-y*y);
+          const b=proj([A*x,B*y,0]),e=proj([A*(x+dx),B*(y+dy),0]);
+          if(hypot(e[0]-b[0],e[1]-b[1])<2)continue;
+          const phi=Math.atan2(e[1]-b[1],e[0]-b[0]);
+          a.beginPath();a.moveTo(b[0],b[1]);a.lineTo(e[0],e[1]);
+          for(const h of [-.55,.55]){a.moveTo(e[0],e[1]);a.lineTo(e[0]-4*cos(phi+h),e[1]-4*sin(phi+h));}a.stroke();
+        }
+      }
+      if(!s.late)return;
+      const v=s.late;
+      a.save();
+      if(!cut){
+        const origin=proj([0,0,0]);
+        const rx=hypot(A*right[0],B*d[0])*scale,ry=B*scale;
+        const aperture=.77*v.open;
+        a.beginPath();
+        a.ellipse(origin[0],origin[1],rx,ry,0,-Math.PI+aperture,Math.PI-aperture);
+        a.strokeStyle='rgba(151,206,221,'+(.28+.56*v.open)+')';a.lineWidth=1.6;a.stroke();
+        if(v.open>.02){
+          for(const sign of [-1,1]){
+            const ex=origin[0]-rx*cos(aperture),ey=origin[1]+sign*ry*sin(aperture);
+            a.beginPath();a.moveTo(ex,ey);
+            a.quadraticCurveTo(ex-rx*.10,ey+sign*ry*.19*v.open,ex-rx*.30,ey+sign*ry*.29*v.open);a.stroke();
+          }
+        }
+        if(v.exit>.55){
+          a.font='12px system-ui';a.fillStyle='#a8cbda';a.textAlign='center';
+          a.fillText('卵殻',origin[0],origin[1]);
+        }
+      }
+      // Outline the two actual sides of the dorsal mask on the projected
+      // mesh. Only show the outline when looking at the dorsal surface.
+      if(v.gap>0&&d[1]>.12&&!cut){
+        const sides=[[],[]];
+        for(const {ids} of mesh.rings){
+          const edge=[null,null];
+          for(const i of ids)if(!s.skin[i]){
+            const j=i*3,l=pos[j+2]>0?1:0;
+            if(edge[l]===null||abs(pos[j+2])>abs(pos[edge[l]+2]))edge[l]=j;
+          }
+          if(edge.some(j=>j===null))continue;
+          for(let n=0;n<2;n++)sides[n].push(proj(s.tissue.subarray(edge[n],edge[n]+3)));
+        }
+        const loop=sides[0].concat(sides[1].reverse());
+        if(loop.length>3){
+          a.beginPath();for(const p of loop)a.lineTo(p[0],p[1]);a.closePath();
+          a.globalAlpha=clamp((d[1]-.12)*2);a.strokeStyle='#94fbef';a.lineWidth=1.5;
+          a.fillStyle='#040b16d9';a.fill();a.stroke();a.globalAlpha=1;
+        }
+      }
+      if($('organs').checked){
+        const list=[];
+        for(const o of s.organs){
+          const rgb=[o.color>>16,(o.color>>8)&255,o.color&255];
+          for(let j=1;j<o.path.length;j++){
+            const p=o.path[j-1],q=o.path[j];if(cut&&q[0]>clip)continue;
+            const A=proj(p),B=proj(q);
+            list.push({A,B,rgb,o,z:(A[2]+B[2])*.5});
+          }
+        }
+        list.sort((a,b)=>a.z-b.z);
+        a.lineCap='round';
+        for(const {A,B,rgb,o} of list){
+          const col='rgb('+rgb.join(',')+')';
+          a.globalAlpha=o.opacity*.9;
+          a.beginPath();a.moveTo(...A.slice(0,2));a.lineTo(...B.slice(0,2));
+          a.lineWidth=max(1,o.width*scale);a.strokeStyle=col;a.stroke();
+          a.lineWidth*=.40;a.globalAlpha*=.37;a.strokeStyle='#ffffff';a.stroke();
+        }
+      }
+      a.restore();
     }
     function webgl(){
       const gpu=new T.WebGLRenderer({canvas,context:gl,antialias:true,alpha:true});
       const scene=new T.Scene(), cam=new T.OrthographicCamera(-1,1,1,-1,1,3000);
-      const U={slice:{value:0},dir:{value:new T.Vector3()},diam:{value:0},mature:{value:0},mem:{value:0},wall:{value:0}};
+      const U={clipX:{value:0},fade:{value:1},slice:{value:0},dir:{value:new T.Vector3()},diam:{value:0},mature:{value:0},mem:{value:0},wall:{value:0}};
       const attr=(buf,a=3)=>new T.BufferAttribute(buf,a).setUsage(T.DynamicDrawUsage);
       const geom=new T.BufferGeometry();
       geom.setAttribute('position',attr(pos.slice()));geom.setIndex(new T.BufferAttribute(tris,1));
@@ -91,7 +184,7 @@
       function object(type,geometry,vertex,fragment,order){
         const mat=new T.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,side:T.DoubleSide,
           vertexShader:'uniform vec3 dir; uniform float diam,mature,slice; varying float x,face,h; '+vertex,
-          fragmentShader:'uniform float slice,mem,mature,wall; varying float x,face,h; '+fragment});
+          fragmentShader:'uniform float clipX,fade,slice,mem,mature,wall; varying float x,face,h; '+fragment});
         mat.forceSinglePass=true;
         const obj=new type(geometry,mat);obj.frustumCulled=false;obj.renderOrder=order;scene.add(obj);return obj;
       }
@@ -102,10 +195,10 @@
         }`,`
         varying vec3 norm;
         void main(){
-          if(slice>.5 && x>0.)discard;
+          if(slice>.5 && x>clipX)discard;
           vec3 n=normalize(norm);float rim=pow(1.-abs(face),2.2);
           float shine=abs(dot(n,normalize(vec3(-.34,.76,.5))));
-          float l=clamp(h*1.36,0.,1.);
+          float l=clamp(h*1.36,0.,1.);if(h<-.1&&fade<.1)discard;
           vec3 base=h<0.?vec3(.16,.24,.32):vec3(.07,.28,.36);
           vec3 glow=mix(vec3(.07,.8,.79),vec3(.72,1.,.82),l*l);
           vec3 rgb=mix(base,glow,l)*(.59+.35*shine)+vec3(.2,.4,.42)*rim;
@@ -115,7 +208,7 @@
       const cells=object(T.LineSegments,net,`
         void main(){x=position.x;face=dot(normalize(position/vec3(62500.,7225.,7225.)),dir);
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,`
-        void main(){if(slice>.5&&x>0.)discard;
+        void main(){if(slice>.5&&x>clipX)discard;
           gl_FragColor=vec4(.56,.88,.91,mem*(.042+.31*max(0.,face)));
         }`,1);
       const cloud=new T.BufferGeometry();
@@ -128,7 +221,7 @@
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=diam;
         }`,`
         void main(){
-          if(slice>.5&&x>0.)discard;
+          if(slice>.5&&x>clipX)discard;
           vec2 q=gl_PointCoord*2.-1.;float r=length(q);if(r>1.)discard;
           float z=sqrt(max(0.,1.-r*r*2.1));
           float k=max(0.,h);
@@ -138,7 +231,7 @@
           float lit=.68+.38*z-.14*(q.x+q.y);
           float visibility=mix(1.,mix(.08,1.,smoothstep(-.22,.52,face)),mature*(1.-slice*.9));
           float opacity=.7*(1.-smoothstep(.45,.72,r))+.3*(1.-r);
-          gl_FragColor=vec4(color*lit+vec3(.12)*z*z,opacity*visibility);
+          gl_FragColor=vec4(color*lit+vec3(.12)*z*z,opacity*visibility*fade);
         }`,2);
       const slab=new T.BufferGeometry();slab.setAttribute('position',attr(section));
       const rim=object(T.Mesh,slab,`
@@ -158,8 +251,10 @@
         }`,3);
       return {resize(){gpu.setPixelRatio(pr);gpu.setSize(W,H,false);},paint(s,field){
         cam.left=-W/(2*scale);cam.right=-cam.left;cam.top=H/(2*scale);cam.bottom=-cam.top;
-        cam.position.set(...d).multiplyScalar(1000);cam.up.set(...up);cam.lookAt(0,0,0);cam.updateProjectionMatrix();
-        U.dir.value.set(...d);U.slice.value=+cut;U.mature.value=ramp(s.t,60,83);U.mem.value=ramp(s.h,0,8);
+        cam.position.set(...d).multiplyScalar(1000);cam.position.x+=center;cam.up.set(...up);cam.lookAt(center,0,0);
+        U.clipX.value=clip;U.fade.value=1-.93*ramp(s.t,240,485);
+        if(geom.index.array!==tris){geom.index.array=tris;geom.index.needsUpdate=true;}cam.updateProjectionMatrix();
+        U.dir.value.set(...d);U.slice.value=+cut;U.mature.value=ramp(s.t,60,83);U.mem.value=ramp(s.h,0,8)*(1-.78*ramp(s.t,245,500));
         U.diam.value=max(3,scale*(s.count<10?15:s.count<512?10:6.8))*pr;
         U.wall.value=s.h;
         geom.attributes.position.array.set(s.tissue);geom.attributes.position.needsUpdate=true;
@@ -174,20 +269,21 @@
       }};
     }
     function cpu(){
-      const ctx=canvas.getContext('2d',{willReadFrequently:true}),x=(p,k)=>W/2+scale*dot(p,k,right),y=(p,k)=>H/2-scale*dot(p,k,up);
+      const ctx=canvas.getContext('2d',{willReadFrequently:true}),x=(p,k)=>W/2+scale*(dot(p,k,right)-center*right[0]),y=(p,k)=>H/2-scale*dot(p,k,up);
       const gradient=ctx.createRadialGradient(0,0,0,0,0,1);
       gradient.addColorStop(0,'#102c3b');gradient.addColorStop(.85,'#153b4b');gradient.addColorStop(1,'#358184');
       return {resize(){canvas.width=W*pr;canvas.height=H*pr;ctx.setTransform(pr,0,0,pr,0,0);},
         paint(s){
           ctx.clearRect(0,0,W,H);
-          if(!cut){
+          if(!cut&&!s.late){
             ctx.save();ctx.translate(W/2,H/2);ctx.scale(hypot(A*right[0],B*d[0])*scale,B*scale);
             ctx.beginPath();ctx.arc(0,0,1,0,2*Math.PI);ctx.fillStyle=gradient;ctx.fill();ctx.restore();
           }
           if(s.h>0){
             ctx.beginPath();
             for(let i=0;i<wires.length;i+=6){
-              if(cut?wires[i]>0:dot(normal,pairs[i/6*4+2]*3,d)<0)continue;
+              if(cut?wires[i]>clip:dot(normal,pairs[i/6*4+2]*3,d)<0)continue;
+              if(s.skin&&!s.skin[pairs[i/6*4+2]])continue;
               ctx.moveTo(x(wires,i),y(wires,i));ctx.lineTo(x(wires,i+3),y(wires,i+3));
             }
             ctx.strokeStyle='rgba(151,235,239,'+(.32*ramp(s.h,0,8))+')';ctx.lineWidth=.75;ctx.stroke();
@@ -195,8 +291,8 @@
           const bins=Array.from({length:24},()=>new Path2D());
           const rad=max(1,scale*(s.count<10?5:s.count<512?3:2.1));
           for(let i=0;i<s.count*3;i+=3){
-            if(cut&&s.core[i]>0)continue;
-            const m=coreHeat[i/3], back=!cut&&s.t>58&&dot(s.core,i,d)<0;
+            if((cut&&s.core[i]>clip)||s.skin?.[i/3]===0)continue;
+            const m=coreHeat[i/3], back=!cut&&s.t>58&&dot(s.core,i,d)<center*d[0];
             const bin=bins[(back?0:12)+(m<0?0:1+Math.round(clamp(m)*10))];
             const xx=x(s.core,i),yy=y(s.core,i);
             bin.moveTo(xx+rad,yy);bin.arc(xx,yy,rad,0,2*Math.PI);
@@ -205,7 +301,7 @@
             const k=i%12,m=(k-1)/10;
             ctx.fillStyle=k===0?'#8194a9':'rgb('+(70+m*116)+','+(198+m*57)+','+(206+m*26)+')';
             ctx.globalAlpha=i<12?.18:s.t<58?1:k===0?.78:.46+.54*m;
-            ctx.fill(path);
+            ctx.globalAlpha*=1-.76*ramp(s.t,245,480);ctx.fill(path);
           });
           ctx.globalAlpha=1;
           if(cut){

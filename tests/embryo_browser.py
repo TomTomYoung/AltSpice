@@ -1,6 +1,6 @@
 """Run with playwright installed. Set CHROMIUM to the browser path if necessary."""
 from pathlib import Path
-import csv, json, os, sys, math
+import csv, os, sys, math
 from playwright.sync_api import sync_playwright
 
 target=Path(sys.argv[1] if len(sys.argv)>1 else 'embryo.html').resolve().as_uri()
@@ -11,7 +11,7 @@ with sync_playwright() as p:
         b=p.chromium.launch(**options)
         page=b.new_page(viewport={'width':width,'height':height},device_scale_factor=1,has_touch=not webgl)
         errors=[]
-        page.on('pageerror',lambda e:errors.append(str(e)))
+        page.on('pageerror',lambda e:errors.append(e.stack))
         page.on('console',lambda msg:errors.append(msg.text) if msg.type=='error' else None)
         page.set_default_timeout(30000)
         page.goto(target)
@@ -24,49 +24,118 @@ with sync_playwright() as p:
         if webgl:
             page.mouse.move(width/2,height/2)
             page.evaluate('window.pathLog=[]; window.addEventListener("pointermove",e=>pathLog.push([e.clientX,e.clientY]))')
-        for css in ('[data-step="5"]','[data-view="cut"]'):
-            if webgl: sel(css).click()
-            else: sel(css).tap()
+
+        def click(css):
+            if webgl:sel(css).click()
+            else:sel(css).tap()
+        def settle():
+            page.wait_for_function('document.getElementById("waiting").hidden')
+            assert not errors, errors
+        def download(css):
+            with page.expect_download() as info:click(css)
+            return list(csv.DictReader(Path(info.value.path()).read_text(encoding='utf-8-sig').splitlines()))
+        def capture(label):
+            if os.environ.get('CAPTURE'):
+                page.screenshot(path='ref/'+label+str(width)+'.png')
+        def step(i):
+            click('[data-step="'+str(i)+'"]')
+            if i:
+                assert int(sel('#number').inner_text().split('/')[0])==i+1
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        step(11)
+        assert '幼虫' in sel('#phase').inner_text()
+        assert sel('#lateGraph').is_visible()
+        capture('end')
+        click('#errors')
         assert page.evaluate('scrollY')==0
-        assert '47.4' in sel('#qty').inner_text()
         if webgl:
             pts=page.evaluate('pathLog')
             dist=sum(math.dist(a,c) for a,c in zip([[width/2,height/2]]+pts,pts))
             print('Observed pointer events',pts,'travel',round(dist,1))
-        if os.environ.get('CAPTURE'):page.screenshot(path='ref/cut'+str(width)+'.png',full_page=True)
+        assert '0.193' in sel('#metrics').inner_text()
+        capture('report')
+        click('#transfer summary')
+        assert '孵化の完了' in sel('#impact').inner_text()
+        assert page.evaluate('report.scrollWidth<=report.clientWidth')
+        report=download('#saveReport')
+        assert any(r['項目']=='孵化完了' and float(r['計算'])==1262.5 for r in report)
+        assert any(r['項目']=='Eve rmse' for r in report)
+        comparison=[r for r in report if r['区分']=='標準計算との比較']
+        assert len(comparison)==14 and all(r['標準計算'] and not r['文献下限'] for r in comparison)
+        click('#closeReport')
+        rows=download('#export')
+        assert len(rows)>1000 and float(rows[-1]['exit'])==1
+        click('#organs')
+        click('#organs')
+        step(5)
+        click('[data-view="cut"]')
+        assert '53.7' in sel('#qty').inner_text()
+        capture('section')
         sel('#force').press('Home')
+        settle()
         assert '0.0' in sel('#qty').inner_text()
-        sel('#force').press('End')
-        assert '52.1' in sel('#qty').inner_text()
-        sel('[data-step="0"]').click()
+        assert '未到達' in sel('#simstate').inner_text()
+        step(11)
+        assert '未到達' in sel('#phase').inner_text() and sel('#clock').inner_text()=='24:00:00'
+        click('#errors')
+        assert '未到達' in sel('#reportText').inner_text()
+        click('#closeReport')
+        click('#restore')
+        settle()
+        assert '21時間02分' in sel('#simstate').inner_text()
+        step(0)
         assert sel('#notes').is_visible() and '376' in sel('#summary').inner_text()
-        if os.environ.get('CAPTURE') and webgl:page.screenshot(path='ref/modal.png')
-        sel('#close').click()
-        sel('[data-step="1"]').click()
+        click('#close')
+        step(1)
         assert sel('#count').inner_text()=='1'
-        sel('[data-step="2"]').click()
+        step(2)
         assert sel('#count').inner_text()=='760'
-        sel('[data-step="3"]').click()
-        sel('[data-step="4"]').click()
+        step(3)
+        step(4)
         assert sel('#count').inner_text()=='6,078'
         sel('#showObs').uncheck()
         sel('#showRNA').check()
         assert '入力RNA' in sel('#plotdesc').inner_text()
-        sel('[data-field="bcd"]').click()
+        click('[data-field="bcd"]')
         assert not sel('#showRNA').is_visible()
-        with page.expect_download() as info:sel('#export').click()
-        rows=list(csv.DictReader(Path(info.value.path()).read_text().splitlines()))
+        rows=download('#export')
         assert len(rows)==99 and sum(bool(r['computed_Eve']) for r in rows)==58
-        sel('#speed').select_option('12')
-        sel('#begin').click()
-        page.wait_for_function('Number(document.querySelector("#time").value)>0.05')
-        sel('#play').click()
-        assert float(sel('#time').input_value())<200
+        assert all(r['flow']=='1' for r in rows)
+        click('#flow')
+        settle()
+        assert all(r['flow']=='0' for r in download('#export'))
+        click('#restore')
+        settle()
+        sel('#diff').press('Home')
+        settle()
+        assert '21時間14分' in sel('#simstate').inner_text()
+        sel('#diff').press('End')
+        settle()
+        assert '20時間59分' in sel('#simstate').inner_text()
+        click('#compare')
+        assert sel('#impact').is_visible()
+        assert '-2.75' in sel('#impact').inner_text()
+        click('#closeReport')
+        click('#restore')
+        settle()
+        click('#span')
+        assert sel('#time').get_attribute('max')=='240'
         sel('#time').press('End')
         assert sel('#clock').inner_text()=='04:00:00'
-        sel('#play').click()
-        page.wait_for_function('Number(document.querySelector("#time").value)<20')
-        sel('#play').click()
+        for i in [6,7,8,9,10,11]:
+            step(i)
+            if i==8:capture('back')
+        assert sel('#time').get_attribute('max')=='1268'
+        sel('#time').press('End')
+        assert '100%' in sel('#qty').inner_text()
+        click('#play')
+        page.wait_for_function('Number(document.querySelector("#time").value)<30')
+        click('#play')
+        sel('#speed').select_option('12')
+        click('#begin')
+        page.wait_for_function('Number(document.querySelector("#time").value)>0.05')
+        click('#play')
+        assert float(sel('#time').input_value())<200
         assert not errors,errors
-        print('PASS all 6 stages, clipping, load, RNA, CSV, playback and restart')
+        print('PASS 12 sections, clipping, navigation, propagation, unhatched, three CSVs, playback and restart')
         b.close()
