@@ -71,7 +71,7 @@
       <div class="profileActions"><button id="compare">実測値と誤差を見る</button><button id="export">CSV 保存</button></div>
     </section>
   </div>
-  <footer>ドラッグで回転 · ホイールで拡縮 · 空白キーで再生と停止 · 左右キーで1分ずつ移動 <span>個体全体をDNAだけで予測するモデルではありません。</span></footer>
+  <footer>ドラッグで回転 · ホイールで拡縮 · 空白キーで再生と停止 · 左右キーで1分ずつ移動 <a href="https://tomtomyoung.github.io/library/embryo/" target="_blank" rel="noopener" data-google-vignette="false">2分の動画と発生シミュレーションの解説 ↗</a> <span>個体全体をDNAだけで予測するモデルではありません。</span></footer>
 </main>
 <dialog id="report" aria-labelledby="reportTitle"><div class="dhead"><b id="reportTitle">実測値とモデルの差</b><button id="closeReport">閉じる ×</button></div>
   <div class="content"><div id="metrics"></div><details id="transfer"><summary>工程ごとの差を見る</summary><div id="impact"></div></details><button id="saveReport">検証結果を CSV 保存</button><div id="reportText"></div></div>
@@ -79,6 +79,7 @@
 <dialog id="notes" aria-labelledby="noteTitle">
  <div class="dhead"><b id="noteTitle">データと計算の範囲</b><button id="close">閉じる ×</button></div>
  <div class="content">
+  <p><a href="https://tomtomyoung.github.io/library/embryo/" target="_blank" rel="noopener" data-google-vignette="false">2分の動画と発生シミュレーションの解説 ↗</a></p>
   <h2>01　実配列を読み込む</h2>
   <p>キイロショウジョウバエの <i>even skipped</i>（eve）遺伝子を含む領域を同梱しています。ゲノムのごく一部です。起動時に配列を読み、翻訳産物と伸長にかかる時間を計算します。</p>
   <div id="summary"></div>
