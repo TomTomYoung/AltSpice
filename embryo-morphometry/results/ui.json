@@ -1,0 +1,43 @@
+[
+  {
+    "viewport": [
+      1360,
+      930
+    ],
+    "start": "DC frame c",
+    "goal": "MG 90 min area",
+    "zoom": 1,
+    "action": "click",
+    "actions": 2,
+    "yscroll": 0,
+    "points": [
+      [
+        680.0,
+        465.0
+      ],
+      [
+        349,
+        191.05999755859375
+      ],
+      [
+        247.5,
+        308.05999755859375
+      ]
+    ],
+    "css_px": 584.5
+  },
+  {
+    "viewport": [
+      390,
+      844
+    ],
+    "start": "DC frame c",
+    "goal": "MG 90 min area",
+    "zoom": 1,
+    "action": "tap",
+    "actions": 2,
+    "yscroll": 0,
+    "points": [],
+    "css_px": null
+  }
+]

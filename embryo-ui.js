@@ -280,6 +280,16 @@
     const sec=round(t*60);
     $('clock').textContent=[floor(sec/3600),floor(sec/60)%60,sec%60].map(i=>String(i).padStart(2,'0')).join(':');
     $('time').value=t;
+    // Open a matching comparison when the standard simulation is in its measured window.
+    // Changes in load, diffusion or flow do not carry over to the reference study.
+    const standard=solution.force===1&&solution.D===210&&solution.flow===1;
+    const compareAt=standard&&t>=solution.late.events.turn&&t<=solution.late.events.turn+120
+      ? 'g&minute='+min(120,round(t-solution.late.events.turn))
+      :standard&&t>=solution.late.events.open&&t<=solution.late.events.closed
+        ? 'd&minute='+round(t-solution.late.events.open) : '';
+    const path='embryo-morphometry/index.html'+(compareAt?'?organ='+compareAt:'');
+    for(const link of document.querySelectorAll('.organCompare'))
+      if(link.getAttribute('href')!==path)link.setAttribute('href',path);
 
     if(need){
       document.querySelectorAll('[data-field]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.field===field));

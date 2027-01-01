@@ -181,3 +181,14 @@ aside{gap:8px;padding:16px}.values{padding-block:8px}
 #impact .result{font-size:12px}#impact .result span{min-width:0;overflow-wrap:anywhere}
 @media(max-width:870px){.flowSwitch{grid-column:1/-1}}
 @media(max-width:600px){#impact .result{font-size:10px}}
+
+/* Keep the late morphology comparison within reach even on narrow screens. */
+header .organCompare{font-size:13px;font-weight:600;white-space:nowrap}
+@media(max-width:1110px){
+ header{flex-wrap:wrap;height:auto;padding-block:9px;gap:8px 13px}
+ header .key{order:4;flex-basis:100%;margin:0}
+ header .organCompare{margin-left:auto}
+}
+@media(max-width:760px){
+ header .organCompare{order:3;width:100%;margin:0;line-height:1.8}
+}
