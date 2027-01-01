@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ショウジョウバエの初期発生 · AltSpice</title>
+<link rel="stylesheet" href="embryo.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="27" height="27" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#5ee4c1"/><path d="M6 16h5l3-8 4 16 3-8h5" stroke="#0d2434" stroke-width="2.3" fill="none" stroke-linejoin="round"/></svg>AltSpice</div>
+  <a id="home" href="index.html#solid">3D設計へ</a>
+  <div class="key"><span class="calc">● 計算</span><span class="obs">◆ 実測由来</span><span class="hyp">▲ 仮定</span></div>
+  <button id="about">計算式と出典</button>
+</header>
+<main>
+  <div class="title"><div><h1>ショウジョウバエの初期発生</h1><i>Drosophila melanogaster</i></div>
+    <p>受精から4時間の近似モデル　<span>実配列 <b>eve</b> · 13,150 bp</span></p>
+  </div>
+  <nav id="stages" aria-label="観察する段階"></nav>
+  <div class="layout">
+    <section class="viewer">
+      <div id="stage">
+        <div class="tools">
+          <div class="seg" id="views"><button data-view="side" aria-pressed="true">斜め</button><button data-view="belly">腹側</button><button data-view="cut">横断面</button></div>
+          <div class="zooms"><button id="minus" aria-label="縮小">−</button><button id="reset">全体</button><button id="plus" aria-label="拡大">＋</button></div>
+        </div>
+        <canvas id="scene" aria-label="初期胚の3D表示。ドラッグで回転、ホイールで拡大"></canvas>
+        <div id="waiting">核の系譜と弾性変形を計算中…</div>
+        <small id="anterior" class="axis">前端</small><small id="posterior" class="axis">後端</small>
+        <div class="floor"><div id="legend"></div><div id="ruler">50 µm</div></div>
+      </div>
+      <div class="playbox">
+        <div class="transport">
+          <button id="begin" title="受精時点に戻って再生"><svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path fill="currentColor" d="M1 1h2v12H1zm12 0L4 7l9 6z"/></svg>最初から</button>
+          <button id="play" class="accent">▶ 再生</button>
+          <output id="clock"></output>
+          <select id="speed" aria-label="再生速度"><option value="1">1分 / 秒</option><option selected value="4">4分 / 秒</option><option value="12">12分 / 秒</option></select>
+        </div>
+        <input id="time" aria-label="受精からの経過時間（分）" type="range" min="0" max="240" step=".05" value="166">
+        <div class="times"><span>受精</span><span>1時間</span><span>2時間</span><span>3時間</span><span>4時間</span></div>
+      </div>
+    </section>
+    <aside>
+      <div class="caption"><span class="calc" id="number"></span><span id="nc"></span></div>
+      <h2 id="phase"></h2><p id="explain"></p>
+      <div class="values"><div><label id="countlabel">追跡核数</label><strong id="count"></strong></div><div><label id="qtylabel"></label><strong id="qty"></strong></div></div>
+      <div id="sliceHead"><h3>胚中央の横断面</h3><small>腹側が下</small></div>
+      <canvas id="slice" aria-label="中央部で胚を横切る断面"></canvas>
+      <div id="inputs"></div>
+      <div class="control"><label for="force">腹側の収縮荷重 <output id="strength">100%</output></label>
+        <input id="force" type="range" min="0" max="110" step="5" value="100">
+        <small>段階6で反映　<span id="forceHint"></span></small>
+      </div>
+    </aside>
+    <section class="profile">
+      <div class="graphHead">
+        <div class="seg" id="fields"><button data-field="eve" aria-pressed="true">Eve 縞模様</button><button data-field="bcd">Bcd 濃度勾配</button></div>
+        <div class="toggles"><label class="check"><input type="checkbox" id="showRNA">入力 RNA</label>
+        <label class="check"><input type="checkbox" id="showObs" checked>比較用タンパク質</label></div>
+        <button id="export">CSV 保存</button>
+      </div>
+      <div id="graphBox"><canvas id="plot" aria-label="前後軸の相対強度"></canvas><output id="probe"></output></div>
+      <div id="plotdesc"></div>
+    </section>
+  </div>
+  <footer>ドラッグで回転 · ホイールで拡縮 · 空白キーで再生と停止 · 左右キーで1分ずつ移動 <span>個体全体をDNAだけで予測するモデルではありません。</span></footer>
+</main>
+<dialog id="notes" aria-labelledby="noteTitle">
+ <div class="dhead"><b id="noteTitle">データと計算の範囲</b><button id="close">閉じる ×</button></div>
+ <div class="content">
+  <h2>01　実配列を読み込む</h2>
+  <p>キイロショウジョウバエの <i>even skipped</i>（eve）遺伝子を含む領域を同梱しています。ゲノムのごく一部です。起動時に配列を読み、翻訳産物と伸長にかかる時間を計算します。</p>
+  <div id="summary"></div>
+  <details><summary>13,150塩基を確認する</summary><pre id="dna"></pre></details>
+  <p><b class="calc">● 計算</b>　参照配列に対応付けた2つのエクソンから終止までを読み取ります。転写と翻訳を順に進めた場合の待ち時間を τ = 1,477 / 1,540 + 376 / (5 × 60) 分とし、Eveの計算に使います。スプライシングと輸送の時間は省略しました。</p>
+  <p><b class="obs">◆ 実測由来</b>　<a href="https://doi.org/10.1371/journal.pone.0180861" target="_blank" rel="noopener">Barr &amp; Reinitz 2017</a> の <a id="source" target="_blank" rel="noopener">公開ファイル</a>と <a href="https://www.uniprot.org/uniprotkb/P06602/entry" target="_blank" rel="noopener">UniProt P06602</a>。転写は<a href="https://pubmed.ncbi.nlm.nih.gov/24139738/" target="_blank" rel="noopener">別のレポーターの測定値</a>を借用。<b class="hyp">▲ 仮定</b>　翻訳速度は毎秒5アミノ酸と置きました。</p>
+  <h2>02・03　卵と核の移動</h2>
+  <p><b class="obs">◆ 実測由来</b>　<a href="https://pubmed.ncbi.nlm.nih.gov/6411748/" target="_blank" rel="noopener">25℃での核周期10〜13の平均時間</a>は9、10、12、21分。最後に追う核の数は<a href="https://elifesciences.org/articles/00522" target="_blank" rel="noopener">BDTNPの標準胚</a>の6,078個に合わせました。</p>
+  <p><b class="hyp">▲ 仮定</b>　全長500 µm、直径170 µmの楕円体を仮定します。受精を0分とした各核周期の開始は 0、8、16、24、32、40、47、54、61、68、77、87、99、120分。初期時刻と表面に残る核の選別は近似です。極細胞と卵黄核を個別には扱いません。</p>
+  <p><b class="calc">● 計算</b>　楕円体の表面を分割し、将来の各領域の中心から分裂後の移動先を定めます。親の位置から、内部の広がりと表層への移動を表す速度場 dx/dt = (移動先 − x) / T に沿って進みます。T は2.4分、核周期10以降は1.12分。細胞質の流体方程式は解いていません。</p>
+  <h2>04　濃度と縞模様</h2>
+  <p><b class="obs">◆ 実測由来</b>　同論文の登録済みデータから Bcd・Eve タンパク質の各99点と eve RNA の58点を使用。各実測系列を自身の最大値で割って比較します。Eve は計算時のRNA入力、Bcd は仮定した供給量に基づく相対単位です。黄の点は固定した参照分布で、画面の各時刻を連続撮影した値ではありません。</p>
+  <p><b class="calc">● 計算</b>　Bcd は前端付近の供給・拡散・分解を ∂B/∂t = D∂²B/∂x² + S − B/45 で積分。両端は無流束、幅5 µm、刻み0.025分。Eve は dP/dt = (M(x) g(t−τ) − P) / 8 で計算します。M は実測由来のRNA分布です。入力 RNAをチェックすると、補間前の58点を表示します。第1縞などの範囲外は未計算です。</p>
+  <p><b class="hyp">▲ 仮定</b>　Bcd の供給源と分解時間、Eve の増減を決める時間関数 g、全周に同一分布を適用することは仮定です。BcdからEveの縞を推定していません。後半の色は発生前の各位置を組織に固定した近似です。</p>
+  <label for="diff">Bcd の拡散係数 D　<output id="dval">210</output> µm²/分</label><input type="range" id="diff" min="50" max="400" step="10" value="210">
+  <h2>05　細胞化</h2>
+  <p><b class="calc">● 計算</b>　120分から膜の伸びを積算。<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9532467/" target="_blank" rel="noopener">文献の概数</a>から、最初の30分は0.2 µm/分、次は1.2 µm/分、上限35 µmとしました。断面の短い線は膜、点は核です。</p>
+  <h2>06　組織の折り込み</h2>
+  <p><b class="calc">● 計算</b>　表面の6,078点を隣接点にばねで結び、変位 u を du/dt = F − u + 1.85 (近傍平均 − u) で0.25分ずつ更新します。横断面の破線は初期輪郭です。陥入量は腹側荷重が生んだ上向き変位の最大値です。</p>
+  <p><b class="hyp">▲ 仮定</b>　<a href="https://www.nature.com/articles/ncomms9677" target="_blank" rel="noopener">腹溝の観察</a>を参考に、180分から腹側を内側に引く力、頭部の溝、後方組織の移動を別々の外力で与えます。Eveから力は算出していません。接触・体積保存・細胞の隣接交換を含まない線形の簡略モデルです。240分までの実物の全器官や細胞系譜を再現するものではありません。</p>
+ </div>
+</dialog>
+<script src="three.r160.js"></script>
+<script src="embryo-reference.js"></script>
+<script src="embryo-model.js"></script>
+<script src="embryo-view.js"></script>
+<script src="embryo-ui.js"></script>
+</body>
+</html>
