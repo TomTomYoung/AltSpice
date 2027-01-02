@@ -11,16 +11,22 @@
   <div class="brand"><svg width="27" height="27" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#5ee4c1"/><path d="M6 16h5l3-8 4 16 3-8h5" stroke="#0d2434" stroke-width="2.3" fill="none" stroke-linejoin="round"/></svg>AltSpice</div>
   <a id="home" href="index.html#solid">3D設計へ</a>
   <div class="key"><span class="calc">● 計算</span><span class="obs">◆ 実測由来</span><span class="hyp">▲ 仮定</span></div>
-  <a class="organCompare" href="embryo-morphometry/index.html" data-google-vignette="false" target="_blank" rel="noopener">後半の器官を実測と比べる ↗</a>
+  <a class="organCompare" href="embryo-morphometry/index.html" data-google-vignette="false" target="_blank" rel="noopener">従来版と実測の比較 ↗</a>
   <button id="errors">実測との比較</button><button id="about">計算式と出典</button>
 </header>
 <main>
   <div class="title"><div><h1>ショウジョウバエの発生と孵化</h1><i>Drosophila melanogaster</i></div>
-    <p>受精卵から1齢幼虫まで　<span>実配列 <b>eve</b> · 13,150 bp</span></p>
+    <p><span>連続モデル</span>　受精卵から1齢幼虫まで</p>
   </div>
   <nav id="stages" aria-label="観察する段階"></nav>
   <div class="layout">
     <section class="viewer">
+      <div class="milestones" role="group" aria-label="発生のつながりを確認">
+        <button id="seam">240分の引継ぎ</button>
+        <button id="formation">中腸と気管</button>
+        <button id="finish">孵化完了</button>
+        <button id="inspect">形状と検査値</button>
+      </div>
       <div id="stage">
         <div class="tools">
           <div class="seg" id="views"><button data-view="side" aria-pressed="true">斜め</button><button data-view="belly">腹側</button><button data-view="back">背側</button><button data-view="cut">横断面</button></div>
@@ -31,6 +37,7 @@
         <small id="anterior" class="axis">前端</small><small id="posterior" class="axis">後端</small>
         <div class="floor"><div id="legend"></div><div id="ruler">50 µm</div></div>
       </div>
+      <div id="live" hidden></div>
       <div class="playbox">
         <div class="transport">
           <button id="begin" title="受精時点に戻って再生"><svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path fill="currentColor" d="M1 1h2v12H1zm12 0L4 7l9 6z"/></svg>最初から</button>
@@ -74,13 +81,24 @@
   </div>
   <footer>ドラッグで回転 · ホイールで拡縮 · 空白キーで再生と停止 · 左右キーで1分ずつ移動 <a href="https://tomtomyoung.github.io/library/embryo/" target="_blank" rel="noopener" data-google-vignette="false">2分の動画と発生シミュレーションの解説 ↗</a> <span>個体全体をDNAだけで予測するモデルではありません。</span></footer>
 </main>
+<dialog id="checks" aria-labelledby="checkTitle">
+  <div class="dhead"><b id="checkTitle">発生の連続性と器官の形</b><button id="dismiss">閉じる ×</button></div>
+  <div class="content"><div id="currentStats"></div><button id="savePoints">6,078点をCSV保存</button>
+    <h2>標準条件での再検証</h2>
+    <div id="measured"></div>
+    <p>面の交差検査は離散時点で行います。共有頂点のある面は除きます。開口は外形上のマスク、筋・神経には検査用の管を使用します。時点間の接触や細胞の体積保存までは保証できません。</p>
+    <p><a class="organCompare" href="embryo-morphometry/index.html" target="_blank" rel="noopener">従来版と実測の比較 ↗</a></p>
+  </div>
+</dialog>
 <dialog id="report" aria-labelledby="reportTitle"><div class="dhead"><b id="reportTitle">実測値とモデルの差</b><button id="closeReport">閉じる ×</button></div>
-  <div class="content"><p><a class="organCompare" href="embryo-morphometry/index.html" data-google-vignette="false" target="_blank" rel="noopener">後半の器官を実測と比べる ↗</a>　胚帯・背側の開口・中腸・気管の形を標準条件で検証します。</p><div id="metrics"></div><details id="transfer"><summary>工程ごとの差を見る</summary><div id="impact"></div></details><button id="saveReport">検証結果を CSV 保存</button><div id="reportText"></div></div>
+  <div class="content"><p><a class="organCompare" href="embryo-morphometry/index.html" data-google-vignette="false" target="_blank" rel="noopener">従来版と実測の比較 ↗</a>　胚帯・背側の開口・中腸・気管の形を標準条件で検証します。</p><div id="metrics"></div><details id="transfer"><summary>工程ごとの差を見る</summary><div id="impact"></div></details><button id="saveReport">検証結果を CSV 保存</button><div id="reportText"></div></div>
 </dialog>
 <dialog id="notes" aria-labelledby="noteTitle">
  <div class="dhead"><b id="noteTitle">データと計算の範囲</b><button id="close">閉じる ×</button></div>
  <div class="content">
   <p><a href="https://tomtomyoung.github.io/library/embryo/" target="_blank" rel="noopener" data-google-vignette="false">2分の動画と発生シミュレーションの解説 ↗</a></p>
+  <h2>連続モデルの使い方</h2>
+  <p>「240分の引継ぎ」から再生すると、陥入後の格子をそのまま使って胚帯が動きます。「中腸と気管」は中腸の屈曲が進んだ時点、「孵化完了」は脱出直後に移動します。「形状と検査値」で局所体積や前後の工程を確認し、追跡点をCSVに保存できます。</p>
   <h2>01　実配列を読み込む</h2>
   <p>キイロショウジョウバエの <i>even skipped</i>（eve）遺伝子を含む領域を同梱しています。ゲノムのごく一部です。起動時に配列を読み、翻訳産物と伸長にかかる時間を計算します。</p>
   <div id="summary"></div>
@@ -99,18 +117,27 @@
   <p><b class="calc">● 計算</b>　核間隔とEveの勾配で膜の成長速度を局所補正します。膜の成熟度で荷重を調整し、6,078点とその隣接辺について、外力・復元力・ばね力・近接反発・体積偏差による圧力を0.25分刻みで積分します。伸びた辺は周囲4点の対角線を判定して接続を更新します。接続の変更数は数値上の値です。</p>
   <p><b class="hyp">▲ 仮定</b>　膜成長は初めの32分を0.18 µm/分、以降1.13 µm/分とし上限35 µm。腹側の収縮は独立に指定し、<a href="https://www.nature.com/articles/nature13953" target="_blank" rel="noopener">Eveなどが組織の方向性に関与する観察</a>を参考に縞の勾配を胚帯伸長の強さに反映しました。圧力は体積の変動を抑えますが、一定には保てません。完全な自己接触計算や細胞単位の生存判定は含みません。</p>
   <h2>07〜12　4時間後から孵化まで</h2>
-  <p><a class="organCompare" href="embryo-morphometry/index.html" data-google-vignette="false" target="_blank" rel="noopener">後半の器官を実測と比べる ↗</a>　比較画面では、標準条件の出力と別に組み立てた3D形状を同じ縮尺で表示します。こちらの設定や孵化時刻には影響しません。</p>
-  <p><b class="calc">● 計算</b>　240分の形状、陥入量、前後方向変位、領域別の縞の勾配を引き継ぎます。胚帯の伸縮で背側の開口幅を決め、両側の縁を進めて閉じます。消化管・神経・筋・気管の進行度に応じて12区間の筋の自然長を変え、隣接区間のばね張力差と抵抗から変位を積分します。収縮による仕事が仮定した閾値に達すると殻が開き、脱出率100%で孵化完了です。</p>
-  <p><b class="hyp">▲ 仮定</b>　後半は工程別の近似です。形状や器官の経路は模式図で、個々の細胞や神経回路の発生を計算していません。横断面は中央の追跡点列を示します。色付きの管は内部構造を見やすく重ねたものです。孵化しない条件は24時間で停止し、未到達と表示します。</p>
-  <p><b class="obs">◆ 校正</b>　筋の成熟時間係数438分を初回前進波の約18時間15分に合わせました。筋運動の周期・殻の強さは仮定です。受精からのモデル時間と産卵からの観察時間を近似的に重ねており、時刻の原点に不確かさがあります。比較の内訳は「実測との比較」にあります。標準設定からの変化は「工程ごとの差」で確認できます。</p>
+  <p><a class="organCompare" href="embryo-morphometry/index.html" data-google-vignette="false" target="_blank" rel="noopener">従来版と実測の比較 ↗</a>　以前の計算と形態比較専用モデルは比較画面に残しています。そちらの数値は、ここでの再計算には連動しません。</p>
+  <p><b class="calc">● 計算</b>　240分の6,078点、12,152面、膜の深さ、核の位置、Bcd・Eve分布、体積を継承します。240分以降に新たな細胞分裂は扱いません。全体積を保つよう横断方向を一括で補正します。中央の断面は現在の三角形と切断面との交線です。</p>
+  <p><b class="obs">◆ 実測由来</b>　胚帯末端は3点のべき曲線、背側開口は2区間の短縮速度と高さの直線補間で拘束します。中腸は長さと体積、気管は9区間の長さと断面積を使います。時刻は標準条件に合わせ、条件変更時は陥入や伸長に応じてずれます。論文の図から読んだ値で、同じ個体を追った時系列ではありません。</p>
+  <p><b class="hyp">▲ 仮定</b>　折り込みの緩和、背側の開口形、原基の寸法、組織の経路、240分以降の濃度の減衰は近似です。開口は閉じた外形上の境界線です。中腸と気管は小さな仮想原基から成長し、観測期間後は筋の変位と体の曲げ・伸びに追従します。観測後の新たな組織成長は扱いません。神経と筋は模式線です。</p>
+  <p><b class="calc">● 計算</b>　中腸の長さ比から運動開始の条件、体積から仕事の補正係数を求めます。気管は各区間の長さ L と断面積 A から抵抗指標 Σ(L/A²) を求め、その逆数で充填速度を補正します。これらは体の動きを加える前の器官形状で評価します。12区間のばね張力と抵抗から筋変位を積分し、殻に対する仕事を蓄積します。</p>
+  <p><b class="hyp">▲ 仮定</b>　器官形状と運動の関係、殻の閾値、充填と脱出の式は仮説です。気体の流れや破壊の詳細は解いていません。脱出率100%を孵化とし、24時間までに達しなければ未到達と表示します。実際の生死を判定するものではありません。</p>
+  <p><b class="obs">◆ 校正</b>　筋の成熟係数438分は初回前進波の約18時間15分に合わせた値です。受精と産卵の時刻の差はゼロと仮定しています。<a href="https://github.com/TomTomYoung/AltSpice/blob/master/embryo-morphometry/README.md" target="_blank" rel="noopener">後期胚の測定資料と読み取り方法 ↗</a></p>
  </div>
 </dialog>
 <script src="three.r160.js"></script>
 <script src="embryo-reference.js"></script>
 <script src="embryo-model.js"></script>
 <script src="embryo-audit.js"></script>
+<script src="embryo-morphometry/geometry.js"></script>
+<script src="embryo-calibration.js"></script>
+<script src="embryo-continuous.js"></script>
 <script src="embryo-late.js"></script>
+<script src="embryo-local.js"></script>
+<script src="embryo-sections.js"></script>
 <script src="embryo-view.js"></script>
+<script src="embryo-checks.js"></script>
 <script src="embryo-ui.js"></script>
 </body>
 </html>

@@ -19,7 +19,7 @@
     a.font='11px system-ui,sans-serif';a.lineWidth=1;
     return [a,w,h];
   };
-  let solution,baseline,changes,end,earlyOnly=false,lock=false,report;
+  let solution,baseline,changes,end,earlyOnly=false,lock=false,report,reference;
   const fmt=(v,d=2)=>v==null?'未到達':Number(v.toFixed(d)).toString();
   const timeOf=t=>t==null?'未到達':Math.floor(t/60)+'時間'+String(Math.floor(t%60)).padStart(2,'0')+'分';
   const idx=i=>String(i).padStart(2,'0');
@@ -37,6 +37,7 @@
     jumps[8]=(v.open+v.closed)/2;
     jumps[9]=Math.min(l.end,v.closed+85);
     jumps[10]=v.air!=null?Math.min(l.end,v.air+4):Math.min(l.end,Math.max(v.closed+150,1130));
+    $('finish').textContent=v.hatch?'孵化完了':'24時間時点';
     jumps[11]=v.hatch!=null?v.hatch-9:l.end;
     document.querySelector('[data-step="11"]').innerHTML='<b>12</b>'+(v.hatch?'孵化':'24h 時点');
   }
@@ -45,6 +46,7 @@
     solution=sim.solve(force,D,+$('flow').checked);
     if(!baseline)baseline=sim.solve(1,210,1);
     changes=FlyAudit.transfer(baseline,solution);
+    reference=FlyLocal.layer(solution.mech[60].pos,solution.mech[60].net.tris,solution.mesh.normal);
     report=FlyAudit.audit(solution);schedule();timeline();
     $('strength').textContent=round(100*force)+'%';$('dval').textContent=D;
     $('simstate').textContent='孵化の計算結果　'+(solution.late.events.hatch?timeOf(solution.late.events.hatch):'24時間で未到達');
@@ -101,7 +103,7 @@
       changes.map(c=>'<div class="result"><span>'+c.name+'<small>'+c.unit+'</small></span><span>'+val(c.base)+'</span><span class="calc">'+val(c.value)+'</span><span>'+(c.delta==null?'—':(c.delta>0?'+':'')+val(c.delta))+'</span></div>').join('');
     $('reportText').innerHTML='<div class="result"><span>項目 / 単位</span><span class="calc">計算</span><span class="obs">参照</span><span>差</span></div>'+
     rows.map(r=>'<div class="result"><span>'+r.name+'<small>'+r.unit+' · '+r.type+' ['+(1+r.source)+']</small></span><span class="calc">'+fmt(r.value)+'</span><span class="obs">'+fmt(r.low)+(r.low===r.high?'':'–'+fmt(r.high))+'</span><span>'+(r.delta==null?'—':r.low!==r.high&&r.delta===0?'範囲内':(r.delta>0?'+':'')+fmt(r.delta))+'</span></div>').join('')+
-    '<p>差は計算値から参照値を引いた値です。区間は最寄りの端までの差を示します。最初の前進波だけを後半の時間校正に使いました。受精と産卵の時間差をゼロと仮定しているので、後半の分単位の差は参考値です。</p>'+
+    '<p>差は計算値から参照値を引いた値です。区間は最寄りの端までの差を示します。後期の形と時期には文献由来の補間が含まれ、初回前進波は校正に使っています。受精と産卵の時間差をゼロと仮定しているので、後半の分単位の差は参考値です。</p>'+
     '<p>表層核数は別標本の推定値の平均と照合。膜の変速時は最初に平均伸長速度が0.5 µm/分を上回る区間の始点。陥入は胚中央の腹側表面の変位を論文の概数（32 µmの0.4倍・1.8倍）と比較しました。入力と同一の実験系列も含み、独立個体での精度保証はありません。</p><h2>参照した研究・資料</h2><ol>'+
     FlyAudit.refs.map(([name,url])=>'<li><a target="_blank" rel="noopener" href="'+url+'">'+name+'</a></li>').join('')+'</ol>';
   }
@@ -138,6 +140,7 @@
     const [a,w,h]=screen('slice'),r=min(.415*h,.395*w),u=r/M.B;
     a.translate(w/2,h/2);a.setLineDash([3,3]);a.strokeStyle='#637785';
     a.beginPath();a.arc(0,0,r,0,2*Math.PI);a.stroke();a.setLineDash([]);
+    if(s.late)return FlySections.plot(a,s,u,$('organs').checked);
     const ring=sim.mesh.rings[41].ids;
     if(t>=120){
       a.beginPath();
@@ -170,12 +173,6 @@
       if(s.skin&&!s.skin[i])continue;
       if(t>=128?abs(sim.mesh.pos[i*3])>3.55:abs(s.core[i*3])>6)continue;
       a.beginPath();a.arc(u*s.core[3*i+2],-u*s.core[3*i+1],t<64?2.7:1.35,0,Math.PI*2);a.fill();
-    }
-    if(s.late&&$('organs').checked)for(const o of s.organs){
-      const pt=o.path.reduce((p,q)=>abs(q[0]-s.late.offset)<abs(p[0]-s.late.offset)?q:p);
-      if(abs(pt[0]-s.late.offset)>6)continue;
-      a.fillStyle='#'+o.color.toString(16).padStart(6,'0');a.globalAlpha=o.opacity;
-      a.beginPath();a.arc(pt[2]*u,-pt[1]*u,max(1.5,o.width*u*.7),0,2*Math.PI);a.fill();
     }
     a.globalAlpha=1;
     if(t<64){a.fillStyle=gray;a.textAlign='center';a.fillText('中央 ±6 µm',0,Math.min(h/2-2,r+11));}
@@ -233,10 +230,10 @@
       ['Eveの縞が現れる','120分時点のBcdの分布から、RNAの位置と強度を補正し、実配列から求めた遅れを加えてEveの蓄積を計算します。','RNA 58点、比較用のタンパク質。','濃度差を位置のずれに換算する式。','伸長時間 '+lab.delay.toFixed(2)+' 分とEveの分布。'],
       ['核を膜が包む','核間隔とEveの勾配によって、場所ごとに膜の伸びが変わります。横断面で内側に伸びる線が膜です。','表層の核数と膜の成長の二相性。','基本速度と成長の上限35 µm。','各点の膜の深さと成熟度。'],
       ['腹側の折り込み','腹側の力で溝が生じ、縞の勾配が胚帯の伸びに影響します。荷重を変えると後半も再計算します。','腹溝の深さは比較用。','腹側荷重と前後方向の力を区別。','変形と格子の隣接関係の変化。'],
-      ['胚帯が後端を回り込む','4時間時点の組織形状と前後変位を引き継ぎ、伸びと体節化の進み方を計算します。','胚帯の伸長から短縮への順序。','目標長と伸長の時定数。','張力と体節化の進行度。'],
-      ['胚帯が短縮する','伸びた胚帯が戻り、前後から伸びる中腸が近づきます。短縮量で背側に残る開口の大きさが決まります。','胚帯短縮の標準時期は比較用。','中腸と神経の経路は模式図。','胚帯の短縮率と開口幅。'],
-      ['背側の表皮が閉じる','背側に残った隙間が両側から狭くなります。「背側」で中央の開口を確認できます。','所要時間を文献の概数と比較。','縁の速度と開口形状。','左右の進行量と残りの幅。'],
-      ['筋と神経の発達','中腸・筋・神経・気管の発達を別々の進行度で追います。発達が遅い組織が運動の開始を制限します。','前進波の開始時刻で筋の時間係数を校正。','各器官の経路は模式図。','各組織の進行度と筋の張力。'],
+      ['胚帯の伸長','4時間時点の折り込みが緩み、同じ6,078点が移動を続けます。格子の接続と各点の濃度履歴を保ちます。','胚帯末端の短縮開始位置。','折り込みが緩む速さ。','伸長量と体節化の進行度。'],
+      ['胚帯が短縮する','背側の標識点が後端へ移ります。胚帯の短縮とともに背側の開口が広がり、中腸と気管の原基が伸びます。','胚帯末端3時点の位置。','原基の初期寸法と経路。','標識点の移動と開口の広がり。'],
+      ['背側の表皮が閉じる','背側に残った隙間が両側から狭くなります。背側から見ると開口を優先します。斜めに戻すと内部の中腸と気管も見えます。','開口の短縮速度と初期寸法。','開口輪郭の曲率。','現在の体表上の開口位置。'],
+      ['中腸・気管と筋の発達','橙の中腸は折り畳まれ、水色の気管は太くなります。中腸の伸びは運動の開始に、気管の太さは充填速度に影響します。','中腸の長さ・体積と気管の形。','形と運動を結ぶ係数。','筋の張力と器官の変形。'],
       ['筋収縮の波と気管充填','筋の収縮波が体の後ろから前へ進みます。気管の充填と筋の張力から殻を押す仕事を積算します。','気管充填を産卵後の時刻と照合。','収縮周期と殻の抵抗。','12区間の張力と殻への仕事。'],
       ['幼虫が殻から出る','仕事が閾値に達すると殻が開き、収縮波で幼虫が前へ進みます。最後まで抜けた時点を孵化とします。','標準時期は約21〜22時間。','殻が開く条件と移動抵抗。','殻の開き方と脱出率。']
     ];
@@ -266,16 +263,21 @@
       $('countlabel').textContent='隣接交換';$('count').textContent=s.swaps+' 回';
     }else if(s.late){
       const v=s.late;
-      $('nc').textContent='器官は模式表示';
+      $('nc').textContent='6,078点を継承';
       const a=[
         ['伸長の変位',v.band,'µm','体節化',100*v.seg,'%'],
-        ['短縮率',100*v.retract,'%','中腸',100*v.gut,'%'],
-        ['開口幅',v.gap,'µm','閉鎖率',100*v.zip,'%'],
+        ['短縮率',100*v.retract,'%','末端位置',s.tip,'%'],
+        ['開口高',v.gap,'µm','閉鎖率',100*v.zip,'%'],
         ['神経',100*v.nerve,'%','筋',100*v.muscle,'%'],
         ['気管充填',100*v.air,'%','仕事 / 閾値',100*v.work,'%'],
         ['開口率',100*v.open,'%','脱出率',100*v.exit,'%']][q-7];
       $('countlabel').textContent=a[0];$('qtylabel').textContent=a[3];
       $('count').textContent=fmt(a[1],1)+a[2];$('qty').textContent=fmt(a[4],1)+a[5];
+    }
+    $('live').hidden=t<240;
+    if(t>=240){
+      const gut=s.organs[0],air=s.organs[1];
+      $('live').innerHTML='<span>外形 '+(s.enclosed/1e6).toFixed(4)+' nL</span><span>中腸 '+(gut.opacity?fmt(gut.length,1)+' µm':'原基')+'</span><span>気管片側 '+(air.opacity?fmt(air.length,1)+' µm':'原基')+'</span>';
     }
     const sec=round(t*60);
     $('clock').textContent=[floor(sec/3600),floor(sec/60)%60,sec%60].map(i=>String(i).padStart(2,'0')).join(':');
@@ -287,7 +289,7 @@
       ? 'g&minute='+min(120,round(t-solution.late.events.turn))
       :standard&&t>=solution.late.events.open&&t<=solution.late.events.closed
         ? 'd&minute='+round(t-solution.late.events.open) : '';
-    const path='embryo-morphometry/index.html'+(compareAt?'?organ='+compareAt:'');
+    const path=($('home').getAttribute('href').startsWith('https:')?'https://tomtomyoung.github.io/AltSpice/':'')+'embryo-morphometry/index.html'+(compareAt?'?organ='+compareAt:'');
     for(const link of document.querySelectorAll('.organCompare'))
       if(link.getAttribute('href')!==path)link.setAttribute('href',path);
 
@@ -301,7 +303,7 @@
       $('plot').setAttribute('aria-label',s.late?'胚帯の短縮から孵化までの時間変化':'前後軸の相対強度');
       $('legend').style.opacity=s.late&&!$('organs').checked ? .42 : 1;
       if(s.late){
-        $('legend').innerHTML='<span style="color:#ffb46c">中腸</span> · <span style="color:#d9afff">神経</span> · <span style="color:#ef859f">筋</span> · <span style="color:#aadfff">気管</span>　模式図';
+        $('legend').innerHTML='<span style="color:#ffb46c">中腸</span> · <span style="color:#d9afff">神経</span> · <span style="color:#ef859f">筋</span> · <span style="color:#aadfff">気管</span>';
         $('plotdesc').innerHTML='<span class="calc">━ 胚帯短縮</span>　<span style="color:#70b8ff">━ 背側閉鎖</span>　<span style="color:#e798b4">━ 運動の協調</span>　<span style="color:#f7efce">━ 脱出</span>　縦軸は進行率（%）';
       }else if(isEve&&$('showRNA').checked&&t>=120)$('plotdesc').innerHTML+='<span class="hyp"> 紫の破線は補正後のRNA</span>';
       need=false;
@@ -349,12 +351,16 @@
     $('time').oninput=e=>jump(+e.target.value);
     $('about').onclick=open;$('close').onclick=()=>$('notes').close();
     $('export').onclick=save;
+    $('seam').onclick=()=>jump(240,true);
+    $('formation').onclick=()=>{$('organs').checked=true;jump(solution.late.events.folded??end,true);};
+    $('finish').onclick=()=>jump(solution.late.events.hatch??solution.late.end,true);
+    FlyChecks.init($,()=>({sim,t,solution,reference}),pause,download);
     $('plot').onpointermove=e=>{
       probe=M.clamp(round((e.offsetX-32)*100/($('plot').clientWidth-48)-1.5),0,98)+1.5;chart();
     };
     $('plot').onpointerleave=()=>{probe=null;chart();};
     window.onkeydown=e=>{
-      if($('notes').open||$('report').open||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.altKey||e.ctrlKey||e.metaKey)return;
+      if($('checks').open||$('notes').open||$('report').open||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.altKey||e.ctrlKey||e.metaKey)return;
       if(e.code==='Space'&&!e.repeat){e.preventDefault();playing?pause():play();}
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();jump(t+(e.key==='ArrowLeft'?-1:1));}
     };

@@ -4,6 +4,7 @@
   'use strict';
   const {clamp,ramp,sample,N,A,B}=M,{sin,cos,abs,min,max,sqrt,exp,PI}=Math;
   const TAU=PI*2, lerp=(x,y,f)=>x+f*(y-x);
+  const continuous=typeof module==='object'?require('./embryo-continuous.js'):g.FlyContinuous;
   const PERIOD=3.8, MAX_TIME=1440, dt=.125;
   const keys=['band','gap','retract','zip','gut','nerve','muscle','coord','trachea','air','work','exit','wave','open','seg','phase'];
   function integrate(r,muscleTime=438){
@@ -19,8 +20,10 @@
     let polarity=0;
     for(let i=0;i<12;i++){zones[i]/=num[i]||1;polarity+=zones[i]/12;}
     const axial=clamp(.73*extension+.27*polarity/.15,.38,1.16);
+    const coupling=r.comparison?null:continuous.create(r,{ready,axial,zones,dt});
     const x={band:last.ap,gap:0,retract:0,zip:0,gut:0,nerve:0,muscle:0,coord:0,
       trachea:0,air:0,work:0,exit:0,wave:0,open:0,seg:0,phase:0};
+    if(coupling)Object.assign(x,coupling.initial);
     let maxBand=x.band,turn=false, gap0=0;
     const offsets=new Float64Array(13),edge=new Float64Array(12),move=new Float64Array(13);
     const event=(key,t)=>{if(events[key]==null)events[key]=t;};
@@ -32,36 +35,41 @@
       if(now>=MAX_TIME||(events.hatch&&now>=events.hatch+5&&k%8===0))break;
       // Further extension relaxes toward its tension-limited length. Segmentation
       // gates the switch to retraction. Units for band and gap are micrometres.
-      if(!turn){
-        x.band+=dt*(104*axial-x.band)/46;
+      if(coupling){
+        coupling.advance(x,t,events,event);
         maxBand=max(maxBand,x.band);
-        x.seg=clamp(x.seg+dt*(.65+.35*x.band/104)*axial/184);
-        if(x.seg>=1){turn=true;event('turn',t);}
       }else{
-        x.band=max(0,x.band-dt*(.51+.32*x.band/maxBand)*(.62+.38*ready));
-        x.retract=1-x.band/maxBand;
-        if(x.band<=0)event('retraction',t);
+        if(!turn){
+          x.band+=dt*(104*axial-x.band)/46;
+          maxBand=max(maxBand,x.band);
+          x.seg=clamp(x.seg+dt*(.65+.35*x.band/104)*axial/184);
+          if(x.seg>=1){turn=true;event('turn',t);}
+        }else{
+          x.band=max(0,x.band-dt*(.51+.32*x.band/maxBand)*(.62+.38*ready));
+          x.retract=1-x.band/maxBand;
+          if(x.band<=0)event('retraction',t);
+        }
+        const pre=clamp((x.retract-.18)/.82);
+        if(!events.open){
+          x.gap=pre*(98+8*axial);
+          if(events.retraction&&t>=events.retraction+18){event('open',t);gap0=x.gap;}
+        }else{
+          // Two sheet edges advance from opposite sides. Zipping speeds up as
+          // the remaining exposed fraction shrinks. The two fronts cannot cross.
+          const v=(.247+.087*x.zip)*(.5+.5*ready);
+          x.gap=max(0,x.gap-2*v*dt);x.zip=1-x.gap/gap0;
+          if(x.gap===0)event('closed',t);
+        }
+        x.gut=clamp(x.gut+dt*(.24*x.seg+.76*x.retract)*(.42+.58*ready)/280);
       }
-      const pre=clamp((x.retract-.18)/.82);
-      if(!events.open){
-        x.gap=pre*(98+8*axial);
-        if(events.retraction&&t>=events.retraction+18){event('open',t);gap0=x.gap;}
-      }else{
-        // Two sheet edges advance from opposite sides. Zipping speeds up as
-        // the remaining exposed fraction shrinks. The two fronts cannot cross.
-        const v=(.247+.087*x.zip)*(.5+.5*ready);
-        x.gap=max(0,x.gap-2*v*dt);x.zip=1-x.gap/gap0;
-        if(x.gap===0)event('closed',t);
-      }
-      x.gut=clamp(x.gut+dt*(.24*x.seg+.76*x.retract)*(.42+.58*ready)/280);
       x.nerve=clamp(x.nerve+dt*clamp(x.seg*1.5)*(.45+.55*ready)/545);
       x.muscle=clamp(x.muscle+dt*x.nerve*(.18+.82*vent)/muscleTime);
-      x.trachea=clamp(x.trachea+dt*clamp(x.seg*2)*(.45+.55*x.gut)/470);
-      const competence=min(x.nerve,x.muscle,x.gut,x.zip);
+      if(!coupling)x.trachea=clamp(x.trachea+dt*clamp(x.seg*2)*(.45+.55*x.gut)/470);
+      const competence=min(x.nerve,x.muscle,x.gut,x.zip,coupling?x.folding:1);
       x.coord=clamp(x.coord+dt*ramp(competence,.42,.94)/240);
       if(competence>.52)event('twitch',t);
       if(x.coord>=.94)event('wave',t);
-      if(x.trachea>=.96&&x.coord>.86)x.air=clamp(x.air+dt/42);
+      if(x.trachea>=.96&&x.coord>.86)x.air=clamp(x.air+dt*(coupling?x.conductance:1)/42);
       if(x.air>=.999)event('air',t);
       // A traveling contraction wave performs work against an assumed shell
       // opening threshold. Only positive shortening contributes to advance.
@@ -79,7 +87,7 @@
       }
       for(let i=0;i<=12;i++)move[i]=((edge[i]||0)-(edge[i-1]||0))*.95-.25*offsets[i];
       for(let i=0;i<=12;i++)offsets[i]+=dt*move[i];
-      const thrust=x.wave*x.air*max(0,x.coord-.75)*4*clamp(load/1.55,0,1.45);
+      const thrust=x.wave*x.air*(coupling?x.gutLoad:1)*max(0,x.coord-.75)*4*clamp(load/1.55,0,1.45);
       x.work=clamp(x.work+thrust*dt/45);
       if(x.work>=1){
         event('breach',t);
@@ -88,11 +96,12 @@
         if(x.exit>=1)event('hatch',t);
       }
     }
-    return {events,frames,samples,end:240+frames.length-1,maxBand,zones,ready,axial};
+    return {coupling,events,frames,samples,end:240+frames.length-1,maxBand,zones,ready,axial};
   }
   function at(late,t){
     const u=clamp((t-240)/dt,0,late.samples.length-1),i=Math.floor(u),a=late.samples[i],b=late.samples[i+1]||a,x={};
     for(const key of keys)x[key]=lerp(a[key],b[key],u-i);
+    if(late.coupling)for(const key of late.coupling.keys)x[key]=lerp(a[key],b[key],u-i);
     // Use the sub-minute phase for motion rather than interpolating wave maxima.
     x.offsets=a.offsets.map((v,j)=>lerp(v,b.offsets[j],u-i));
     x.phase=(t-240)*TAU/PERIOD;
@@ -118,6 +127,7 @@
   }
   function pose(s,r){
     const {late,mesh}=r,x=at(late,s.t);s.late=x;s.events=late.events;
+    if(late.coupling)return late.coupling.pose(s,x);
     const {pos,rings}=mesh,p=s.tissue,core=s.core;
     const blend=ramp(s.t,240,320),loss=ramp(s.t,248,505);
     const delta=x.band-r.mech[60].ap,stage=x.form;

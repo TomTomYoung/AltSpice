@@ -42,6 +42,25 @@ with sync_playwright() as p:
             if i:
                 assert int(sel('#number').inner_text().split('/')[0])==i+1
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        click('#formation')
+        assert sel('#clock').inner_text()=='12:50:00'
+        assert '577.3' in sel('#live').inner_text()
+        capture('gut')
+        click('#finish')
+        assert sel('#clock').inner_text()=='21:02:30' and '100%' in sel('#qty').inner_text()
+        assert page.evaluate('scrollY')==0
+        if webgl:
+            pts=page.evaluate('pathLog')
+            dist=sum(math.dist(a,c) for a,c in zip([[width/2,height/2]]+pts,pts))
+            print('Formation → hatch, two clicks',pts,round(dist,1),'CSS px')
+        click('#inspect')
+        assert '1262.5' in sel('#currentStats').inner_text()
+        assert page.evaluate('document.querySelector("#checks").scrollWidth<=document.querySelector("#checks").clientWidth')
+        cellrows=download('#savePoints')
+        assert len(cellrows)==6078 and cellrows[-1]['material_id']=='6077'
+        click('#dismiss')
+        click('#seam')
+        assert sel('#clock').inner_text()=='04:00:00'
         step(11)
         assert '幼虫' in sel('#phase').inner_text()
         assert sel('#lateGraph').is_visible()
@@ -137,5 +156,5 @@ with sync_playwright() as p:
         click('#play')
         assert float(sel('#time').input_value())<200
         assert not errors,errors
-        print('PASS 12 sections, clipping, navigation, propagation, unhatched, three CSVs, playback and restart')
+        print('PASS 12 sections, clipping, navigation, propagation, unhatched, four CSVs, playback and restart')
         b.close()

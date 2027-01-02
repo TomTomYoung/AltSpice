@@ -192,3 +192,32 @@ header .organCompare{font-size:13px;font-weight:600;white-space:nowrap}
 @media(max-width:760px){
  header .organCompare{order:3;width:100%;margin:0;line-height:1.8}
 }
+.milestones,#live{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}
+.milestones button{border-color:#406471;color:#b9e4ed;background:#102733}
+.milestones button:hover{background:#203f51}
+#inspect{margin-left:auto;color:var(--mint)}
+#live{font:12px/1.5 system-ui;font-variant-numeric:tabular-nums;justify-content:space-between;background:#0d1b25;padding:7px 16px}
+#live span:nth-child(2){color:#ffb46c}
+#live span:nth-child(3){color:#aadfff}
+#checks .metricGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#checks .metricGrid strong{font-size:clamp(16px,2vw,22px)}
+#checks p{font-size:13px}
+#stage{min-height:clamp(322px,27vw,430px)}
+@media(max-width:870px){
+ .milestones{padding:7px;gap:4px}
+ #stage{min-height:clamp(246px,44vw,350px)}
+ #live{font-size:11px;padding:6px 8px;gap:4px}
+}
+@media(max-width:600px){
+ .milestones button{font-size:11px;flex:1;padding:7px 2px}
+ .milestones{display:grid;grid-template-columns:1.3fr 1fr .94fr 1.1fr}
+ #inspect{margin-left:0}
+ #checks .content{padding-inline:12px}
+ #checks .dhead{padding-inline:12px;font-size:14px}
+ #live{font-size:10px}
+ #checks .metricGrid section{padding:8px}
+}
+@media(max-width:370px){
+ .milestones{grid-template-columns:1fr 1fr}
+ #live{justify-content:flex-start;gap:3px 10px}
+}
