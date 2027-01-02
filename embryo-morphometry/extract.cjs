@@ -8,7 +8,7 @@ for(const name of ['reference','model','late','view']){
  blobs[path.basename(p)]=crypto.createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex')
  if(name!='view')require(p)
 }
-const sim=FlyModel.build(),r=sim.solve(),ev=r.late.events,{pos,rings}=sim.mesh
+const sim=FlyModel.build({comparison:true}),r=sim.solve(),ev=r.late.events,{pos,rings}=sim.mesh
 const seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)),sub=(a,b)=>a.map((v,i)=>v-b[i]),len=a=>a.slice(1).reduce((s,p,i)=>s+Math.hypot(...sub(p,a[i])),0)
 const fixed=(k,v)=>typeof v==='number'?+v.toFixed(6):v
 const st=t=>sim.state(t)

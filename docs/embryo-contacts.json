@@ -1,0 +1,240 @@
+[
+  {
+    "negative": 0,
+    "inverted": 0,
+    "touch": 0,
+    "degenerate": 0,
+    "candidates": 23654814,
+    "step": 2,
+    "parameters": [
+      1,
+      210,
+      1
+    ],
+    "frames": 647,
+    "lateFrames": 587,
+    "start": 180,
+    "end": 1268,
+    "minArea": 6.03248e-05,
+    "min": [
+      0.23176893925260392,
+      1264
+    ],
+    "max": [
+      6.720072880553267,
+      1264
+    ],
+    "meanAbs": [
+      0.3587197696396301,
+      1264
+    ],
+    "relativeError": [
+      5.756779519749955e-08,
+      784
+    ]
+  },
+  {
+    "negative": 0,
+    "inverted": 0,
+    "touch": 0,
+    "degenerate": 0,
+    "candidates": 7612043,
+    "step": 10,
+    "parameters": [
+      1,
+      50,
+      1
+    ],
+    "frames": 245,
+    "lateFrames": 185,
+    "start": 180,
+    "end": 1280,
+    "minArea": 6.03184e-05,
+    "min": [
+      0.2682375766440998,
+      1271.25
+    ],
+    "max": [
+      6.072076120981615,
+      1264.25
+    ],
+    "meanAbs": [
+      0.3495950264876558,
+      1263.75
+    ],
+    "relativeError": [
+      4.541185960604821e-08,
+      780
+    ]
+  },
+  {
+    "negative": 0,
+    "inverted": 0,
+    "touch": 0,
+    "degenerate": 0,
+    "candidates": 7518572,
+    "step": 10,
+    "parameters": [
+      1,
+      400,
+      1
+    ],
+    "frames": 240,
+    "lateFrames": 180,
+    "start": 180,
+    "end": 1265,
+    "minArea": 6.03226e-05,
+    "min": [
+      0.25631433840975537,
+      1252.375
+    ],
+    "max": [
+      7.493900439136974,
+      1255.875
+    ],
+    "meanAbs": [
+      0.3580014591396511,
+      1255.875
+    ],
+    "relativeError": [
+      2.6388788265663266e-08,
+      770
+    ]
+  },
+  {
+    "negative": 0,
+    "inverted": 0,
+    "touch": 0,
+    "degenerate": 0,
+    "candidates": 7686213,
+    "step": 10,
+    "parameters": [
+      1,
+      210,
+      0
+    ],
+    "frames": 244,
+    "lateFrames": 184,
+    "start": 180,
+    "end": 1268,
+    "minArea": 6.03248e-05,
+    "min": [
+      0.2538955975415055,
+      1262.5
+    ],
+    "max": [
+      6.51623499702027,
+      1260.25
+    ],
+    "meanAbs": [
+      0.35614723424586714,
+      1255.75
+    ],
+    "relativeError": [
+      4.3684371009433676e-08,
+      1256.75
+    ]
+  },
+  {
+    "negative": 0,
+    "inverted": 0,
+    "touch": 0,
+    "degenerate": 0,
+    "candidates": 8378009,
+    "step": 10,
+    "parameters": [
+      0.65,
+      210,
+      1
+    ],
+    "frames": 258,
+    "lateFrames": 198,
+    "start": 180,
+    "end": 1431,
+    "minArea": 5.96365e-05,
+    "min": [
+      0.23716269366055134,
+      1423.5
+    ],
+    "max": [
+      5.272485881218458,
+      1423.5
+    ],
+    "meanAbs": [
+      0.3612095822946491,
+      1423.5
+    ],
+    "relativeError": [
+      4.573516720896009e-08,
+      900
+    ]
+  },
+  {
+    "negative": 0,
+    "inverted": 0,
+    "touch": 0,
+    "degenerate": 0,
+    "candidates": 6212868,
+    "step": 10,
+    "parameters": [
+      0,
+      210,
+      1
+    ],
+    "frames": 189,
+    "lateFrames": 129,
+    "start": 180,
+    "end": 1440,
+    "minArea": 5.81753e-05,
+    "min": [
+      0.3002171688036445,
+      870
+    ],
+    "max": [
+      3.15676975944141,
+      960.25
+    ],
+    "meanAbs": [
+      0.3281534810688703,
+      960.25
+    ],
+    "relativeError": [
+      2.08672090717954e-09,
+      960.25
+    ]
+  },
+  {
+    "negative": 0,
+    "inverted": 0,
+    "touch": 0,
+    "degenerate": 0,
+    "candidates": 7311704,
+    "step": 10,
+    "parameters": [
+      1.1,
+      210,
+      1
+    ],
+    "frames": 237,
+    "lateFrames": 177,
+    "start": 180,
+    "end": 1235,
+    "minArea": 6.04842e-05,
+    "min": [
+      0.24859640192957375,
+      1222.25
+    ],
+    "max": [
+      7.774976940072904,
+      1230
+    ],
+    "meanAbs": [
+      0.35146170703767166,
+      1214.25
+    ],
+    "relativeError": [
+      3.773556089825547e-08,
+      1160
+    ]
+  }
+]

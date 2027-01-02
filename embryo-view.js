@@ -13,7 +13,7 @@
     const heat=new Float32Array(N), centers=new Float32Array(tris.length), wires=new Float32Array(pairs.length/2*3);
     const coreHeat=new Float32Array(N);
     const ring=mesh.rings[41].ids;
-    const section=new Float32Array(ring.length*18);
+    const section=new Float32Array(1024*18);
     const renderer=gl?webgl():cpu();
     function view(type){
       cut=type==='cut';zoom=1;
@@ -62,7 +62,17 @@
         const x=50+s.core[i*3]/5;
         coreHeat[i]=s.t>=120?heat[i]:field==='bcd'?sample(s.b,x)/1.34:0;
       }
-      if(cut){
+      if(cut)section.fill(0);
+      if(cut&&s.late){
+        let offset=0;
+        FlySections.section(s.tissue,tris,clip,(y,z,Y,Z)=>{
+          if(s.late.gap>0&&y>0&&abs(z)<s.late.gap/2)return;
+          for(const [a,b,k] of [[y,z,0],[Y,Z,0],[Y,Z,1],[y,z,0],[Y,Z,1],[y,z,1]]){
+            const shrink=1-k*s.h/(hypot(a,b)||1);
+            section[offset++]=clip;section[offset++]=a*shrink;section[offset++]=b*shrink;
+          }
+        });
+      }else if(cut){
         for(let i=0;i<ring.length;i++){
           if(s.skin&&!s.skin[ring[i]]){section.fill(0,i*18,i*18+18);continue;}
           const k=ring[i], l=ring[(i+1)%ring.length];
@@ -134,26 +144,17 @@
       // Outline the two actual sides of the dorsal mask on the projected
       // mesh. Only show the outline when looking at the dorsal surface.
       if(v.gap>0&&d[1]>.12&&!cut){
-        const sides=[[],[]];
-        for(const {ids} of mesh.rings){
-          const edge=[null,null];
-          for(const i of ids)if(!s.skin[i]){
-            const j=i*3,l=pos[j+2]>0?1:0;
-            if(edge[l]===null||abs(pos[j+2])>abs(pos[edge[l]+2]))edge[l]=j;
-          }
-          if(edge.some(j=>j===null))continue;
-          for(let n=0;n<2;n++)sides[n].push(proj(s.tissue.subarray(edge[n],edge[n]+3)));
-        }
-        const loop=sides[0].concat(sides[1].reverse());
+        const loop=s.dorsal.map(proj);
         if(loop.length>3){
           a.beginPath();for(const p of loop)a.lineTo(p[0],p[1]);a.closePath();
           a.globalAlpha=clamp((d[1]-.12)*2);a.strokeStyle='#94fbef';a.lineWidth=1.5;
           a.fillStyle='#040b16d9';a.fill();a.stroke();a.globalAlpha=1;
         }
       }
-      if($('organs').checked){
+      if($('organs').checked&&!(d[1]>.96&&v.gap>0)){
         const list=[];
         for(const o of s.organs){
+          if(o.mesh)continue;
           const rgb=[o.color>>16,(o.color>>8)&255,o.color&255];
           for(let j=1;j<o.path.length;j++){
             const p=o.path[j-1],q=o.path[j];if(cut&&q[0]>clip)continue;
@@ -161,6 +162,7 @@
             list.push({A,B,rgb,o,z:(A[2]+B[2])*.5});
           }
         }
+        FlySections.render(a,s,proj,cut,clip,pr);
         list.sort((a,b)=>a.z-b.z);
         a.lineCap='round';
         for(const {A,B,rgb,o} of list){

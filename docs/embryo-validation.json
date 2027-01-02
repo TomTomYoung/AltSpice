@@ -41,10 +41,14 @@
       "force": 1,
       "flow": 1,
       "events": {
-        "turn": 411.25,
-        "retraction": 584.25,
+        "turn": 440,
+        "retraction": 560,
         "open": 602.25,
-        "closed": 787.375,
+        "trunk": 660,
+        "midgut": 680,
+        "closed": 758.125,
+        "folded": 770,
+        "expanded": 780,
         "twitch": 798.125,
         "wave": 1095.25,
         "air": 1118,
@@ -118,15 +122,15 @@
         {
           "name": "胚帯短縮の完了",
           "unit": "分",
-          "base": 584.25,
-          "value": 584.25,
+          "base": 560,
+          "value": 560,
           "delta": 0
         },
         {
           "name": "背側閉鎖の完了",
           "unit": "分",
-          "base": 787.375,
-          "value": 787.375,
+          "base": 758.125,
+          "value": 758.125,
           "delta": 0
         },
         {
@@ -296,7 +300,7 @@
           {
             "name": "胚帯短縮の完了",
             "unit": "分",
-            "value": 584.25,
+            "value": 560,
             "low": 560,
             "high": 620,
             "delta": 0,
@@ -306,10 +310,10 @@
           {
             "name": "背側閉鎖の所要時間",
             "unit": "分",
-            "value": 185.125,
+            "value": 155.875,
             "low": 180,
             "high": 180,
-            "delta": 5.125,
+            "delta": -24.125,
             "source": 5,
             "type": "文献概数"
           },
@@ -374,14 +378,18 @@
       "force": 1,
       "flow": 1,
       "events": {
-        "turn": 437.125,
-        "retraction": 593.25,
-        "open": 611.25,
-        "closed": 795.75,
+        "turn": 464.5,
+        "retraction": 585.375,
+        "open": 628,
+        "trunk": 686.25,
+        "midgut": 706.375,
+        "closed": 784.875,
+        "folded": 797,
+        "expanded": 807.125,
         "twitch": 808.5,
         "wave": 1106,
-        "air": 1128.625,
-        "breach": 1241.125,
+        "air": 1128.75,
+        "breach": 1241.25,
         "hatch": 1274.375
       },
       "changes": [
@@ -451,16 +459,16 @@
         {
           "name": "胚帯短縮の完了",
           "unit": "分",
-          "base": 584.25,
-          "value": 593.25,
-          "delta": 9
+          "base": 560,
+          "value": 585.375,
+          "delta": 25.375
         },
         {
           "name": "背側閉鎖の完了",
           "unit": "分",
-          "base": 787.375,
-          "value": 795.75,
-          "delta": 8.375
+          "base": 758.125,
+          "value": 784.875,
+          "delta": 26.75
         },
         {
           "name": "前進波の開始",
@@ -473,8 +481,8 @@
           "name": "殻が開き始める時刻",
           "unit": "分",
           "base": 1229.25,
-          "value": 1241.125,
-          "delta": 11.875
+          "value": 1241.25,
+          "delta": 12
         },
         {
           "name": "孵化の完了",
@@ -629,7 +637,7 @@
           {
             "name": "胚帯短縮の完了",
             "unit": "分",
-            "value": 593.25,
+            "value": 585.375,
             "low": 560,
             "high": 620,
             "delta": 0,
@@ -639,10 +647,10 @@
           {
             "name": "背側閉鎖の所要時間",
             "unit": "分",
-            "value": 184.5,
+            "value": 156.875,
             "low": 180,
             "high": 180,
-            "delta": 4.5,
+            "delta": -23.125,
             "source": 5,
             "type": "文献概数"
           },
@@ -659,10 +667,10 @@
           {
             "name": "気管充填",
             "unit": "分",
-            "value": 1128.625,
+            "value": 1128.75,
             "low": 1110,
             "high": 1110,
-            "delta": 18.625,
+            "delta": 18.75,
             "source": 6,
             "type": "産卵基準"
           },
@@ -707,10 +715,14 @@
       "force": 1,
       "flow": 1,
       "events": {
-        "turn": 403.875,
-        "retraction": 582.5,
-        "open": 600.5,
-        "closed": 786.125,
+        "turn": 433,
+        "retraction": 553,
+        "open": 595.25,
+        "trunk": 653,
+        "midgut": 673,
+        "closed": 751,
+        "folded": 763,
+        "expanded": 773,
         "twitch": 795.875,
         "wave": 1093.125,
         "air": 1115.75,
@@ -784,16 +796,16 @@
         {
           "name": "胚帯短縮の完了",
           "unit": "分",
-          "base": 584.25,
-          "value": 582.5,
-          "delta": -1.75
+          "base": 560,
+          "value": 553,
+          "delta": -7
         },
         {
           "name": "背側閉鎖の完了",
           "unit": "分",
-          "base": 787.375,
-          "value": 786.125,
-          "delta": -1.25
+          "base": 758.125,
+          "value": 751,
+          "delta": -7.125
         },
         {
           "name": "前進波の開始",
@@ -962,20 +974,20 @@
           {
             "name": "胚帯短縮の完了",
             "unit": "分",
-            "value": 582.5,
+            "value": 553,
             "low": 560,
             "high": 620,
-            "delta": 0,
+            "delta": -7,
             "source": 4,
             "type": "標準時期"
           },
           {
             "name": "背側閉鎖の所要時間",
             "unit": "分",
-            "value": 185.625,
+            "value": 155.75,
             "low": 180,
             "high": 180,
-            "delta": 5.625,
+            "delta": -24.25,
             "source": 5,
             "type": "文献概数"
           },
@@ -1040,10 +1052,14 @@
       "force": 1,
       "flow": 0,
       "events": {
-        "turn": 411.5,
-        "retraction": 584.375,
-        "open": 602.375,
-        "closed": 787.5,
+        "turn": 440.25,
+        "retraction": 560.375,
+        "open": 602.75,
+        "trunk": 660.625,
+        "midgut": 680.625,
+        "closed": 758.625,
+        "folded": 770.75,
+        "expanded": 780.75,
         "twitch": 798.125,
         "wave": 1095.375,
         "air": 1118,
@@ -1117,16 +1133,16 @@
         {
           "name": "胚帯短縮の完了",
           "unit": "分",
-          "base": 584.25,
-          "value": 584.375,
-          "delta": 0.125
+          "base": 560,
+          "value": 560.375,
+          "delta": 0.375
         },
         {
           "name": "背側閉鎖の完了",
           "unit": "分",
-          "base": 787.375,
-          "value": 787.5,
-          "delta": 0.125
+          "base": 758.125,
+          "value": 758.625,
+          "delta": 0.5
         },
         {
           "name": "前進波の開始",
@@ -1295,7 +1311,7 @@
           {
             "name": "胚帯短縮の完了",
             "unit": "分",
-            "value": 584.375,
+            "value": 560.375,
             "low": 560,
             "high": 620,
             "delta": 0,
@@ -1305,10 +1321,10 @@
           {
             "name": "背側閉鎖の所要時間",
             "unit": "分",
-            "value": 185.125,
+            "value": 155.875,
             "low": 180,
             "high": 180,
-            "delta": 5.125,
+            "delta": -24.125,
             "source": 5,
             "type": "文献概数"
           },
@@ -1373,10 +1389,14 @@
       "force": 0,
       "flow": 1,
       "events": {
-        "turn": 410.75,
-        "retraction": 643.625,
-        "open": 661.625,
-        "closed": 940.5
+        "turn": 439.5,
+        "retraction": 636,
+        "open": 705.25,
+        "trunk": 799.875,
+        "midgut": 832.625,
+        "closed": 960.25,
+        "folded": 980,
+        "expanded": 996.375
       },
       "changes": [
         {
@@ -1445,16 +1465,16 @@
         {
           "name": "胚帯短縮の完了",
           "unit": "分",
-          "base": 584.25,
-          "value": 643.625,
-          "delta": 59.375
+          "base": 560,
+          "value": 636,
+          "delta": 76
         },
         {
           "name": "背側閉鎖の完了",
           "unit": "分",
-          "base": 787.375,
-          "value": 940.5,
-          "delta": 153.125
+          "base": 758.125,
+          "value": 960.25,
+          "delta": 202.125
         },
         {
           "name": "前進波の開始",
@@ -1620,20 +1640,20 @@
           {
             "name": "胚帯短縮の完了",
             "unit": "分",
-            "value": 643.625,
+            "value": 636,
             "low": 560,
             "high": 620,
-            "delta": 23.625,
+            "delta": 16,
             "source": 4,
             "type": "標準時期"
           },
           {
             "name": "背側閉鎖の所要時間",
             "unit": "分",
-            "value": 278.875,
+            "value": 255,
             "low": 180,
             "high": 180,
-            "delta": 98.875,
+            "delta": 75,
             "source": 5,
             "type": "文献概数"
           },
@@ -1694,13 +1714,17 @@
       "force": 0.5,
       "flow": 1,
       "events": {
-        "turn": 410.5,
-        "retraction": 609.625,
-        "open": 627.625,
-        "closed": 850.25,
+        "turn": 439.25,
+        "retraction": 588.375,
+        "open": 640.875,
+        "trunk": 712.625,
+        "midgut": 737.5,
+        "closed": 834.375,
+        "folded": 849.375,
+        "expanded": 861.75,
         "twitch": 1020,
         "wave": 1364.375,
-        "air": 1387.125
+        "air": 1389.875
       },
       "changes": [
         {
@@ -1769,16 +1793,16 @@
         {
           "name": "胚帯短縮の完了",
           "unit": "分",
-          "base": 584.25,
-          "value": 609.625,
-          "delta": 25.375
+          "base": 560,
+          "value": 588.375,
+          "delta": 28.375
         },
         {
           "name": "背側閉鎖の完了",
           "unit": "分",
-          "base": 787.375,
-          "value": 850.25,
-          "delta": 62.875
+          "base": 758.125,
+          "value": 834.375,
+          "delta": 76.25
         },
         {
           "name": "前進波の開始",
@@ -1945,7 +1969,7 @@
           {
             "name": "胚帯短縮の完了",
             "unit": "分",
-            "value": 609.625,
+            "value": 588.375,
             "low": 560,
             "high": 620,
             "delta": 0,
@@ -1955,10 +1979,10 @@
           {
             "name": "背側閉鎖の所要時間",
             "unit": "分",
-            "value": 222.625,
+            "value": 193.5,
             "low": 180,
             "high": 180,
-            "delta": 42.625,
+            "delta": 13.5,
             "source": 5,
             "type": "文献概数"
           },
@@ -1975,10 +1999,10 @@
           {
             "name": "気管充填",
             "unit": "分",
-            "value": 1387.125,
+            "value": 1389.875,
             "low": 1110,
             "high": 1110,
-            "delta": 277.125,
+            "delta": 279.875,
             "source": 6,
             "type": "産卵基準"
           },
@@ -2021,15 +2045,19 @@
       "force": 1.1,
       "flow": 1,
       "events": {
-        "turn": 411.75,
-        "retraction": 580.25,
-        "open": 598.25,
+        "turn": 440.5,
+        "retraction": 556.125,
+        "open": 596.875,
+        "trunk": 652.625,
+        "midgut": 671.875,
+        "closed": 747,
+        "folded": 758.625,
+        "expanded": 768.25,
         "twitch": 770.75,
-        "closed": 777.5,
         "wave": 1063.375,
-        "air": 1086.125,
+        "air": 1085.625,
         "breach": 1198.25,
-        "hatch": 1229.375
+        "hatch": 1229.5
       },
       "changes": [
         {
@@ -2098,16 +2126,16 @@
         {
           "name": "胚帯短縮の完了",
           "unit": "分",
-          "base": 584.25,
-          "value": 580.25,
-          "delta": -4
+          "base": 560,
+          "value": 556.125,
+          "delta": -3.875
         },
         {
           "name": "背側閉鎖の完了",
           "unit": "分",
-          "base": 787.375,
-          "value": 777.5,
-          "delta": -9.875
+          "base": 758.125,
+          "value": 747,
+          "delta": -11.125
         },
         {
           "name": "前進波の開始",
@@ -2127,8 +2155,8 @@
           "name": "孵化の完了",
           "unit": "分",
           "base": 1262.5,
-          "value": 1229.375,
-          "delta": -33.125
+          "value": 1229.5,
+          "delta": -33
         }
       ],
       "validation": {
@@ -2276,20 +2304,20 @@
           {
             "name": "胚帯短縮の完了",
             "unit": "分",
-            "value": 580.25,
+            "value": 556.125,
             "low": 560,
             "high": 620,
-            "delta": 0,
+            "delta": -3.875,
             "source": 4,
             "type": "標準時期"
           },
           {
             "name": "背側閉鎖の所要時間",
             "unit": "分",
-            "value": 179.25,
+            "value": 150.125,
             "low": 180,
             "high": 180,
-            "delta": -0.75,
+            "delta": -29.875,
             "source": 5,
             "type": "文献概数"
           },
@@ -2306,20 +2334,20 @@
           {
             "name": "気管充填",
             "unit": "分",
-            "value": 1086.125,
+            "value": 1085.625,
             "low": 1110,
             "high": 1110,
-            "delta": -23.875,
+            "delta": -24.375,
             "source": 6,
             "type": "産卵基準"
           },
           {
             "name": "孵化完了",
             "unit": "分",
-            "value": 1229.375,
+            "value": 1229.5,
             "low": 1260,
             "high": 1320,
-            "delta": -30.625,
+            "delta": -30.5,
             "source": 4,
             "type": "標準時期"
           }
@@ -2346,7 +2374,7 @@
         "ap": 30.347601117286775,
         "swaps": 320,
         "vol": 4.298350842694532,
-        "hatch": 1229.375
+        "hatch": 1229.5
       }
     }
   ]

@@ -392,7 +392,7 @@
       const chem=D===210&&flow===1?standardChem:cached?.D===D&&cached.early===early?cached.chem:chemistry(early,D,standardChem.frozen);
       const mem=chem===cached?.chem?cached.mem:membrane(early,mesh,chem);
       const mech=mechanics(mesh,early,mem,force,options.step);
-      cached={mesh,early,chem,mem,mech,force,D,flow};
+      cached={mesh,early,chem,mem,mech,force,D,flow,comparison:!!options.comparison};
       if(g.FlyLate)cached.late=g.FlyLate.integrate(cached);
       return cached;
     }
@@ -427,6 +427,11 @@
       const s={t,level:ef.level+1,count,h,inv:lerp(q.inv,n.inv,w),ap:lerp(q.ap,n.ap,w),volume:lerp(q.vol,n.vol,w),
         swaps:q.swaps,net:q.net,flow,modeSpeed:ef.a,wall,force,D,tissue,core,b,e,adjusted:chem.target};
       if(t>240&&late)g.FlyLate.pose(s,r);
+      // A caller may retain snapshots on opposite sides of a stage boundary.
+      if(late?.coupling){
+        if(t===240)late.coupling.pose(s,g.FlyLate.at(late,t));
+        for(const name of ['tissue','wall','core','b','e'])s[name]=s[name].slice();
+      }
       return s;
     }
     return {mesh,state,solve};
